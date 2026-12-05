@@ -28,3 +28,7 @@ Raw output of the runs that finished the 13 November leftovers and the uncapped 
 
 - The 17 open local-busy cells, the 4th srej-command cell and the unfinished coverage-only reruns: these need passes of a day or more each, and two spot boxes were reclaimed mid-run. They now run on local machines (proxmox0's tla-grid container and a WSL machine) with checkpoint and resume (#131, #132) and live progress reporting. Tracked in #112.
 - Merging these raw files per grid with the 13 November records: tracked in #112.
+
+## Partial result: g-ab3-ba3-b1-k4-nosrej-drop@local-busy=both
+
+This cell lost its TLC checkpoint on 5 December 2026: a restart of the host dropped writes that had not reached the disk, and TLC then reported the checkpoint as corrupted. Up to that point its Safety pass had explored about 3.47 billion distinct states (depth 64, about 430 million states still queued) and reported no violation; its Deadlock verdict was not reached in that run, but the explorer finds the family's deadlock at 18 steps. A full rerun from scratch is queued.
