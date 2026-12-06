@@ -94,6 +94,8 @@ pub enum Ax25ActionVerb {
     ClearRejectException = 9,
     /// `Clear Repeater Up`
     ClearRepeaterUp = 176,
+    /// `Clear Served DL List`
+    ClearServedDLList = 260,
     /// `Clear Sreject Condition`
     ClearSrejectCondition = 10,
     /// `Complete Classes of Procedures Negotiation`
@@ -108,6 +110,10 @@ pub enum Ax25ActionVerb {
     CompleteT1Negotiation = 181,
     /// `Complete Window Negotiation`
     CompleteWindowNegotiation = 182,
+    /// `Current DL := Null`
+    CurrentDLAssignNull = 261,
+    /// `Current DL := Requesting DL`
+    CurrentDLAssignRequestingDL = 262,
     /// `DISC (P = 1)`
     DISCPEq1 = 11,
     /// `DL-ERROR Indication (A)`
@@ -198,6 +204,10 @@ pub enum Ax25ActionVerb {
     FAssign1 = 50,
     /// `F := P`
     FAssignP = 51,
+    /// `Finish Current Transmission`
+    FinishCurrentTransmission = 263,
+    /// `Frame Received`
+    FrameReceived = 264,
     /// `Free all Allocated Buffers`
     FreeAllAllocatedBuffers = 187,
     /// `HW-DATA Request`
@@ -224,6 +234,10 @@ pub enum Ax25ActionVerb {
     InitiateWindowNegotiation = 196,
     /// `Invoke Retransmission`
     InvokeRetransmission = 54,
+    /// `LM-DATA Indication (Note 1)`
+    LMDATAIndicationNote1 = 265,
+    /// `LM-SIEZE Confirm`
+    LMSIEZEConfirm = 266,
     /// `LM_data_request`
     LMDataRequest = 55,
     /// `LM_release_request`
@@ -248,6 +262,10 @@ pub enum Ax25ActionVerb {
     ModuloAssign128 = 63,
     /// `Modulo := 8`
     ModuloAssign8 = 64,
+    /// `Move all events in Served Queue to Awaiting Queue`
+    MoveAllEventsInServedQueueToAwaitingQueue = 267,
+    /// `Move all events submitted by current DL to Current Queue`
+    MoveAllEventsSubmittedByCurrentDLToCurrentQueue = 268,
     /// `N := Remaining Segment Number`
     NAssignRemainingSegmentNumber = 200,
     /// `N(r) := N(s)`
@@ -280,20 +298,40 @@ pub enum Ax25ActionVerb {
     PHBUSYIndication = 202,
     /// `PH-DATA Indication`
     PHDATAIndication = 203,
+    /// `PH-DATA Request`
+    PHDATARequest = 269,
+    /// `PH-EXPEDITED-DATA Request`
+    PHEXPEDITEDDATARequest = 270,
     /// `PH-QUIET Indication`
     PHQUIETIndication = 204,
+    /// `PH-RELEASE Request`
+    PHRELEASERequest = 271,
+    /// `PH-SIEZE Request`
+    PHSIEZERequest = 272,
     /// `PH_SEIZE_confirm`
     PHSEIZEConfirm = 205,
+    /// `Place Current DL on Served List.`
+    PlaceCurrentDLOnServedList = 273,
+    /// `Pop All Frames off Current Queue and onto Served Queue`
+    PopAllFramesOffCurrentQueueAndOntoServedQueue = 274,
     /// `Push I Frame on I Queue`
     PushIFrameOnIQueue = 76,
     /// `Push Old I Frame N(r) on Queue`
     PushOldIFrameNROnQueue = 77,
     /// `Push Old I Frame onto Queue`
     PushOldIFrameOntoQueue = 78,
+    /// `Push On Current Queue`
+    PushOnCurrentQueue = 276,
+    /// `Push on Awaiting Queue`
+    PushOnAwaitingQueue = 275,
     /// `Push on I Frame Queue`
     PushOnIFrameQueue = 79,
     /// `Push on I Frame Queue (note: word order?)`
     PushOnIFrameQueueNoteWordOrder = 80,
+    /// `Push on Served Queue`
+    PushOnServedQueue = 277,
+    /// `Queue Event`
+    QueueEvent = 278,
     /// `R := Random Number in Range 0 to 255`
     RAssignRandomNumberInRange0To255 = 206,
     /// `RC := 0`
@@ -320,8 +358,14 @@ pub enum Ax25ActionVerb {
     RRCommandPEq0 = 91,
     /// `RR Response`
     RRResponse = 92,
+    /// `Replace on Current Queue`
+    ReplaceOnCurrentQueue = 279,
     /// `Restart TR210`
     RestartTR210 = 207,
+    /// `Resume All Link Layer Timing`
+    ResumeAllLinkLayerTiming = 280,
+    /// `Resume Link Layer Timing`
+    ResumeLinkLayerTiming = 281,
     /// `Resume Processing Normal Queue`
     ResumeProcessingNormalQueue = 208,
     /// `Resume Processing Priority Queue`
@@ -354,6 +398,8 @@ pub enum Ax25ActionVerb {
     SelectT1Value = 102,
     /// `Send Unmodified Primitive`
     SendUnmodifiedPrimitive = 213,
+    /// `Set "Has Been Digipeated" Flag in Frame`
+    SetHasBeenDigipeatedFlagInFrame = 282,
     /// `Set Digipeater`
     SetDigipeater = 214,
     /// `Set Digipeating`
@@ -458,8 +504,12 @@ pub enum Ax25ActionVerb {
     StopTR210 = 251,
     /// `Stsrt T103`
     StsrtT103 = 252,
+    /// `Suspend All Link Layer Timing`
+    SuspendAllLinkLayerTiming = 283,
     /// `Suspend All Queue Processing`
     SuspendAllQueueProcessing = 253,
+    /// `Suspend Link Layer Timing`
+    SuspendLinkLayerTiming = 284,
     /// `Suspend Priority and Normal Queue Processing`
     SuspendPriorityAndNormalQueueProcessing = 254,
     /// `Suspend Processing Priority Queue`

@@ -18,6 +18,9 @@ extern const StatePage duplex_phy_receiving;
 extern const StatePage duplex_phy_transmitter_ready;
 extern const StatePage duplex_phy_transmitter_start;
 extern const StatePage duplex_phy_transmitting;
+extern const StatePage link_mux_idle;
+extern const StatePage link_mux_seized;
+extern const StatePage link_mux_sieze_pending;
 extern const StatePage management_data_link_negotiating;
 extern const StatePage management_data_link_ready;
 extern const StatePage reassembler_ready;
@@ -31,6 +34,7 @@ extern const StatePage simplex_phy_transmitter_start;
 extern const StatePage simplex_phy_transmitter_suppression;
 extern const StatePage simplex_phy_transmitting;
 extern const SubroutinesPage data_link_subroutines;
+extern const SubroutinesPage link_mux_subroutines;
 extern const SubroutinesPage
     management_data_link_classes_of_procedures_negotiation_subroutines;
 extern const SubroutinesPage management_data_link_n1_negotiation_subroutines;

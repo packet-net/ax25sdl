@@ -1,5 +1,5 @@
 {
- "figure_title": "Link Multiplexer Sieze Pending State",
+ "figure_title": "Link Multiplexer Seized State",
  "pages": [
   {
    "page": 1,
@@ -74,7 +74,7 @@
        "h": 48.0,
        "kind": "term",
        "lines": [
-        "1 Siezed"
+        "2 Seized"
        ],
        "shape": "State",
        "to": null,
@@ -157,7 +157,7 @@
        "h": 48.0,
        "kind": "term",
        "lines": [
-        "1 Siezed"
+        "2 Seized"
        ],
        "shape": "State",
        "to": null,
@@ -240,7 +240,7 @@
        "h": 48.0,
        "kind": "term",
        "lines": [
-        "1 Siezed"
+        "2 Seized"
        ],
        "shape": "State",
        "to": null,
@@ -625,7 +625,7 @@
        "h": 48.0,
        "kind": "term",
        "lines": [
-        "1 Siezed"
+        "2 Seized"
        ],
        "shape": "State",
        "to": null,
@@ -708,7 +708,7 @@
        "h": 48.0,
        "kind": "term",
        "lines": [
-        "1 Siezed"
+        "2 Seized"
        ],
        "shape": "State",
        "to": null,
@@ -791,7 +791,7 @@
        "h": 48.0,
        "kind": "term",
        "lines": [
-        "1 Siezed"
+        "2 Seized"
        ],
        "shape": "State",
        "to": null,

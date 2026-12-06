@@ -15,6 +15,8 @@ pub enum Ax25Guard {
     COPNegotiationRequested = 38,
     /// `COP_parameter_field_present`
     COPParameterFieldPresent = 39,
+    /// `FCS_OK`
+    FCSOK = 73,
     /// `F_eq_1`
     FEq1 = 0,
     /// `F_eq_1_and_frame_eq_RR_or_frame_eq_RNR_or_frame_eq_I`
@@ -63,10 +65,16 @@ pub enum Ax25Guard {
     AbleToEstablish = 10,
     /// `ack_pending`
     AckPending = 11,
+    /// `addressed_to_me`
+    AddressedToMe = 70,
+    /// `am_I_to_digipeat_frame`
+    AmIToDigipeatFrame = 71,
     /// `command`
     Command = 12,
     /// `command_and_P_eq_1`
     CommandAndPEq1 = 13,
+    /// `digipeat_enabled`
+    DigipeatEnabled = 72,
     /// `digipeating`
     Digipeating = 40,
     /// `first_segment`
@@ -113,6 +121,10 @@ pub enum Ax25Guard {
     RemainingSegmentsEqN = 57,
     /// `repeater_up`
     RepeaterUp = 58,
+    /// `requestor_eq_current_DL`
+    RequestorEqCurrentDL = 74,
+    /// `requestor_on_served_list`
+    RequestorOnServedList = 75,
     /// `response`
     Response = 26,
     /// `response_and_F_eq_1`

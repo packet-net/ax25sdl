@@ -79,6 +79,33 @@
       "figure": "figc2b.5"
     },
     {
+      "file": "link_mux_idle.g.json",
+      "kind": "state",
+      "machine": "link_mux",
+      "state": "Idle",
+      "figure": "figc3.1"
+    },
+    {
+      "file": "link_mux_seized.g.json",
+      "kind": "state",
+      "machine": "link_mux",
+      "state": "Seized",
+      "figure": "figc3.3"
+    },
+    {
+      "file": "link_mux_sieze_pending.g.json",
+      "kind": "state",
+      "machine": "link_mux",
+      "state": "SiezePending",
+      "figure": "figc3.2"
+    },
+    {
+      "file": "link_mux_subroutines.g.json",
+      "kind": "subroutines",
+      "machine": "link_mux",
+      "figure": "figc3.4"
+    },
+    {
       "file": "n1_negotiation_subroutines.g.json",
       "kind": "subroutines",
       "machine": "management_data_link",

@@ -37,6 +37,14 @@ pub mod duplex_phy_transmitter_ready;
 pub mod duplex_phy_transmitter_start;
 #[path = "duplex_phy_transmitting.g.rs"]
 pub mod duplex_phy_transmitting;
+#[path = "link_mux_idle.g.rs"]
+pub mod link_mux_idle;
+#[path = "link_mux_seized.g.rs"]
+pub mod link_mux_seized;
+#[path = "link_mux_sieze_pending.g.rs"]
+pub mod link_mux_sieze_pending;
+#[path = "link_mux_subroutines.g.rs"]
+pub mod link_mux_subroutines;
 #[path = "n1_negotiation_subroutines.g.rs"]
 pub mod n1_negotiation_subroutines;
 #[path = "negotiating.g.rs"]
@@ -89,6 +97,10 @@ pub use duplex_phy_receiving::*;
 pub use duplex_phy_transmitter_ready::*;
 pub use duplex_phy_transmitter_start::*;
 pub use duplex_phy_transmitting::*;
+pub use link_mux_idle::*;
+pub use link_mux_seized::*;
+pub use link_mux_sieze_pending::*;
+pub use link_mux_subroutines::*;
 pub use n1_negotiation_subroutines::*;
 pub use negotiating::*;
 pub use optional_functions_subroutines::*;
