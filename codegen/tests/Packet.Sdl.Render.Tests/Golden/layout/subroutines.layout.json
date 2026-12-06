@@ -1,0 +1,2852 @@
+{
+ "figure_title": "Data Link Subroutines",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         192.43
+        ],
+        [
+         78.0,
+         222.43
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         278.43
+        ],
+        [
+         78.0,
+         308.43
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "Set Version 2.2"
+     ],
+     "height": 360.43,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Set Version",
+        "2.2"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 106.43,
+       "kind": "box",
+       "lines": [
+        "Set Half Duplex",
+        "Set Selective",
+        "Reject",
+        "Modulo := 128",
+        "N1 := 2048",
+        "k := 32"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "T2 := 3000",
+        "N2 := 10"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 222.43
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 52.0,
+       "y": 308.43
+      }
+     ],
+     "width": 156.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         244.0,
+         128.0
+        ],
+        [
+         244.0,
+         200.0
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         343.18
+        ],
+        [
+         83.0,
+         373.18
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         271.59
+        ],
+        [
+         244.0,
+         271.59
+        ],
+        [
+         244.0,
+         373.18
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         434.4
+        ],
+        [
+         83.0,
+         464.4
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         429.18
+        ],
+        [
+         244.0,
+         450.4
+        ],
+        [
+         83.0,
+         450.4
+        ],
+        [
+         83.0,
+         464.4
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         261.22
+        ],
+        [
+         244.0,
+         273.22
+        ],
+        [
+         166.0,
+         273.22
+        ],
+        [
+         166.0,
+         450.4
+        ],
+        [
+         83.0,
+         450.4
+        ],
+        [
+         83.0,
+         464.4
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "UI Check"
+     ],
+     "height": 516.4,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "UI Check"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Command?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 143.18,
+       "kind": "decision",
+       "lines": [
+        "Info Field",
+        "Length <= N1",
+        "& Content is",
+        "Octet",
+        "Aligned?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 200.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "DL-UNIT-DATA.",
+        "Indication"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 373.18
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 464.4
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(K)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 373.18
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(Q)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 200.0
+      }
+     ],
+     "width": 322.0,
+     "x": 180.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         244.0,
+         128.0
+        ],
+        [
+         244.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 4,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         284.0
+        ],
+        [
+         83.0,
+         314.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         370.0
+        ],
+        [
+         83.0,
+         400.0
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 4,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         242.0
+        ],
+        [
+         166.0,
+         242.0
+        ],
+        [
+         166.0,
+         386.0
+        ],
+        [
+         83.0,
+         386.0
+        ],
+        [
+         83.0,
+         400.0
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         321.5
+        ],
+        [
+         244.0,
+         386.0
+        ],
+        [
+         83.0,
+         386.0
+        ],
+        [
+         83.0,
+         400.0
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "Select T1"
+     ],
+     "height": 452.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Select T1"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "RC == 0?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 121.5,
+       "kind": "box",
+       "lines": [
+        "SRT := 7(SRT)/8 +",
+        "(T1)/8 -",
+        "(Remaining Time",
+        "on T1 When Last",
+        "Stopped)/8",
+        "Next T1 := 2 *",
+        "SRT"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 200.0
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 400.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "T1 Expired?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 200.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Next T1 :=",
+        "(RC*0.25)+SRT*2"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 314.0
+      }
+     ],
+     "width": 322.0,
+     "x": 526.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         192.43
+        ],
+        [
+         78.0,
+         222.43
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         278.43
+        ],
+        [
+         78.0,
+         308.43
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "Set Version 2.0"
+     ],
+     "height": 360.43,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Set Version",
+        "2.0"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 106.43,
+       "kind": "box",
+       "lines": [
+        "Set Half Duplex",
+        "Set Implicit",
+        "Reject",
+        "Modulo := 8",
+        "N1 := 2048",
+        "k := 8"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "T2 := 3000",
+        "N2 := 10"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 222.43
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 52.0,
+       "y": 308.43
+      }
+     ],
+     "width": 156.0,
+     "x": 872.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         244.0,
+         128.0
+        ],
+        [
+         244.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 4,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         284.0
+        ],
+        [
+         83.0,
+         314.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         375.22
+        ],
+        [
+         83.0,
+         405.22
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 4,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         242.0
+        ],
+        [
+         166.0,
+         242.0
+        ],
+        [
+         166.0,
+         391.22
+        ],
+        [
+         83.0,
+         391.22
+        ],
+        [
+         83.0,
+         405.22
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         261.22
+        ],
+        [
+         244.0,
+         391.22
+        ],
+        [
+         83.0,
+         391.22
+        ],
+        [
+         83.0,
+         405.22
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "Check Need for Response"
+     ],
+     "height": 457.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Check Need",
+        "for Response"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Command & P",
+        "== 1?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Enquiry",
+        "Response",
+        "(F = 1)"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 200.0
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 405.22
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Response & F",
+        "== 1?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 200.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(A)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 314.0
+      }
+     ],
+     "width": 322.0,
+     "x": 1052.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         61.22
+        ],
+        [
+         83.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         167.5
+        ],
+        [
+         83.0,
+         197.5
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         281.5
+        ],
+        [
+         83.0,
+         311.5
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         239.5
+        ],
+        [
+         244.0,
+         239.5
+        ],
+        [
+         244.0,
+         311.5
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 4,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         453.5
+        ],
+        [
+         83.0,
+         483.5
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         367.5
+        ],
+        [
+         83.0,
+         397.5
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         367.5
+        ],
+        [
+         244.0,
+         383.5
+        ],
+        [
+         83.0,
+         383.5
+        ],
+        [
+         83.0,
+         397.5
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 7,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         56.0
+        ],
+        [
+         244.0,
+         77.22
+        ],
+        [
+         83.0,
+         77.22
+        ],
+        [
+         83.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      }
+     ],
+     "heads": [
+      "Establish Extended Data Link",
+      "Establish Data Link"
+     ],
+     "height": 535.5,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 61.22,
+       "kind": "head",
+       "lines": [
+        "Establish",
+        "Extended Data",
+        "Link"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 76.29,
+       "kind": "box",
+       "lines": [
+        "Clear Exception",
+        "Conditions",
+        "RC := 1",
+        "P := 1"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 91.22
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Mod 128?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 197.5
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "SABME"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 311.5
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Stop T3",
+        "Start T1"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 397.5
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 483.5
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "SABM"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 311.5
+      },
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Establish",
+        "Data Link"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 0.0
+      }
+     ],
+     "width": 322.0,
+     "x": 1398.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         147.22
+        ],
+        [
+         83.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         238.43
+        ],
+        [
+         83.0,
+         268.43
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         324.43
+        ],
+        [
+         83.0,
+         354.43
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 4,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         438.43
+        ],
+        [
+         83.0,
+         468.43
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 4,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         396.43
+        ],
+        [
+         166.0,
+         396.43
+        ],
+        [
+         166.0,
+         165.22
+        ],
+        [
+         83.0,
+         165.22
+        ],
+        [
+         83.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "Invoke Retransmission"
+     ],
+     "height": 520.43,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Invoke",
+        "Retransmission"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Backtrack",
+        "X := V(s)",
+        "V(s) := N(r)"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 86.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Push Old I",
+        "Frame onto",
+        "Queue"
+       ],
+       "shape": "Internal Signal Generation",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 177.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "V(s) := V(s) + 1"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 268.43
+      },
+      {
+       "h": 84.0,
+       "kind": "loopt",
+       "lines": [
+        "V(s) == X?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 354.43
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 468.43
+      }
+     ],
+     "width": 166.0,
+     "x": 0.0,
+     "y": 643.5
+    }
+   ]
+  },
+  {
+   "page": 2,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         171.91
+        ],
+        [
+         83.0,
+         201.91
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         128.96
+        ],
+        [
+         405.0,
+         128.96
+        ],
+        [
+         405.0,
+         201.91
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         405.0,
+         257.91
+        ],
+        [
+         405.0,
+         287.91
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         571.91
+        ],
+        [
+         83.0,
+         601.91
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 6,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         285.91
+        ],
+        [
+         83.0,
+         315.91
+        ]
+       ],
+       "to": 9
+      },
+      {
+       "from": 6,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         243.91
+        ],
+        [
+         244.0,
+         243.91
+        ],
+        [
+         244.0,
+         315.91
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 7,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         377.13
+        ],
+        [
+         244.0,
+         407.13
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 9,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         399.91
+        ],
+        [
+         83.0,
+         429.91
+        ]
+       ],
+       "to": 10
+      },
+      {
+       "from": 10,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         485.91
+        ],
+        [
+         83.0,
+         515.91
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 9,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         357.91
+        ],
+        [
+         166.0,
+         357.91
+        ],
+        [
+         166.0,
+         587.91
+        ],
+        [
+         83.0,
+         587.91
+        ],
+        [
+         83.0,
+         601.91
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 8,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         463.13
+        ],
+        [
+         244.0,
+         587.91
+        ],
+        [
+         83.0,
+         587.91
+        ],
+        [
+         83.0,
+         601.91
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 3,
+       "label": "No",
+       "points": [
+        [
+         405.0,
+         371.91
+        ],
+        [
+         405.0,
+         501.91
+        ],
+        [
+         83.0,
+         501.91
+        ],
+        [
+         83.0,
+         515.91
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 3,
+       "label": "Yes",
+       "points": [
+        [
+         475.0,
+         329.91
+        ],
+        [
+         488.0,
+         329.91
+        ],
+        [
+         488.0,
+         587.91
+        ],
+        [
+         83.0,
+         587.91
+        ],
+        [
+         83.0,
+         601.91
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "Check I Frame Acknowledged"
+     ],
+     "height": 653.91,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Check I Frame",
+        "Acknowledged"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 85.91,
+       "kind": "decision",
+       "lines": [
+        "Peer",
+        "Receiver",
+        "Busy?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "V(a) := N(r)",
+        "Stop T3"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 340.0,
+       "y": 201.91
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "T1 Running?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 335.0,
+       "y": 287.91
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 601.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Start T1"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 515.91
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "N(r) ==",
+        "V(s)?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 201.91
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "V(a) := N(r)",
+        "Stop T1",
+        "Start T3"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 315.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Select T1",
+        "Value"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 407.13
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "N(r) ==",
+        "V(a)?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 315.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "V(a) := N(r)"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 429.91
+      }
+     ],
+     "width": 488.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         61.22
+        ],
+        [
+         78.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         257.94
+        ],
+        [
+         78.0,
+         287.94
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         343.94
+        ],
+        [
+         78.0,
+         373.94
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "Clear Exception Conditions"
+     ],
+     "height": 425.94,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 61.22,
+       "kind": "head",
+       "lines": [
+        "Clear",
+        "Exception",
+        "Conditions"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 166.72,
+       "kind": "box",
+       "lines": [
+        "Clear Peer",
+        "Receiver Busy",
+        "Clear Own",
+        "Receiver Busy",
+        "Clear Reject",
+        "Condition",
+        "Clear Sreject",
+        "Condition",
+        "Clear Acknowledge",
+        "Pending"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 91.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Discard I Queue",
+        "Entries"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 287.94
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 52.0,
+       "y": 373.94
+      }
+     ],
+     "width": 156.0,
+     "x": 512.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         233.22
+        ],
+        [
+         78.0,
+         263.22
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         319.22
+        ],
+        [
+         78.0,
+         349.22
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "N(r) Error Recovery"
+     ],
+     "height": 401.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "N(r) Error",
+        "Recovery"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(J)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Establish Data",
+        "Link"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 177.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Clear Layer 3",
+        "Initiated"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 263.22
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 52.0,
+       "y": 349.22
+      }
+     ],
+     "width": 156.0,
+     "x": 692.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         142.0
+        ],
+        [
+         83.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         256.0
+        ],
+        [
+         83.0,
+         286.0
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         214.0
+        ],
+        [
+         244.0,
+         214.0
+        ],
+        [
+         244.0,
+         286.0
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 4,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         433.22
+        ],
+        [
+         83.0,
+         463.22
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         342.0
+        ],
+        [
+         83.0,
+         372.0
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         342.0
+        ],
+        [
+         244.0,
+         358.0
+        ],
+        [
+         83.0,
+         358.0
+        ],
+        [
+         83.0,
+         372.0
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "Transmit Enquiry"
+     ],
+     "height": 515.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Transmit",
+        "Enquiry"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "P := 1",
+        "N(r) := V(r)"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 86.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Own receiver",
+        "busy?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 172.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "RNR Command"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 286.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Clear Acknowledge",
+        "Pending",
+        "Start T1"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 372.0
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 463.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "RR Command"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 286.0
+      }
+     ],
+     "width": 322.0,
+     "x": 872.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         142.0
+        ],
+        [
+         83.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         343.82
+        ],
+        [
+         83.0,
+         373.82
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         257.91
+        ],
+        [
+         466.0,
+         257.91
+        ],
+        [
+         466.0,
+         373.82
+        ]
+       ],
+       "to": 14
+      },
+      {
+       "from": 3,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         457.82
+        ],
+        [
+         83.0,
+         487.82
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 3,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         415.82
+        ],
+        [
+         340.0,
+         415.82
+        ],
+        [
+         340.0,
+         487.82
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 4,
+       "label": null,
+       "points": [
+        [
+         340.0,
+         543.82
+        ],
+        [
+         340.0,
+         573.82
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 6,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         571.82
+        ],
+        [
+         83.0,
+         601.82
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 6,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         529.82
+        ],
+        [
+         214.0,
+         529.82
+        ],
+        [
+         214.0,
+         601.82
+        ]
+       ],
+       "to": 13
+      },
+      {
+       "from": 7,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         685.82
+        ],
+        [
+         83.0,
+         715.82
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 8,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         777.04
+        ],
+        [
+         83.0,
+         807.04
+        ]
+       ],
+       "to": 9
+      },
+      {
+       "from": 9,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         950.22
+        ],
+        [
+         83.0,
+         980.22
+        ]
+       ],
+       "to": 10
+      },
+      {
+       "from": 9,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         878.63
+        ],
+        [
+         214.0,
+         878.63
+        ],
+        [
+         214.0,
+         980.22
+        ]
+       ],
+       "to": 12
+      },
+      {
+       "from": 10,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         1036.22
+        ],
+        [
+         83.0,
+         1066.22
+        ]
+       ],
+       "to": 11
+      },
+      {
+       "from": 7,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         643.82
+        ],
+        [
+         166.0,
+         643.82
+        ],
+        [
+         166.0,
+         793.04
+        ],
+        [
+         83.0,
+         793.04
+        ],
+        [
+         83.0,
+         807.04
+        ]
+       ],
+       "to": 9
+      }
+     ],
+     "heads": [
+      "Enquiry Response"
+     ],
+     "height": 1122.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Enquiry",
+        "Response"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "N(r) := V(r)"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 86.0
+      },
+      {
+       "h": 171.82,
+       "kind": "decision",
+       "lines": [
+        "F == 1 &",
+        "(Frame==RR",
+        "||",
+        "Frame==RNR",
+        "||",
+        "Frame==I)?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 172.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Own Receiver",
+        "Busy?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 373.82
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "RNR Response"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 275.0,
+       "y": 487.82
+      },
+      {
+       "h": 56.0,
+       "kind": "conn_out",
+       "lines": [],
+       "shape": null,
+       "to": {
+        "letter": "B",
+        "page": 2
+       },
+       "w": 70.0,
+       "x": 305.0,
+       "y": 573.82
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "SREJ",
+        "Enabled?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 487.82
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Mod 8?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 601.82
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(add)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 715.82
+      },
+      {
+       "h": 143.18,
+       "kind": "decision",
+       "lines": [
+        "Out of",
+        "Sequence",
+        "Frames in",
+        "Receive",
+        "Buffer?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 807.04
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "SREJ"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 980.22
+      },
+      {
+       "h": 56.0,
+       "kind": "conn_out",
+       "lines": [],
+       "shape": null,
+       "to": {
+        "letter": "A",
+        "page": 2
+       },
+       "w": 70.0,
+       "x": 48.0,
+       "y": 1066.22
+      },
+      {
+       "h": 56.0,
+       "kind": "conn_out",
+       "lines": [],
+       "shape": null,
+       "to": {
+        "letter": "A",
+        "page": 2
+       },
+       "w": 70.0,
+       "x": 179.0,
+       "y": 980.22
+      },
+      {
+       "h": 56.0,
+       "kind": "conn_out",
+       "lines": [],
+       "shape": null,
+       "to": {
+        "letter": "A",
+        "page": 2
+       },
+       "w": 70.0,
+       "x": 179.0,
+       "y": 601.82
+      },
+      {
+       "h": 56.0,
+       "kind": "conn_out",
+       "lines": [],
+       "shape": null,
+       "to": {
+        "letter": "A",
+        "page": 2
+       },
+       "w": 70.0,
+       "x": 431.0,
+       "y": 373.82
+      }
+     ],
+     "width": 514.0,
+     "x": 1218.0,
+     "y": 0.0
+    },
+    {
+     "cont": true,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 1
+      }
+     ],
+     "heads": [
+      "RR Response"
+     ],
+     "height": 228.0,
+     "letter": "A",
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "RR Response"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "conn_out",
+       "lines": [],
+       "shape": null,
+       "to": {
+        "letter": "B",
+        "page": 2
+       },
+       "w": 70.0,
+       "x": 43.0,
+       "y": 172.0
+      }
+     ],
+     "width": 156.0,
+     "x": 872.0,
+     "y": 563.22
+    },
+    {
+     "cont": true,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 1
+      }
+     ],
+     "heads": [
+      "Clear Acknowledge Pending"
+     ],
+     "height": 224.0,
+     "letter": "B",
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Clear Acknowledge",
+        "Pending"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 52.0,
+       "y": 172.0
+      }
+     ],
+     "width": 156.0,
+     "x": 872.0,
+     "y": 839.22
+    }
+   ]
+  }
+ ]
+}
