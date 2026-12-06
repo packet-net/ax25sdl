@@ -46,20 +46,36 @@ public enum Ax25Event
     IFramePopsOffQueue = 9,
     /// <summary><c>I_received</c></summary>
     IReceived = 10,
+    /// <summary><c>LM_DATA_request</c></summary>
+    LMDATARequest = 62,
+    /// <summary><c>LM_EXPEDITED_DATA_request</c></summary>
+    LMEXPEDITEDDATARequest = 63,
+    /// <summary><c>LM_RELEASE_request</c></summary>
+    LMRELEASERequest = 64,
     /// <summary><c>LM_SEIZE_confirm</c></summary>
     LMSEIZEConfirm = 11,
+    /// <summary><c>LM_SEIZE_request</c></summary>
+    LMSEIZERequest = 65,
     /// <summary><c>MDL_ERROR_indicate</c></summary>
     MDLERRORIndicate = 12,
     /// <summary><c>MDL_NEGOTIATE_confirm</c></summary>
     MDLNEGOTIATEConfirm = 13,
     /// <summary><c>MDL_NEGOTIATE_request</c></summary>
     MDLNEGOTIATERequest = 14,
+    /// <summary><c>PH_BUSY_indication</c></summary>
+    PHBUSYIndication = 66,
+    /// <summary><c>PH_DATA_indication</c></summary>
+    PHDATAIndication = 67,
     /// <summary><c>PH_DATA_request</c></summary>
     PHDATARequest = 45,
     /// <summary><c>PH_EXPEDITED_DATA_request</c></summary>
     PHEXPEDITEDDATARequest = 46,
+    /// <summary><c>PH_QUIET_indication</c></summary>
+    PHQUIETIndication = 68,
     /// <summary><c>PH_RELEASE_request</c></summary>
     PHRELEASERequest = 47,
+    /// <summary><c>PH_SEIZE_confirm</c></summary>
+    PHSEIZEConfirm = 69,
     /// <summary><c>PH_SEIZE_request</c></summary>
     PHSEIZERequest = 48,
     /// <summary><c>REJ_received</c></summary>
@@ -124,6 +140,8 @@ public enum Ax25Event
     AllOtherPrimitivesFromUpperLayer = 32,
     /// <summary><c>control_field_error</c></summary>
     ControlFieldError = 33,
+    /// <summary><c>current_queue_empty</c></summary>
+    CurrentQueueEmpty = 61,
     /// <summary><c>i_or_s_command_received</c></summary>
     IOrSCommandReceived = 34,
     /// <summary><c>info_field_permitted_in_frame</c></summary>
@@ -132,6 +150,8 @@ public enum Ax25Event
     InfoNotPermittedInFrame = 36,
     /// <summary><c>priority_queue_empty</c></summary>
     PriorityQueueEmpty = 49,
+    /// <summary><c>queue_empty</c></summary>
+    QueueEmpty = 70,
     /// <summary><c>u_or_s_frame_length_error</c></summary>
     UOrSFrameLengthError = 37,
 }

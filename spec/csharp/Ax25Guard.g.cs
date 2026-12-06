@@ -20,6 +20,8 @@ public enum Ax25Guard
     COPNegotiationRequested = 38,
     /// <summary><c>COP_parameter_field_present</c></summary>
     COPParameterFieldPresent = 39,
+    /// <summary><c>FCS_OK</c></summary>
+    FCSOK = 73,
     /// <summary><c>F_eq_1</c></summary>
     FEq1 = 0,
     /// <summary><c>F_eq_1_and_frame_eq_RR_or_frame_eq_RNR_or_frame_eq_I</c></summary>
@@ -68,10 +70,16 @@ public enum Ax25Guard
     AbleToEstablish = 10,
     /// <summary><c>ack_pending</c></summary>
     AckPending = 11,
+    /// <summary><c>addressed_to_me</c></summary>
+    AddressedToMe = 70,
+    /// <summary><c>am_I_to_digipeat_frame</c></summary>
+    AmIToDigipeatFrame = 71,
     /// <summary><c>command</c></summary>
     Command = 12,
     /// <summary><c>command_and_P_eq_1</c></summary>
     CommandAndPEq1 = 13,
+    /// <summary><c>digipeat_enabled</c></summary>
+    DigipeatEnabled = 72,
     /// <summary><c>digipeating</c></summary>
     Digipeating = 40,
     /// <summary><c>first_segment</c></summary>
@@ -118,6 +126,10 @@ public enum Ax25Guard
     RemainingSegmentsEqN = 57,
     /// <summary><c>repeater_up</c></summary>
     RepeaterUp = 58,
+    /// <summary><c>requestor_eq_current_DL</c></summary>
+    RequestorEqCurrentDL = 74,
+    /// <summary><c>requestor_on_served_list</c></summary>
+    RequestorOnServedList = 75,
     /// <summary><c>response</c></summary>
     Response = 26,
     /// <summary><c>response_and_F_eq_1</c></summary>

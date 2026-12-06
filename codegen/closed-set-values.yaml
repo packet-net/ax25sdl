@@ -49,6 +49,7 @@ Ax25ActionVerb:
   "ClearRejectCondition": 8
   "ClearRejectException": 9
   "ClearRepeaterUp": 176
+  "ClearServedDLList": 260
   "ClearSrejectCondition": 10
   "CompleteClassesOfProceduresNegotiation": 177
   "CompleteN1Negotiation": 178
@@ -56,6 +57,8 @@ Ax25ActionVerb:
   "CompleteRetryNegotiation": 180
   "CompleteT1Negotiation": 181
   "CompleteWindowNegotiation": 182
+  "CurrentDLAssignNull": 261
+  "CurrentDLAssignRequestingDL": 262
   "DISCPEq1": 11
   "DLCONNECTConfirm": 27
   "DLCONNECTIndication": 28
@@ -103,6 +106,8 @@ Ax25ActionVerb:
   "FAssign0": 49
   "FAssign1": 50
   "FAssignP": 51
+  "FinishCurrentTransmission": 263
+  "FrameReceived": 264
   "FreeAllAllocatedBuffers": 187
   "HWDATARequest": 188
   "HWTOFFRequest": 189
@@ -118,8 +123,10 @@ Ax25ActionVerb:
   "InvokeRetransmission": 54
   "KAssign32": 137
   "KAssign8": 138
+  "LMDATAIndicationNote1": 265
   "LMDataRequest": 55
   "LMReleaseRequest": 56
+  "LMSIEZEConfirm": 266
   "LMSeizeRequest": 57
   "MDLERRORIndicateA": 197
   "MDLERRORIndicateB": 59
@@ -130,6 +137,8 @@ Ax25ActionVerb:
   "MDLNEGOTIATERequest": 58
   "ModuloAssign128": 63
   "ModuloAssign8": 64
+  "MoveAllEventsInServedQueueToAwaitingQueue": 267
+  "MoveAllEventsSubmittedByCurrentDLToCurrentQueue": 268
   "N1Assign2048": 70
   "N1NegotiationResponse": 199
   "N2Assign10": 71
@@ -146,14 +155,24 @@ Ax25ActionVerb:
   "PAssign1": 75
   "PHBUSYIndication": 202
   "PHDATAIndication": 203
+  "PHDATARequest": 269
+  "PHEXPEDITEDDATARequest": 270
   "PHQUIETIndication": 204
+  "PHRELEASERequest": 271
   "PHSEIZEConfirm": 205
+  "PHSIEZERequest": 272
+  "PlaceCurrentDLOnServedList": 273
+  "PopAllFramesOffCurrentQueueAndOntoServedQueue": 274
   "PushFrameOnQueue": 139
   "PushIFrameOnIQueue": 76
   "PushOldIFrameNROnQueue": 77
   "PushOldIFrameOntoQueue": 78
+  "PushOnAwaitingQueue": 275
+  "PushOnCurrentQueue": 276
   "PushOnIFrameQueue": 79
   "PushOnIFrameQueueNoteWordOrder": 80
+  "PushOnServedQueue": 277
+  "QueueEvent": 278
   "RAssignRandomNumberInRange0To255": 206
   "RCAssign0": 81
   "RCAssign1": 82
@@ -167,7 +186,10 @@ Ax25ActionVerb:
   "RRCommand": 90
   "RRCommandPEq0": 91
   "RRResponse": 92
+  "ReplaceOnCurrentQueue": 279
   "RestartTR210": 207
+  "ResumeAllLinkLayerTiming": 280
+  "ResumeLinkLayerTiming": 281
   "ResumeProcessingNormalQueue": 208
   "ResumeProcessingPriorityQueue": 209
   "RetransmitXIDCommand": 210
@@ -192,6 +214,7 @@ Ax25ActionVerb:
   "SetFullDuplex": 218
   "SetFullOrHalfDuplex": 219
   "SetHalfDuplex": 103
+  "SetHasBeenDigipeatedFlagInFrame": 282
   "SetImplicitReject": 104
   "SetInterrupted": 220
   "SetLayer3Initiated": 105
@@ -240,7 +263,9 @@ Ax25ActionVerb:
   "StopTM201": 116
   "StopTR210": 251
   "StsrtT103": 252
+  "SuspendAllLinkLayerTiming": 283
   "SuspendAllQueueProcessing": 253
+  "SuspendLinkLayerTiming": 284
   "SuspendPriorityAndNormalQueueProcessing": 254
   "SuspendProcessingPriorityQueue": 255
   "T1NegotiationResponse": 256
@@ -271,6 +296,7 @@ Ax25Event:
   "AllOtherPrimitivesFromLowerLayer": 31
   "AllOtherPrimitivesFromUpperLayer": 32
   "ControlFieldError": 33
+  "CurrentQueueEmpty": 61
   "DISCReceived": 0
   "DLCONNECTRequest": 1
   "DLDATAIndication": 39
@@ -291,15 +317,24 @@ Ax25Event:
   "IReceived": 10
   "InfoFieldPermittedInFrame": 35
   "InfoNotPermittedInFrame": 36
+  "LMDATARequest": 62
+  "LMEXPEDITEDDATARequest": 63
+  "LMRELEASERequest": 64
   "LMSEIZEConfirm": 11
+  "LMSEIZERequest": 65
   "MDLERRORIndicate": 12
   "MDLNEGOTIATEConfirm": 13
   "MDLNEGOTIATERequest": 14
+  "PHBUSYIndication": 66
+  "PHDATAIndication": 67
   "PHDATARequest": 45
   "PHEXPEDITEDDATARequest": 46
+  "PHQUIETIndication": 68
   "PHRELEASERequest": 47
+  "PHSEIZEConfirm": 69
   "PHSEIZERequest": 48
   "PriorityQueueEmpty": 49
+  "QueueEmpty": 70
   "REJReceived": 15
   "RNRReceived": 16
   "RRReceived": 17
@@ -332,11 +367,15 @@ Ax25Guard:
   "ACGtNM201": 37
   "AbleToEstablish": 10
   "AckPending": 11
+  "AddressedToMe": 70
+  "AmIToDigipeatFrame": 71
   "COPNegotiationRequested": 38
   "COPParameterFieldPresent": 39
   "Command": 12
   "CommandAndPEq1": 13
+  "DigipeatEnabled": 72
   "Digipeating": 40
+  "FCSOK": 73
   "FEq1": 0
   "FEq1AndFrameEqRROrFrameEqRNROrFrameEqI": 1
   "FirstSegment": 41
@@ -374,6 +413,8 @@ Ax25Guard:
   "RejectException": 25
   "RemainingSegmentsEqN": 57
   "RepeaterUp": 58
+  "RequestorEqCurrentDL": 74
+  "RequestorOnServedList": 75
   "Response": 26
   "ResponseAndFEq1": 27
   "SREJAcceptable": 59

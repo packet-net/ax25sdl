@@ -19,7 +19,7 @@
     <rect x="1.0" y="1.0" width="118" height="58" rx="30.0" ry="30.0" />
   </g>
 </g>
-<text x="80" y="328.06" font-size="12" text-anchor="middle">1 Siezed</text>
+<text x="80" y="328.06" font-size="12" text-anchor="middle">2 Seized</text>
 <path d="M 258 186 L 258 216" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 258 272 L 258 302" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <g transform="translate(193 130) scale(1.08 0.93) translate(0 0)" style="stroke-width:0.92"><g fill="#FFFFFF" stroke="#000000" stroke-width="2" stroke-linejoin="miter" stroke-linecap="butt">
@@ -38,7 +38,7 @@
     <rect x="1.0" y="1.0" width="118" height="58" rx="30.0" ry="30.0" />
   </g>
 </g>
-<text x="260" y="328.06" font-size="12" text-anchor="middle">1 Siezed</text>
+<text x="260" y="328.06" font-size="12" text-anchor="middle">2 Seized</text>
 <path d="M 438 186 L 438 216" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 438 272 L 438 302" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <g transform="translate(373 130) scale(1.08 0.93) translate(0 0)" style="stroke-width:0.92"><g fill="#FFFFFF" stroke="#000000" stroke-width="2" stroke-linejoin="miter" stroke-linecap="butt">
@@ -57,7 +57,7 @@
     <rect x="1.0" y="1.0" width="118" height="58" rx="30.0" ry="30.0" />
   </g>
 </g>
-<text x="440" y="328.06" font-size="12" text-anchor="middle">1 Siezed</text>
+<text x="440" y="328.06" font-size="12" text-anchor="middle">2 Seized</text>
 <path d="M 618 186 L 618 216" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 618 272 L 618 302" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <g transform="translate(553 130) scale(1.08 0.93) translate(0 0)" style="stroke-width:0.92"><g fill="#FFFFFF" stroke="#000000" stroke-width="2" stroke-linejoin="miter" stroke-linecap="butt">
@@ -154,7 +154,7 @@
     <rect x="1.0" y="1.0" width="118" height="58" rx="30.0" ry="30.0" />
   </g>
 </g>
-<text x="1340" y="328.06" font-size="12" text-anchor="middle">1 Siezed</text>
+<text x="1340" y="328.06" font-size="12" text-anchor="middle">2 Seized</text>
 <path d="M 1518 186 L 1518 216" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 1518 272 L 1518 302" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <g transform="translate(1453 130) scale(1.08 0.93) translate(0 0)" style="stroke-width:0.92"><g fill="#FFFFFF" stroke="#000000" stroke-width="2" stroke-linejoin="miter" stroke-linecap="butt">
@@ -173,7 +173,7 @@
     <rect x="1.0" y="1.0" width="118" height="58" rx="30.0" ry="30.0" />
   </g>
 </g>
-<text x="1520" y="328.06" font-size="12" text-anchor="middle">1 Siezed</text>
+<text x="1520" y="328.06" font-size="12" text-anchor="middle">2 Seized</text>
 <path d="M 1698 186 L 1698 216" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 1698 272 L 1698 302" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <g transform="translate(1633 130) scale(1.08 0.93) translate(0 0)" style="stroke-width:0.92"><g fill="#FFFFFF" stroke="#000000" stroke-width="2" stroke-linejoin="miter" stroke-linecap="butt">
@@ -192,12 +192,12 @@
     <rect x="1.0" y="1.0" width="118" height="58" rx="30.0" ry="30.0" />
   </g>
 </g>
-<text x="1700" y="328.06" font-size="12" text-anchor="middle">1 Siezed</text>
+<text x="1700" y="328.06" font-size="12" text-anchor="middle">2 Seized</text>
 <g transform="translate(13 24) scale(1.1 0.83) translate(-1 -1)" style="stroke-width:0.91"><g fill="#FFFFFF" stroke="#000000" stroke-width="2" stroke-linejoin="miter" stroke-linecap="butt">
     <rect x="1.0" y="1.0" width="118" height="58" rx="30.0" ry="30.0" />
   </g>
 </g>
-<text x="80" y="50.06" font-size="12" text-anchor="middle">1 Sieze Pending</text>
+<text x="80" y="50.06" font-size="12" text-anchor="middle">2 Seized</text>
 <path d="M 78 72 L 78 102" fill="none" stroke="#000000" stroke-width="1"/>
 <path d="M 78 102 L 78 130" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 258 102 L 258 130" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
@@ -210,5 +210,5 @@
 <path d="M 1518 102 L 1518 130" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 1698 102 L 1698 130" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 78 102 L 1698 102" fill="none" stroke="#000000" stroke-width="1"/>
-<text x="888" y="58.5" font-size="30" text-anchor="middle">Link Multiplexer Sieze Pending State</text>
+<text x="888" y="58.5" font-size="30" text-anchor="middle">Link Multiplexer Seized State</text>
 </svg>

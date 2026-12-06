@@ -41,20 +41,36 @@ pub enum Ax25Event {
     IFramePopsOffQueue = 9,
     /// `I_received`
     IReceived = 10,
+    /// `LM_DATA_request`
+    LMDATARequest = 62,
+    /// `LM_EXPEDITED_DATA_request`
+    LMEXPEDITEDDATARequest = 63,
+    /// `LM_RELEASE_request`
+    LMRELEASERequest = 64,
     /// `LM_SEIZE_confirm`
     LMSEIZEConfirm = 11,
+    /// `LM_SEIZE_request`
+    LMSEIZERequest = 65,
     /// `MDL_ERROR_indicate`
     MDLERRORIndicate = 12,
     /// `MDL_NEGOTIATE_confirm`
     MDLNEGOTIATEConfirm = 13,
     /// `MDL_NEGOTIATE_request`
     MDLNEGOTIATERequest = 14,
+    /// `PH_BUSY_indication`
+    PHBUSYIndication = 66,
+    /// `PH_DATA_indication`
+    PHDATAIndication = 67,
     /// `PH_DATA_request`
     PHDATARequest = 45,
     /// `PH_EXPEDITED_DATA_request`
     PHEXPEDITEDDATARequest = 46,
+    /// `PH_QUIET_indication`
+    PHQUIETIndication = 68,
     /// `PH_RELEASE_request`
     PHRELEASERequest = 47,
+    /// `PH_SEIZE_confirm`
+    PHSEIZEConfirm = 69,
     /// `PH_SEIZE_request`
     PHSEIZERequest = 48,
     /// `REJ_received`
@@ -119,6 +135,8 @@ pub enum Ax25Event {
     AllOtherPrimitivesFromUpperLayer = 32,
     /// `control_field_error`
     ControlFieldError = 33,
+    /// `current_queue_empty`
+    CurrentQueueEmpty = 61,
     /// `i_or_s_command_received`
     IOrSCommandReceived = 34,
     /// `info_field_permitted_in_frame`
@@ -127,6 +145,8 @@ pub enum Ax25Event {
     InfoNotPermittedInFrame = 36,
     /// `priority_queue_empty`
     PriorityQueueEmpty = 49,
+    /// `queue_empty`
+    QueueEmpty = 70,
     /// `u_or_s_frame_length_error`
     UOrSFrameLengthError = 37,
 }

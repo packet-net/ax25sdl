@@ -99,6 +99,8 @@ public enum Ax25ActionVerb
     ClearRejectException = 9,
     /// <summary><c>Clear Repeater Up</c></summary>
     ClearRepeaterUp = 176,
+    /// <summary><c>Clear Served DL List</c></summary>
+    ClearServedDLList = 260,
     /// <summary><c>Clear Sreject Condition</c></summary>
     ClearSrejectCondition = 10,
     /// <summary><c>Complete Classes of Procedures Negotiation</c></summary>
@@ -113,6 +115,10 @@ public enum Ax25ActionVerb
     CompleteT1Negotiation = 181,
     /// <summary><c>Complete Window Negotiation</c></summary>
     CompleteWindowNegotiation = 182,
+    /// <summary><c>Current DL := Null</c></summary>
+    CurrentDLAssignNull = 261,
+    /// <summary><c>Current DL := Requesting DL</c></summary>
+    CurrentDLAssignRequestingDL = 262,
     /// <summary><c>DISC (P = 1)</c></summary>
     DISCPEq1 = 11,
     /// <summary><c>DL-ERROR Indication (A)</c></summary>
@@ -203,6 +209,10 @@ public enum Ax25ActionVerb
     FAssign1 = 50,
     /// <summary><c>F := P</c></summary>
     FAssignP = 51,
+    /// <summary><c>Finish Current Transmission</c></summary>
+    FinishCurrentTransmission = 263,
+    /// <summary><c>Frame Received</c></summary>
+    FrameReceived = 264,
     /// <summary><c>Free all Allocated Buffers</c></summary>
     FreeAllAllocatedBuffers = 187,
     /// <summary><c>HW-DATA Request</c></summary>
@@ -229,6 +239,10 @@ public enum Ax25ActionVerb
     InitiateWindowNegotiation = 196,
     /// <summary><c>Invoke Retransmission</c></summary>
     InvokeRetransmission = 54,
+    /// <summary><c>LM-DATA Indication (Note 1)</c></summary>
+    LMDATAIndicationNote1 = 265,
+    /// <summary><c>LM-SIEZE Confirm</c></summary>
+    LMSIEZEConfirm = 266,
     /// <summary><c>LM_data_request</c></summary>
     LMDataRequest = 55,
     /// <summary><c>LM_release_request</c></summary>
@@ -253,6 +267,10 @@ public enum Ax25ActionVerb
     ModuloAssign128 = 63,
     /// <summary><c>Modulo := 8</c></summary>
     ModuloAssign8 = 64,
+    /// <summary><c>Move all events in Served Queue to Awaiting Queue</c></summary>
+    MoveAllEventsInServedQueueToAwaitingQueue = 267,
+    /// <summary><c>Move all events submitted by current DL to Current Queue</c></summary>
+    MoveAllEventsSubmittedByCurrentDLToCurrentQueue = 268,
     /// <summary><c>N := Remaining Segment Number</c></summary>
     NAssignRemainingSegmentNumber = 200,
     /// <summary><c>N(r) := N(s)</c></summary>
@@ -285,20 +303,40 @@ public enum Ax25ActionVerb
     PHBUSYIndication = 202,
     /// <summary><c>PH-DATA Indication</c></summary>
     PHDATAIndication = 203,
+    /// <summary><c>PH-DATA Request</c></summary>
+    PHDATARequest = 269,
+    /// <summary><c>PH-EXPEDITED-DATA Request</c></summary>
+    PHEXPEDITEDDATARequest = 270,
     /// <summary><c>PH-QUIET Indication</c></summary>
     PHQUIETIndication = 204,
+    /// <summary><c>PH-RELEASE Request</c></summary>
+    PHRELEASERequest = 271,
+    /// <summary><c>PH-SIEZE Request</c></summary>
+    PHSIEZERequest = 272,
     /// <summary><c>PH_SEIZE_confirm</c></summary>
     PHSEIZEConfirm = 205,
+    /// <summary><c>Place Current DL on Served List.</c></summary>
+    PlaceCurrentDLOnServedList = 273,
+    /// <summary><c>Pop All Frames off Current Queue and onto Served Queue</c></summary>
+    PopAllFramesOffCurrentQueueAndOntoServedQueue = 274,
     /// <summary><c>Push I Frame on I Queue</c></summary>
     PushIFrameOnIQueue = 76,
     /// <summary><c>Push Old I Frame N(r) on Queue</c></summary>
     PushOldIFrameNROnQueue = 77,
     /// <summary><c>Push Old I Frame onto Queue</c></summary>
     PushOldIFrameOntoQueue = 78,
+    /// <summary><c>Push On Current Queue</c></summary>
+    PushOnCurrentQueue = 276,
+    /// <summary><c>Push on Awaiting Queue</c></summary>
+    PushOnAwaitingQueue = 275,
     /// <summary><c>Push on I Frame Queue</c></summary>
     PushOnIFrameQueue = 79,
     /// <summary><c>Push on I Frame Queue (note: word order?)</c></summary>
     PushOnIFrameQueueNoteWordOrder = 80,
+    /// <summary><c>Push on Served Queue</c></summary>
+    PushOnServedQueue = 277,
+    /// <summary><c>Queue Event</c></summary>
+    QueueEvent = 278,
     /// <summary><c>R := Random Number in Range 0 to 255</c></summary>
     RAssignRandomNumberInRange0To255 = 206,
     /// <summary><c>RC := 0</c></summary>
@@ -325,8 +363,14 @@ public enum Ax25ActionVerb
     RRCommandPEq0 = 91,
     /// <summary><c>RR Response</c></summary>
     RRResponse = 92,
+    /// <summary><c>Replace on Current Queue</c></summary>
+    ReplaceOnCurrentQueue = 279,
     /// <summary><c>Restart TR210</c></summary>
     RestartTR210 = 207,
+    /// <summary><c>Resume All Link Layer Timing</c></summary>
+    ResumeAllLinkLayerTiming = 280,
+    /// <summary><c>Resume Link Layer Timing</c></summary>
+    ResumeLinkLayerTiming = 281,
     /// <summary><c>Resume Processing Normal Queue</c></summary>
     ResumeProcessingNormalQueue = 208,
     /// <summary><c>Resume Processing Priority Queue</c></summary>
@@ -359,6 +403,8 @@ public enum Ax25ActionVerb
     SelectT1Value = 102,
     /// <summary><c>Send Unmodified Primitive</c></summary>
     SendUnmodifiedPrimitive = 213,
+    /// <summary><c>Set &quot;Has Been Digipeated&quot; Flag in Frame</c></summary>
+    SetHasBeenDigipeatedFlagInFrame = 282,
     /// <summary><c>Set Digipeater</c></summary>
     SetDigipeater = 214,
     /// <summary><c>Set Digipeating</c></summary>
@@ -463,8 +509,12 @@ public enum Ax25ActionVerb
     StopTR210 = 251,
     /// <summary><c>Stsrt T103</c></summary>
     StsrtT103 = 252,
+    /// <summary><c>Suspend All Link Layer Timing</c></summary>
+    SuspendAllLinkLayerTiming = 283,
     /// <summary><c>Suspend All Queue Processing</c></summary>
     SuspendAllQueueProcessing = 253,
+    /// <summary><c>Suspend Link Layer Timing</c></summary>
+    SuspendLinkLayerTiming = 284,
     /// <summary><c>Suspend Priority and Normal Queue Processing</c></summary>
     SuspendPriorityAndNormalQueueProcessing = 254,
     /// <summary><c>Suspend Processing Priority Queue</c></summary>
