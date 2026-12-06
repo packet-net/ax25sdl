@@ -134,7 +134,14 @@ public static class Cli
             Directory.CreateDirectory(outDir);
             File.WriteAllText(Path.Combine(outDir, legendName), legend, new System.Text.UTF8Encoding(false));
             pagesWritten.Add(legendName);
-            if (doc is not null) Renderer.UpdateDocImage(doc, "C1.1", Path.Combine(outDir, legendName));
+            if (doc is not null)
+            {
+                Renderer.UpdateDocImage(doc, "C1.1", Path.Combine(outDir, legendName));
+                // State tables: regions of the document marked for a machine.
+                var models = stems.Select(stem => Model.Load(Renderer.YamlPath(specSdl, stem))).ToList();
+                foreach (var machine in StateTables.UpdateDoc(doc, models))
+                    stdout.WriteLine($"state tables: {machine}");
+            }
             stdout.WriteLine($"symbols: 1 page ({legendName})");
             if (minSize * Layout.MmPerUnit / Layout.PtMm < Layout.MinFontPt - 1e-6)
             {
