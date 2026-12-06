@@ -1,0 +1,768 @@
+namespace Packet.Sdl.Render;
+
+using Pt = (double X, double Y);
+
+public sealed record Edge(N S, N T, string? Lb, List<Pt> Pts);
+
+/// <summary>An event column (or a group of events sharing symbols, each with its
+/// own head under the bus), or a continuation cut off one.</summary>
+public sealed class Piece
+{
+    public Piece(List<N> heads, string evt)
+    {
+        Heads = heads;
+        Root = heads[0];
+        Event = evt;
+        Cont = Root.Kind != "head";
+    }
+
+    public Piece(N head, string evt) : this([head], evt) { }
+
+    public List<N> Heads { get; }
+    public N Root { get; }
+    public string Event { get; }
+    public bool Cont { get; }
+    public List<N> Nodes { get; set; } = [];
+    public List<Edge> Edges { get; set; } = [];
+    public int Lanes { get; set; } = 1;
+    public double Width { get; set; } = Layout.Pitch;
+    public double Height { get; set; }
+    public double Px { get; set; } // position on its page
+    public double Py { get; set; }
+    public string? Letter { get; set; }
+    public int? Page { get; set; }
+    public Piece? Src { get; set; }
+    public HashSet<int> SrcPages { get; set; } = [];
+    public double BandTop { get; set; }
+}
+
+public static class Layout
+{
+    // Paper and scale. Text is 12 units; MinFontPt fixes units per mm.
+    public const double PageWMm = 297.0, PageHMm = 210.0, PageMarginMm = 10.0;
+    public const double MinFontPt = 4.8; // what the 1998 figures print at on A4
+    public const double PtMm = 25.4 / 72.0;
+    public const double Text = 12.0;
+    public const double MmPerUnit = MinFontPt * PtMm / Text;
+    public const double AreaW = (PageWMm - 2 * PageMarginMm) / MmPerUnit;
+    public const double AreaH = (PageHMm - 2 * PageMarginMm) / MmPerUnit;
+
+    // Layout, in units.
+    public const double Pitch = 160.0; // nominal lane width
+    public const double LaneGap = 26.0; // between the widest symbols of neighbouring lanes; the gutter
+    public const double TermW = 112.0;
+    public const double BoxW = 130.0, BoxH = 56.0;
+    public const double DecW = 140.0, DecH = 84.0;
+    public const double GapY = 30.0;
+    public const double ConnW = 70.0, ConnH = 56.0;
+    public const double HeaderH = 130.0; // title, state symbol and bus above the event heads
+    public const double PieceGap = 24.0;
+    public const double TitleSize = 30.0;
+    public const double BandGap = 60.0; // above a second row of event heads, for its bus
+    public const double Line = Text * Svg.LinePitch;
+
+    // -- sizes and text --
+
+    // Share of a symbol's width that text may use: diamonds and the notched
+    // signal symbols lose their points.
+    private static readonly Dictionary<string, double> Inner = new()
+    {
+        ["Test or decision"] = 0.62,
+        ["Processing description"] = 0.9,
+        ["Subroutine call"] = 0.76,
+        ["State"] = 0.82,
+    };
+
+    public static double InnerShare(N n) => n.Shape is not null && Inner.TryGetValue(n.Shape, out var v) ? v : 0.72;
+
+    private static bool IsDec(N n) => n.Kind is "decision" or "loop" or "loopt";
+
+    /// <summary>Greedy word wrap that may also break after a hyphen, as the printed
+    /// figures do ("DL-" / "DISCONNECT").</summary>
+    public static List<string> Wrap(string text, double maxW)
+    {
+        // Keep a parenthesised group such as "(P = 0)" on one line, if it fits.
+        var toks = new List<string>();
+        int depth = 0;
+        foreach (var w in text.Split(' '))
+        {
+            if (depth > 0 && toks.Count > 0) toks[^1] += " " + w;
+            else toks.Add(w);
+            depth += w.Count(ch => ch == '(') - w.Count(ch => ch == ')');
+        }
+        if (toks.Any(t => t.Contains(' ', StringComparison.Ordinal) && Svg.EstWidth(t, Text) > maxW))
+            toks = [.. text.Split(' ')];
+        // Pieces: (text, glued to the previous piece). A too-wide word splits
+        // after its hyphens and dots, then pieces fill lines greedily.
+        var pieces = new List<(string, bool)>();
+        foreach (var w in toks)
+        {
+            var parts = Svg.EstWidth(w, Text) > maxW ? SplitAfterHyphens(w) : [w];
+            for (int i = 0; i < parts.Count; i++) pieces.Add((parts[i], i > 0));
+        }
+        var lines = new List<string>();
+        string cur = "";
+        foreach (var (w, glued) in pieces)
+        {
+            string cand = cur.Length == 0 ? w : cur + (glued ? "" : " ") + w;
+            if (cur.Length > 0 && Svg.EstWidth(cand, Text) > maxW)
+            {
+                lines.Add(cur);
+                cur = w;
+            }
+            else
+            {
+                cur = cand;
+            }
+        }
+        if (cur.Length > 0) lines.Add(cur);
+        return lines;
+    }
+
+    /// <summary><c>re.split(r"(?&lt;=[-.])(?=[A-Z])", w)</c>.</summary>
+    private static List<string> SplitAfterHyphens(string w)
+    {
+        var parts = new List<string>();
+        int start = 0;
+        for (int i = 1; i < w.Length; i++)
+        {
+            if (w[i - 1] is '-' or '.' && w[i] is >= 'A' and <= 'Z')
+            {
+                parts.Add(w[start..i]);
+                start = i;
+            }
+        }
+        parts.Add(w[start..]);
+        return parts;
+    }
+
+    public static List<string> Wrapped(N n)
+    {
+        double w = n.W != 0 ? n.W : (IsDec(n) ? DecW : BoxW);
+        var o = new List<string>();
+        foreach (var ln in n.Lines) o.AddRange(Wrap(ln, w * InnerShare(n)));
+        return o;
+    }
+
+    public static void Size(N n)
+    {
+        if (n.Kind == "ret")
+        {
+            n.W = n.H = 52.0;
+        }
+        else if (IsDec(n))
+        {
+            n.W = DecW;
+            n.H = Math.Max(DecH, Wrapped(n).Count * Line * 1.9);
+        }
+        else if (n.Kind == "conn_out")
+        {
+            n.W = ConnW;
+            n.H = ConnH;
+        }
+        else if (n.Kind == "term")
+        {
+            n.W = TermW;
+            n.H = 48.0;
+        }
+        else
+        {
+            n.W = BoxW;
+            n.H = Math.Max(BoxH, Wrapped(n).Count * Line + 16);
+        }
+    }
+
+    // -- piece layout --
+
+    public static List<(string? Lb, N C)> OrderKidsP(N n, Func<N, int> sz)
+    {
+        var kids = new List<(string? Lb, N C)>(n.PKids!);
+        if (n.Kind == "loop")
+        {
+            var body = new List<(string? Lb, N C)>();
+            if (n.Body is not null) body.Add(("Yes", n.Body));
+            body.AddRange(kids);
+            return body;
+        }
+        if (n.Kind != "decision" || kids.Count < 2) return kids;
+        return [.. kids.OrderBy(kv => -sz(kv.C)).ThenBy(kv => kv.Lb != "No" ? 1 : 0)];
+    }
+
+    private static double Cx(N n) => n.X + n.W / 2;
+
+    private readonly record struct Fp(int La, double A0, double A1);
+
+    /// <summary>Lay out one piece. <paramref name="roots"/> holds every piece root;
+    /// an edge into one other than p.Root becomes an off-page connector. Returns
+    /// the nodes that must be cut into continuations (unroutable joins), or [].</summary>
+    public static List<N> LayoutPiece(Piece p, Dictionary<N, Piece> roots)
+    {
+        double top0 = p.Cont ? ConnH + GapY : 0.0;
+        // Collect this piece's nodes; replace edges into other pieces.
+        var nodes = new List<N>();
+        var seen = new HashSet<N>();
+        var stack = new Stack<N>();
+        // Python's stack is list(reversed(heads)) popped from the end: heads[0] first.
+        for (int i = p.Heads.Count - 1; i >= 0; i--) stack.Push(p.Heads[i]);
+        var outOf = new Dictionary<(N, string?), N>();
+        while (stack.Count > 0)
+        {
+            var n = stack.Pop();
+            if (!seen.Add(n)) continue;
+            nodes.Add(n);
+            var kids = new List<(string? Lb, N C)>();
+            foreach (var (lb, c) in n.Kids)
+            {
+                if (roots.TryGetValue(c, out var owner) && owner != p)
+                {
+                    if (!outOf.TryGetValue((n, lb), out var stub))
+                    {
+                        stub = new N("conn_out", [], null) { Ref = c };
+                        outOf[(n, lb)] = stub;
+                    }
+                    kids.Add((lb, stub));
+                }
+                else
+                {
+                    kids.Add((lb, c));
+                }
+            }
+            n.PKids = kids;
+            var nxt = kids.Select(k => k.C).ToList();
+            if (n.Body is not null) nxt.Add(n.Body);
+            for (int i = nxt.Count - 1; i >= 0; i--) stack.Push(nxt[i]);
+        }
+        foreach (var n in nodes)
+        {
+            if (n.PKids is null || n.Kind == "conn_out") n.PKids = [];
+            Size(n);
+        }
+
+        // Subtree sizes for branch order.
+        var memo = new Dictionary<N, int>();
+        int Sz(N n)
+        {
+            if (!memo.TryGetValue(n, out int v))
+            {
+                memo[n] = 1;
+                v = 1 + n.PKids!.Sum(kc => Sz(kc.C)) + (n.Body is not null ? Sz(n.Body) : 0);
+                memo[n] = v;
+            }
+            return v;
+        }
+
+        // y: below every parent (loop-back edges excluded).
+        var parents = nodes.ToDictionary(n => n, _ => new List<N>());
+        foreach (var n in nodes)
+            foreach (var (_, c) in OrderKidsP(n, Sz))
+                parents[c].Add(n);
+        var indeg = nodes.ToDictionary(n => n, n => parents[n].Count);
+        foreach (var n in nodes) n.Top = 0.0;
+        var ready = new List<N>(p.Heads);
+        foreach (var h in p.Heads) h.Top = top0;
+        while (ready.Count > 0)
+        {
+            var n = ready[0];
+            ready.RemoveAt(0);
+            foreach (var (_, c) in OrderKidsP(n, Sz))
+            {
+                c.Top = Math.Max(c.Top, n.Bottom + GapY);
+                indeg[c] -= 1;
+                if (indeg[c] == 0) ready.Add(c);
+            }
+        }
+
+        // x: lanes, by footprint packing. Entries are (lane, y0, y1).
+        var claimed = new HashSet<N>();
+        var joins = new List<(N S, N C, string? Lb)>();
+
+        static bool Free(List<Fp> entries, List<Fp> add)
+        {
+            foreach (var a in add)
+                foreach (var b in entries)
+                    if (a.La == b.La && a.A0 < b.A1 + 6 && b.A0 < a.A1 + 6)
+                        return false;
+            return true;
+        }
+
+        (List<Fp>, List<N>) FootPrint(N n)
+        {
+            claimed.Add(n);
+            n.Rel = 0;
+            var entries = new List<Fp> { new(0, n.Top, n.Bottom) };
+            var members = new List<N> { n };
+            var ok = OrderKidsP(n, Sz);
+            for (int idx = 0; idx < ok.Count; idx++)
+            {
+                var (lb, c) = ok[idx];
+                if (claimed.Contains(c))
+                {
+                    joins.Add((n, c, lb));
+                    continue;
+                }
+                var (subEntries, subMembers) = FootPrint(c);
+                int k;
+                List<Fp> edge;
+                if (idx == 0)
+                {
+                    k = 0;
+                    edge = [new(0, n.Bottom, c.Top)];
+                }
+                else
+                {
+                    double cy = n.Top + n.H / 2;
+                    k = 1;
+                    while (true)
+                    {
+                        edge = [];
+                        for (int j = 1; j < k; j++) edge.Add(new(j, cy - 2, cy + 2));
+                        edge.Add(new(k, cy - 2, c.Top));
+                        int kk = k;
+                        var shifted = subEntries.Select(e => e with { La = e.La + kk }).ToList();
+                        if (Free(entries, [.. shifted, .. edge])) break;
+                        k++;
+                    }
+                }
+                foreach (var m in subMembers) m.Rel += k;
+                int k2 = k;
+                entries.AddRange(subEntries.Select(e => e with { La = e.La + k2 }));
+                entries.AddRange(edge);
+                members.AddRange(subMembers);
+            }
+            return (entries, members);
+        }
+
+        var (allEntries, allMembers) = FootPrint(p.Heads[0]);
+        int last = 0;
+        foreach (var h in p.Heads.Skip(1))
+        {
+            // Further heads of a group go to the right, in order, as close as
+            // their symbols allow.
+            var (subEntries, subMembers) = FootPrint(h);
+            int k = last + 1;
+            while (!Free(allEntries, subEntries.Select(e => e with { La = e.La + k }).ToList())) k++;
+            foreach (var m in subMembers) m.Rel += k;
+            allEntries.AddRange(subEntries.Select(e => e with { La = e.La + k }));
+            allMembers.AddRange(subMembers);
+            last = k;
+        }
+        int lo = allMembers.Min(m => m.Rel);
+        foreach (var m in nodes) m.Lane = m.Rel - lo;
+        p.Lanes = nodes.Max(m => m.Lane) + 1;
+        // Each lane is as wide as its widest symbol, so a lane of terminals is
+        // narrower than one with a decision in it.
+        var laneW = new List<double>();
+        for (int la = 0; la < p.Lanes; la++)
+        {
+            var ws = nodes.Where(m => m.Lane == la).Select(m => m.W).ToList();
+            laneW.Add(LaneGap + (ws.Count > 0 ? ws.Max() : BoxW));
+        }
+        var laneX = new List<double> { 0.0 };
+        foreach (var w in laneW) laneX.Add(laneX[^1] + w);
+        foreach (var m in nodes)
+        {
+            m.LaneL = laneX[m.Lane];
+            m.LaneR = laneX[m.Lane + 1];
+            m.X = m.LaneL + (laneW[m.Lane] - m.W) / 2;
+            m.Y = m.Top;
+        }
+        p.Nodes = nodes;
+        p.Width = laneX[^1];
+        p.Height = nodes.Max(m => m.Bottom);
+
+        // Edges.
+        p.Edges = [];
+
+        bool Clear(List<Pt> pts, N s, N t)
+        {
+            // No segment crosses a symbol. Only the first segment may touch the
+            // source and only the last the target.
+            int nseg = pts.Count - 1;
+            for (int i = 0; i < nseg; i++)
+            {
+                var (x0, y0) = pts[i];
+                var (x1, y1) = pts[i + 1];
+                double sx0 = Math.Min(x0, x1), sx1 = Math.Max(x0, x1);
+                double sy0 = Math.Min(y0, y1), sy1 = Math.Max(y0, y1);
+                foreach (var m in nodes)
+                {
+                    if ((m == s && i == 0) || (m == t && i == nseg - 1)) continue;
+                    double rx = m.X, ry = m.Y, rw = m.W, rh = m.H;
+                    if (sx0 < rx + rw + 3 && rx - 3 < sx1 && sy0 < ry + rh + 3 && ry - 3 < sy1) return false;
+                }
+            }
+            return true;
+        }
+
+        var cut = new List<N>();
+        var joinSet = joins.Select(j => (j.S, j.C, j.Lb)).ToHashSet();
+        foreach (var n in nodes)
+        {
+            var kids = OrderKidsP(n, Sz);
+            for (int idx = 0; idx < kids.Count; idx++)
+            {
+                var (lb, c) = kids[idx];
+                if (joinSet.Contains((n, c, lb))) continue;
+                p.Edges.Add(new Edge(n, c, lb, PrimaryRoute(n, c, idx)));
+            }
+            if (n.Kind == "loopt" && seen.Contains(n.BackTo!))
+                p.Edges.Add(new Edge(n, n.BackTo!, n.BackLabel, TailBackRoute(n, n.BackTo!)));
+            if (n.LoopBack is { } lbBack && seen.Contains(lbBack))
+                p.Edges.Add(new Edge(n, lbBack, null, LoopBackRoute(n, lbBack)));
+        }
+        foreach (var (s, t, lb) in joins)
+        {
+            bool side = (s.Kind is "decision" or "loop") && lb is not null
+                        && OrderKidsP(s, Sz)[0].C != t;
+            bool routed = false;
+            foreach (var pts in JoinRoutes(s, t, side))
+            {
+                if (Clear(pts, s, t))
+                {
+                    p.Edges.Add(new Edge(s, t, lb, pts));
+                    routed = true;
+                    break;
+                }
+            }
+            if (!routed) cut.Add(t);
+        }
+        return cut;
+    }
+
+    private static List<Pt> PrimaryRoute(N n, N c, int idx)
+    {
+        if (idx == 0) return [(Cx(n), n.Bottom), (Cx(n), c.Y)];
+        double cy = n.Y + n.H / 2;
+        return [(n.X + n.W, cy), (Cx(c), cy), (Cx(c), c.Y)];
+    }
+
+    /// <summary>Candidate routes for a join, best first. A side exit runs straight
+    /// across and drops onto the target, merging with its incoming line; else
+    /// it drops in the gutter. A bottom exit drops to a merge line just above
+    /// the target.</summary>
+    private static IEnumerable<List<Pt>> JoinRoutes(N s, N t, bool side)
+    {
+        double my = t.Y - 14;
+        if (side)
+        {
+            double cy = s.Y + s.H / 2;
+            if (Cx(t) > s.X + s.W && t.Y > cy + 10)
+                yield return [(s.X + s.W, cy), (Cx(t), cy), (Cx(t), t.Y)];
+            double gx = s.LaneR;
+            yield return [(s.X + s.W, cy), (gx, cy), (gx, my), (Cx(t), my), (Cx(t), t.Y)];
+        }
+        else
+        {
+            yield return [(Cx(s), s.Bottom), (Cx(s), my), (Cx(t), my), (Cx(t), t.Y)];
+        }
+        // Round the obstacles: out to a gutter beside the target, down it, and
+        // in along a merge line just above the target.
+        double y0 = side ? (s.Y + s.H / 2) : s.Bottom + 12;
+        List<Pt> start = side ? [(s.X + s.W, y0)] : [(Cx(s), s.Bottom), (Cx(s), y0)];
+        double csx = Cx(s);
+        foreach (var g in new[] { t.LaneL, t.LaneR }.OrderBy(g => Math.Abs(g - csx)))
+            yield return [.. start, (g, y0), (g, my), (Cx(t), my), (Cx(t), t.Y)];
+    }
+
+    private static List<Pt> TailBackRoute(N test, N first)
+    {
+        double cy = test.Y + test.H / 2;
+        double gx = test.LaneR;
+        return [(test.X + test.W, cy), (gx, cy), (gx, first.Y - 12), (Cx(first), first.Y - 12), (Cx(first), first.Y)];
+    }
+
+    private static List<Pt> LoopBackRoute(N last, N loop)
+    {
+        double gx = loop.LaneL;
+        return [(Cx(last), last.Bottom), (Cx(last), last.Bottom + 12), (gx, last.Bottom + 12),
+                (gx, loop.Y - 12), (Cx(loop), loop.Y - 12), (Cx(loop), loop.Y)];
+    }
+
+    // -- state pagination --
+
+    private static int CompareScore((int, double, double) a, (int, double, double) b)
+    {
+        int c = a.Item1.CompareTo(b.Item1);
+        if (c != 0) return c;
+        c = a.Item2.CompareTo(b.Item2);
+        return c != 0 ? c : a.Item3.CompareTo(b.Item3);
+    }
+
+    /// <summary>Choose one node to move into a continuation so that a too-tall piece
+    /// fits. Every candidate is tried by laying the piece out again. A cut that
+    /// makes the piece fit wins, the one moving the fewest symbols first, so
+    /// the flow stays together; if none fits, the cut that lowers the piece
+    /// most, and the caller cuts again.</summary>
+    private static N BestCut(Piece pc, Dictionary<N, Piece> roots, double limit)
+    {
+        var cands = new List<N>();
+        foreach (var n in pc.Nodes)
+        {
+            foreach (var (_, c) in n.PKids!)
+            {
+                if (c.Kind is "conn_out" or "term" || pc.Heads.Contains(c) || roots.ContainsKey(c)) continue;
+                if (!cands.Contains(c)) cands.Add(c);
+            }
+        }
+        if (cands.Count == 0) throw new InvalidOperationException($"{pc.Event}: cannot cut to fit a page");
+        double @base = pc.Height;
+        ((int, double, double) Score, N C)? best = null;
+        foreach (var c in cands)
+        {
+            var trial = new Piece(c, pc.Event);
+            roots[c] = trial;
+            double h1;
+            int moved;
+            try
+            {
+                if (LayoutPiece(pc, roots).Count > 0) continue; // the cut would leave an unroutable join
+                h1 = pc.Height;
+                moved = PcNodesFrom(c, roots).Count;
+            }
+            finally
+            {
+                roots.Remove(c);
+            }
+            bool fits = h1 <= limit;
+            var score = fits ? (0, (double)moved, -h1) : (1, h1, (double)moved);
+            if (best is null || CompareScore(score, best.Value.Score) < 0) best = (score, c);
+        }
+        LayoutPiece(pc, roots);
+        if (best is null || (best.Value.Score.Item1 == 1 && best.Value.Score.Item2 >= @base))
+            throw new InvalidOperationException($"{pc.Event}: no cut makes it shorter");
+        return best.Value.C;
+    }
+
+    private static HashSet<N> PcNodesFrom(N c, Dictionary<N, Piece> roots)
+    {
+        var seen = new HashSet<N>();
+        var stack = new List<N> { c };
+        while (stack.Count > 0)
+        {
+            var n = stack[^1];
+            stack.RemoveAt(stack.Count - 1);
+            if (seen.Contains(n) || (n != c && roots.ContainsKey(n))) continue;
+            seen.Add(n);
+            stack.AddRange(n.Kids.Select(k => k.C));
+            if (n.Body is not null) stack.Add(n.Body);
+        }
+        return seen;
+    }
+
+    public static (List<(string On, N Head)> Events, List<Piece> Pieces, Dictionary<N, Piece> Roots) BuildState(Model model)
+    {
+        var events = Flow.BuildEvents(model);
+        var groups = Flow.ShareEvents(events);
+        Flow.GroupBoxes(events.Select(e => e.Head));
+        var roots = new Dictionary<N, Piece>();
+        var pieces = new List<Piece>();
+        foreach (var g in groups)
+        {
+            var pc = new Piece(g.Select(e => e.Head).ToList(), g[0].On);
+            foreach (var (_, h) in g) roots[h] = pc;
+            pieces.Add(pc);
+        }
+        double limit = AreaH - HeaderH - 25;
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            var owner = new Dictionary<N, Piece>();
+            foreach (var pc in pieces.ToList())
+            {
+                var cut = LayoutPiece(pc, roots);
+                if (cut.Count == 0 && pc.Height > limit) cut = [BestCut(pc, roots, limit)];
+                // A node reached from two pieces must start a piece of its own;
+                // only the first such node on each path, not everything below it.
+                var dup = new HashSet<N>();
+                foreach (var n in pc.Nodes)
+                {
+                    if (n.Kind == "conn_out" || pc.Heads.Contains(n)) continue;
+                    if (!owner.TryGetValue(n, out var o)) owner[n] = o = pc;
+                    if (o != pc) dup.Add(n);
+                }
+                if (dup.Count > 0)
+                {
+                    var inner = pc.Nodes.Where(dup.Contains).SelectMany(n => n.PKids!).Select(kc => kc.C).ToHashSet();
+                    cut.AddRange(pc.Nodes.Where(n => dup.Contains(n) && !inner.Contains(n)));
+                }
+                foreach (var c in cut)
+                {
+                    if (!roots.ContainsKey(c))
+                    {
+                        var np = new Piece(c, pc.Event);
+                        roots[c] = np;
+                        pieces.Add(np);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        return (events, pieces, roots);
+    }
+
+    private sealed class PageBuild
+    {
+        public List<Piece> Pieces { get; } = [];
+        public List<(double X0, double X1, double Sh)> Sky { get; set; } = [];
+        public double EvRight { get; set; }
+        public double Band { get; set; }
+    }
+
+    private static int CompareTuple(double[] a, double[] b)
+    {
+        for (int i = 0; i < a.Length; i++)
+        {
+            int c = a[i].CompareTo(b[i]);
+            if (c != 0) return c;
+        }
+        return 0;
+    }
+
+    /// <summary>Place pieces on pages. Event columns go along the top row under the
+    /// bus, in model order. Each continuation follows its source in reading
+    /// order and goes wherever it fits on the current page, preferring the
+    /// space under shorter columns, so the top row stays free for events.</summary>
+    public static List<List<Piece>> Paginate(List<Piece> pieces, Dictionary<N, Piece> roots)
+    {
+        var seq = new List<Piece>();
+        var seenP = new HashSet<Piece>();
+
+        void Emit(Piece pc)
+        {
+            if (!seenP.Add(pc)) return;
+            seq.Add(pc);
+            var stubs = pc.Nodes.Where(n => n.Kind == "conn_out").OrderBy(n => n.Top).ThenBy(n => n.Lane).ToList();
+            foreach (var n in stubs)
+            {
+                var q = roots[n.Ref!];
+                if (!seenP.Contains(q)) q.Src = pc;
+                Emit(q);
+            }
+        }
+
+        foreach (var pc in pieces)
+            if (!pc.Cont) Emit(pc);
+
+        // Room left after the margins and the bus's off-page connector.
+        const double usable = AreaW - 2 * PieceGap - ConnH - 50;
+        const double limit = AreaH - HeaderH - 25;
+
+        PageBuild NewPage() => new() { Sky = [(0.0, usable, 0.0)], EvRight = 0.0, Band = 0.0 };
+
+        (double X, double Y)? Fit(PageBuild pg, double w, double h, bool evt, double? near = null)
+        {
+            double band = pg.Band;
+            (double[] Score, double X, double Y)? best = null;
+            var xs = new SortedSet<double>(pg.Sky.Select(s => s.X0)) { pg.EvRight };
+            foreach (var x in xs)
+            {
+                if ((evt && x < pg.EvRight) || x + w > usable + 0.01) continue;
+                double y = 0.0;
+                bool any = false;
+                foreach (var (x0, x1, sh) in pg.Sky)
+                {
+                    if (x0 < x + w - 0.01 && x < x1 - 0.01)
+                    {
+                        y = any ? Math.Max(y, sh) : sh;
+                        any = true;
+                    }
+                }
+                if (evt)
+                {
+                    if (y > band + 0.01) continue;
+                    y = band;
+                }
+                if (y + h > limit) continue;
+                // A continuation keeps out of the open part of the event row
+                // when it can.
+                double blocks = (y <= band + 0.01 && x + 0.01 >= pg.EvRight) ? 1 : 0;
+                // and sits as close to its source as it can.
+                double dist = near is null ? 0.0 : Math.Abs(x - near.Value);
+                double[] score = evt ? [0, y, x] : [blocks, dist, y, x];
+                if (best is null || CompareTuple(score, best.Value.Score) < 0) best = (score, x, y);
+            }
+            return best is null ? null : (best.Value.X, best.Value.Y);
+        }
+
+        bool NewBand(PageBuild pg, double h)
+        {
+            // Open a second (third...) row of events below everything on the
+            // page, fed by the bus. False if it would not fit.
+            double top = pg.Sky.Max(s => s.Sh) + BandGap;
+            if (pg.Pieces.Count == 0 || top + h > limit) return false;
+            pg.Sky = [(0.0, usable, top)];
+            pg.Band = top;
+            pg.EvRight = 0.0;
+            return true;
+        }
+
+        void Occupy(PageBuild pg, double x, double w, double top)
+        {
+            var sky = new List<(double X0, double X1, double Sh)>();
+            foreach (var (x0, x1, sh) in pg.Sky)
+            {
+                if (x1 <= x || x0 >= x + w)
+                {
+                    sky.Add((x0, x1, sh));
+                    continue;
+                }
+                if (x0 < x) sky.Add((x0, x, sh));
+                if (x1 > x + w) sky.Add((x + w, x1, sh));
+            }
+            sky.Add((x, x + w, top));
+            pg.Sky = [.. sky.OrderBy(s => s.X0).ThenBy(s => s.X1).ThenBy(s => s.Sh)];
+        }
+
+        var builds = new List<PageBuild>();
+        PageBuild? page = null;
+        foreach (var pc in seq)
+        {
+            double w = pc.Width + PieceGap, h = pc.Height;
+            var src = pc.Src;
+            double? near = src is not null && page is not null && page.Pieces.Contains(src) ? src.Px : null;
+            var spot = page is not null ? Fit(page, w, h, !pc.Cont, near) : null;
+            if (spot is null && page is not null && !pc.Cont && NewBand(page, h)) spot = Fit(page, w, h, true);
+            if (spot is null)
+            {
+                page = NewPage();
+                builds.Add(page);
+                spot = Fit(page, w, h, !pc.Cont) ?? (0.0, 0.0);
+            }
+            var (x, y) = spot.Value;
+            pc.Px = x;
+            pc.Py = y;
+            pc.BandTop = page!.Band;
+            Occupy(page, x, w, y + h + 2 * PieceGap);
+            if (!pc.Cont) page.EvRight = x + w;
+            page.Pieces.Add(pc);
+        }
+        var pages = builds.Select(b => b.Pieces).ToList();
+
+        for (int i = 0; i < pages.Count; i++)
+        {
+            foreach (var pc in pages[i])
+            {
+                pc.Page = i + 1;
+                pc.SrcPages = [];
+            }
+        }
+        foreach (var pc in seq)
+            foreach (var n in pc.Nodes)
+                if (n.Kind == "conn_out")
+                    roots[n.Ref!].SrcPages.Add(pc.Page!.Value);
+        int letter = 0;
+        foreach (var pg in pages)
+        {
+            foreach (var pc in pg.OrderBy(q => q.Px).ThenBy(q => q.Py))
+            {
+                if (pc.Cont)
+                {
+                    pc.Letter = letter < 26 ? ((char)('A' + letter)).ToString() : "A" + (char)('A' + letter - 26);
+                    letter++;
+                }
+            }
+        }
+        return pages;
+    }
+}

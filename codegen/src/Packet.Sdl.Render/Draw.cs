@@ -1,0 +1,288 @@
+namespace Packet.Sdl.Render;
+
+using static Layout;
+using static Svg;
+using Pt = (double X, double Y);
+
+/// <summary>One rendered page.</summary>
+public sealed record PageResult(string Svg, double MinSize, bool Overflow, double W, double H);
+
+public static class Draw
+{
+    public const double CircleR = 16.0;
+
+    private static double Cx(N n) => n.X + n.W / 2;
+
+    public static void DrawSymbol(List<string> @out, Palette pal, N n, double ox, double oy, List<double> sizes)
+    {
+        var lines = Wrapped(n);
+        double inner = n.W * InnerShare(n);
+        double th = lines.Count * Line;
+        var node = new Node
+        {
+            Id = $"u{n.Uid}",
+            X = n.X + ox,
+            Y = n.Y + oy,
+            W = n.W,
+            H = n.H,
+            RefId = n.Shape is not null ? pal.RefId.GetValueOrDefault(n.Shape) : null,
+            Shape = n.Shape is not null ? pal.Shape.GetValueOrDefault(n.Shape) : null,
+            Labels =
+            [
+                new Label
+                {
+                    Text = string.Join("\n", lines),
+                    X = (n.W - inner) / 2,
+                    Y = (n.H - th) / 2 - Text * 0.2,
+                    W = inner + 4,
+                    Size = Text,
+                },
+            ],
+        };
+        sizes.AddRange(DrawNode(@out, node, pal.Resources));
+    }
+
+    /// <summary>In-page connector: a small circle with the continuation's letter.</summary>
+    private static void Circle(List<string> @out, double cxv, double top, string? label, List<double> sizes)
+    {
+        double cy = top + CircleR;
+        @out.Add($"<circle cx=\"{Fnum(cxv)}\" cy=\"{Fnum(cy)}\" r=\"{Fnum(CircleR)}\" fill=\"#FFFFFF\" stroke=\"#000000\"/>");
+        @out.Add($"<text x=\"{Fnum(cxv)}\" y=\"{Fnum(cy + Text * 0.35)}\" font-size=\"{Fnum(Text)}\" " +
+                 $"text-anchor=\"middle\">{Esc(Py(label))}</text>");
+        sizes.Add(Text);
+    }
+
+    /// <summary>Python's str() of an optional string.</summary>
+    public static string Py(string? s) => s ?? "None";
+
+    private static void Connector(List<string> @out, double cxv, double top, List<string> lines, List<double> sizes)
+    {
+        double w = ConnW, h = ConnH;
+        double x0 = cxv - w / 2, x1 = cxv + w / 2, yb = top + h * 0.62;
+        @out.Add($"<polygon points=\"{Fnum(x0)},{Fnum(top)} {Fnum(x1)},{Fnum(top)} " +
+                 $"{Fnum(x1)},{Fnum(yb)} {Fnum(cxv)},{Fnum(top + h)} {Fnum(x0)},{Fnum(yb)}\" " +
+                 "fill=\"#FFFFFF\" stroke=\"#000000\"/>");
+        for (int i = 0; i < lines.Count; i++)
+        {
+            @out.Add($"<text x=\"{Fnum(cxv)}\" y=\"{Fnum(top + 16 + i * Line)}\" font-size=\"{Fnum(Text)}\" " +
+                     $"text-anchor=\"middle\">{Esc(lines[i])}</text>");
+            sizes.Add(Text);
+        }
+    }
+
+    private static void ConnectorRight(List<string> @out, double left, double cy, string label, List<double> sizes)
+    {
+        double w = ConnH, h = ConnW;
+        double xb = left + w * 0.62;
+        double y0 = cy - h / 2, y1 = cy + h / 2;
+        @out.Add($"<polygon points=\"{Fnum(left)},{Fnum(y0)} {Fnum(xb)},{Fnum(y0)} " +
+                 $"{Fnum(left + w)},{Fnum(cy)} {Fnum(xb)},{Fnum(y1)} {Fnum(left)},{Fnum(y1)}\" " +
+                 "fill=\"#FFFFFF\" stroke=\"#000000\"/>");
+        double tx = left + w * 0.4;
+        @out.Add($"<text x=\"{Fnum(tx)}\" y=\"{Fnum(cy)}\" font-size=\"{Fnum(Text)}\" text-anchor=\"middle\" " +
+                 $"dominant-baseline=\"central\" transform=\"rotate(-90 {Fnum(tx)} {Fnum(cy)})\">" +
+                 $"{Esc(label)}</text>");
+        sizes.Add(Text);
+    }
+
+    private static void Path(List<string> @out, IEnumerable<Pt> pts, bool arrow = true)
+    {
+        string d = "M " + string.Join(" L ", pts.Select(p => $"{Fnum(p.X)} {Fnum(p.Y)}"));
+        @out.Add($"<path d=\"{d}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"1\"" +
+                 (arrow ? " marker-end=\"url(#arrow)\"" : "") + "/>");
+    }
+
+    private static void BranchLabel(List<string> @out, List<Pt> pts, string? lb, List<double> sizes)
+    {
+        if (string.IsNullOrEmpty(lb)) return;
+        var (x0, y0) = pts[0];
+        var (x1, y1) = pts[1];
+        double x, y;
+        if (Math.Abs(y1 - y0) > Math.Abs(x1 - x0)) // leaves downwards
+        {
+            x = x0 + 5;
+            y = y0 + 13;
+        }
+        else
+        {
+            x = x0 + 6;
+            y = y0 - 5;
+        }
+        const string anchor = "start";
+        @out.Add($"<text x=\"{Fnum(x)}\" y=\"{Fnum(y)}\" font-size=\"{Fnum(Text)}\" text-anchor=\"{anchor}\" " +
+                 $"stroke=\"#FFFFFF\" stroke-width=\"3\" paint-order=\"stroke\">{Esc(lb)}</text>");
+        sizes.Add(Text);
+    }
+
+    public static PageResult RenderPage(Palette pal, Model model, List<List<Piece>> pages, int idx, Dictionary<N, Piece> roots)
+    {
+        var page = pages[idx - 1];
+        var @out = new List<string>();
+        var sizes = new List<double>();
+        string title = Names.FigureTitle(model);
+        bool subs = model.Subroutines;
+        // Subroutines have no state symbol or bus: each starts on its own.
+        bool eventsPage = page.Any(pc => !pc.Cont) && !subs;
+
+        double oy0 = eventsPage ? HeaderH : 70.0;
+        double right = page.Max(pc => pc.Px + pc.Width);
+
+        foreach (var pc in page)
+        {
+            double ox = pc.Px, oyp = oy0 + pc.Py;
+            foreach (var e in pc.Edges)
+            {
+                var q = e.Pts.Select(p => (p.X + ox, p.Y + oyp)).ToList();
+                Path(@out, q);
+                if (e.S.Kind is "decision" or "loop" or "loopt") BranchLabel(@out, q, e.Lb, sizes);
+            }
+            foreach (var n in pc.Nodes)
+            {
+                if (n.Kind == "conn_out")
+                {
+                    var tgt = roots[n.Ref!];
+                    if (tgt.Page == idx)
+                        Circle(@out, Cx(n) + ox, n.Y + oyp, tgt.Letter, sizes);
+                    else
+                        Connector(@out, Cx(n) + ox, n.Y + oyp, [$"Page {tgt.Page}", Py(tgt.Letter)], sizes);
+                }
+                else
+                {
+                    DrawSymbol(@out, pal, n, ox, oyp, sizes);
+                }
+            }
+            if (pc.Cont)
+            {
+                var r = pc.Root;
+                if (pc.SrcPages.Count == 1 && pc.SrcPages.Contains(idx))
+                {
+                    Circle(@out, Cx(r) + ox, oyp, pc.Letter, sizes);
+                    Path(@out, [(Cx(r) + ox, oyp + 2 * CircleR), (Cx(r) + ox, r.Y + oyp)]);
+                }
+                else
+                {
+                    Connector(@out, Cx(r) + ox, oyp, [$"Page {idx}", Py(pc.Letter)], sizes);
+                    Path(@out, [(Cx(r) + ox, oyp + ConnH), (Cx(r) + ox, r.Y + oyp)]);
+                }
+            }
+        }
+
+        double oy = oy0;
+        double headTop;
+        double titleX, titleY;
+        if (eventsPage)
+        {
+            double busY = oy - 28.0;
+            var bands = new Dictionary<double, List<double>>();
+            foreach (var pc in page)
+            {
+                if (pc.Cont) continue;
+                if (!bands.TryGetValue(pc.Py, out var l)) bands[pc.Py] = l = [];
+                l.AddRange(pc.Heads.Select(h => Cx(h) + pc.Px));
+            }
+            var bandTops = bands.Keys.Order().ToList();
+            var heads = bands[bandTops[0]].Order().ToList();
+            double first = heads[0];
+
+            bool HasEvents(int i) => pages[i - 1].Any(pc => !pc.Cont);
+
+            int? prevEv = null;
+            for (int i = idx - 1; i > 0; i--)
+                if (HasEvents(i)) { prevEv = i; break; }
+            int? nextEv = null;
+            for (int i = idx + 1; i <= pages.Count; i++)
+                if (HasEvents(i)) { nextEv = i; break; }
+            double symY = busY - 30 - 48;
+            double symCy;
+            if (prevEv is null)
+            {
+                var st = new N("term", [Names.StateLabel(model.State)], "State")
+                {
+                    W = BoxW,
+                    H = 48.0,
+                    X = first - BoxW / 2,
+                    Y = symY,
+                };
+                DrawSymbol(@out, pal, st, 0, 0, sizes);
+                Path(@out, [(first, symY + 48), (first, busY)], arrow: false);
+                symCy = symY + 24;
+            }
+            else
+            {
+                Connector(@out, first, symY - 8, [$"Page {idx}"], sizes);
+                Path(@out, [(first, symY - 8 + ConnH), (first, busY)], arrow: false);
+                symCy = symY + 20;
+            }
+            foreach (var bt in bandTops)
+            {
+                double by = busY + bt;
+                foreach (var hx in bands[bt]) Path(@out, [(hx, by), (hx, oy + bt)]);
+            }
+            double leftX = page.Min(pc => pc.Px);
+            double tw = EstWidth(title, TitleSize);
+            if (first - ConnW / 2 - leftX > tw + 40)
+                // Continuations on the left leave room above them.
+                titleX = leftX + tw / 2;
+            else
+                titleX = Math.Max((leftX + right) / 2, first + BoxW / 2 + 30 + tw / 2);
+            double end = Math.Max(right + 20, titleX + tw / 2 + 20);
+            if (bandTops.Count > 1)
+            {
+                // Further rows hang off a trunk down the right-hand side.
+                Path(@out, [(first, busY), (end, busY), (end, busY + bandTops[^1])], arrow: false);
+                foreach (var bt in bandTops.Skip(1))
+                    Path(@out, [(end, busY + bt), (bands[bt].Min(), busY + bt)], arrow: false);
+            }
+            if (nextEv is not null)
+            {
+                Path(@out, [(first, busY), (end, busY), (end, symCy), (end + 24, symCy)]);
+                ConnectorRight(@out, end + 24, symCy, $"Page {nextEv}", sizes);
+                right = end + 24 + ConnH;
+            }
+            else if (bandTops.Count > 1)
+            {
+                right = end;
+            }
+            else
+            {
+                Path(@out, [(first, busY), (heads[^1], busY)], arrow: false);
+            }
+            headTop = symCy - TitleSize;
+            titleY = symCy + TitleSize * 0.35;
+        }
+        else
+        {
+            titleX = Math.Max(right / 2, EstWidth(title, TitleSize) / 2);
+            titleY = 30.0;
+            headTop = 0.0;
+        }
+        @out.Add($"<text x=\"{Fnum(titleX)}\" y=\"{Fnum(titleY)}\" font-size=\"{Fnum(TitleSize)}\" " +
+                 $"text-anchor=\"middle\">{Esc(title)}</text>");
+        sizes.Add(TitleSize);
+        right = Math.Max(right, titleX + EstWidth(title, TitleSize) / 2);
+
+        double bottom = page.Max(pc => pc.Py + pc.Height) + oy;
+        double minX = -PieceGap, minY = headTop - 20;
+        double w = Math.Max(right + PieceGap - minX, 1.0);
+        double h = bottom + 20 - minY;
+        // Fixed scale and the full A4 width, so text is the same size in every
+        // figure however it is displayed; the height is trimmed to the content.
+        const double margin = PageMarginMm / MmPerUnit;
+        const double vbW = PageWMm / MmPerUnit;
+        double vbH = h + 2 * margin;
+        double vbX = minX - margin, vbY = minY - margin;
+        bool overflow = w > AreaW + 1 || h > AreaH + 1;
+        var svg = new List<string>
+        {
+            $"<svg xmlns=\"{SvgNs}\" width=\"{Fnum(PageWMm)}mm\" height=\"{Fnum(vbH * MmPerUnit)}mm\" " +
+            $"viewBox=\"{Fnum(vbX)} {Fnum(vbY)} {Fnum(vbW)} {Fnum(vbH)}\" " +
+            $"font-family=\"{FontFamily}\">",
+            ArrowDefs,
+            $"<rect x=\"{Fnum(vbX)}\" y=\"{Fnum(vbY)}\" width=\"{Fnum(vbW)}\" " +
+            $"height=\"{Fnum(vbH)}\" fill=\"#FFFFFF\"/>",
+        };
+        svg.AddRange(@out);
+        svg.Add("</svg>");
+        return new PageResult(string.Join("\n", svg) + "\n", sizes.Min(), overflow, w, h);
+    }
+}
