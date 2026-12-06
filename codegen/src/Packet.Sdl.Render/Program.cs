@@ -43,6 +43,13 @@ using Packet.Sdl.Render;
 // limits, ids prefixed with the figure id, event heads anchored, terminals
 // and subroutine calls linked. It is checked as the pages are.
 //
+// With --doc MD on a full run, figure entries in MD are rewritten to point
+// at the pages, and each region marked
+//   <!-- BEGIN GENERATED state-tables <machine> -->
+//   <!-- END GENERATED state-tables <machine> -->
+// is filled with informative state tables for that machine: one table per
+// figure, one row per transition arm, labels as transcribed (StateTables.cs).
+//
 // Usage:
 //   dotnet run --project codegen/src/Packet.Sdl.Render -- -o DIR [--whole DIR] [machine/stem ...]
 
