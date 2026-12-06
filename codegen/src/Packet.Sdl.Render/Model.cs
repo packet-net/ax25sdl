@@ -57,8 +57,10 @@ public sealed class Transition
     public string? NextLabel { get; init; }
 }
 
-/// <summary>A save column as drawn: its trigger, then the Save symbol.</summary>
-public sealed record SaveColumn(int Column, string On, string OnLabel, string OnKind);
+/// <summary>A save column as drawn: its trigger, then the Save symbol with its
+/// label, then the page's own state when the figure draws an arrow back to it.</summary>
+public sealed record SaveColumn(int Column, string On, string OnLabel, string OnKind,
+    string Label, string? Next, string? NextLabel);
 
 /// <summary>Input the renderer cannot draw. The message is one line, for the user.</summary>
 public sealed class RenderException(string message) : Exception(message);
@@ -208,8 +210,13 @@ public sealed class Model
         foreach (var c in page.SaveColumns ?? [])
         {
             string where = $"save column {c.Column}";
+            if (c.Label is null)
+                throw new RenderException($"{path}: {where} has no label; regenerate it with Packet.Sdl.Transcribe");
+            if ((c.Next is null) != (c.NextLabel is null))
+                throw new RenderException($"{path}: {where} needs both next and next_label, or neither");
             model.SaveColumns.Add(new SaveColumn(c.Column, Need(path, c.On, $"on in {where}"),
-                Need(path, c.OnLabel, $"on_label in {where}"), Kind(path, where, Need(path, c.OnKind, $"on_kind in {where}"))));
+                Need(path, c.OnLabel, $"on_label in {where}"), Kind(path, where, Need(path, c.OnKind, $"on_kind in {where}")),
+                Need(path, c.Label, $"label in {where}"), c.Next, c.NextLabel));
         }
         return model;
     }

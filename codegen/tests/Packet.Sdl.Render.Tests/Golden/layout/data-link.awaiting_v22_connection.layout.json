@@ -46,7 +46,10 @@
       {
        "h": 56.0,
        "kind": "save",
-       "lines": [],
+       "lines": [
+        "Requeue",
+        "Request"
+       ],
        "shape": "Save a signal until a new state is reached",
        "to": null,
        "w": 130.0,

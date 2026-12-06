@@ -160,7 +160,10 @@ public static class Flow
         {
             string on = SaveEvent(c.On);
             var head = new N("head", [Names.Display(c.OnLabel)], Names.HeadShapes[c.OnKind], key: K("h", on));
-            head.Kids.Add((null, new N("save", [], Names.SaveShape, key: K("s"))));
+            var save = new N("save", [Names.Display(c.Label)], Names.SaveShape, key: K("s", c.Label));
+            if (c.Next is not null)
+                save.Kids.Add((null, new N("term", [c.NextLabel!], "State", key: K("t", c.Next, c.NextLabel)) { NextState = c.Next }));
+            head.Kids.Add((null, save));
             events.Add((c.Column, on, head));
         }
         return [.. events.OrderBy(e => e.Column).Select(e => (e.On, e.Head))];
