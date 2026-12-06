@@ -120,10 +120,11 @@ public static class Draw
         }
         else
         {
-            x = x0 + 6;
+            // Beside the symbol's point, on the side the line leaves.
+            x = x1 < x0 ? x0 - 6 : x0 + 6;
             y = y0 - 5;
         }
-        const string anchor = "start";
+        string anchor = x1 < x0 && Math.Abs(y1 - y0) <= Math.Abs(x1 - x0) ? "end" : "start";
         @out.Add($"<text x=\"{Fnum(x)}\" y=\"{Fnum(y)}\" font-size=\"{Fnum(Text)}\" text-anchor=\"{anchor}\" " +
                  $"stroke=\"#FFFFFF\" stroke-width=\"3\" paint-order=\"stroke\">{Esc(lb)}</text>");
         sizes.Add(Text);
