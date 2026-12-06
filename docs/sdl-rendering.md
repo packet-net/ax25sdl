@@ -24,8 +24,8 @@ file already contains:
   Yes/No edge labels (white-halo'd for legibility, nudged off nodes when
   the cached yEd offset collides).
 
-Output is **deterministic** — the same graphml always produces the same
-bytes — so renders are committed as generated artifacts and drift-checked
+Output is **deterministic**: the same graphml always produces the same
+bytes, so renders are committed as generated artifacts and drift-checked
 in CI (`render-drift` job), exactly like the code backends:
 
 ```sh
@@ -39,7 +39,7 @@ Committed outputs live next to the sources: `spec-sdl/**/svg/<Page>.svg`
 ## Viewports
 
 The original spec presents each state machine as several figure pages
-(figc4.5a–e etc.); a full graphml page is one huge canvas. A
+(figc4.5a to figc4.5e etc.); a full graphml page is one huge canvas. A
 `viewports.json` sidecar in each `sdl/` directory names crops that map
 back to those figure-page regions, so review can focus on one column:
 
@@ -56,10 +56,10 @@ back to those figure-page regions, so review can focus on one column:
 }
 ```
 
-- `nodes` — anchor node ids; the crop box is their bounding box (plus
+- `nodes`: anchor node ids; the crop box is their bounding box (plus
   `pad`). Anchors that no longer exist are ignored with a warning, so a
   correction that deletes nodes doesn't invalidate the viewport.
-- `restrict: true` — render *only* the listed nodes and the edges between
+- `restrict: true`: render *only* the listed nodes and the edges between
   them (recommended for column crops; without it, unrelated columns that
   happen to fall inside the bounding box appear too).
 
@@ -89,7 +89,7 @@ to yEd: fonts are approximated (Helvetica stack), yEd's "smart" edge-label
 placement model is honoured via its cached offsets with a collision
 fallback, and multi-line labels taller than their node (as drawn in some
 processing boxes) overflow exactly as they do in yEd. The renders are a
-review aid grounded in the drawn figure — the graphml stays canonical.
+review aid grounded in the drawn figure; the graphml stays canonical.
 
 ## Print pages from the transcriptions (Packet.Sdl.Render)
 
