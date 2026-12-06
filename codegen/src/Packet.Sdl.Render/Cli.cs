@@ -3,11 +3,11 @@ namespace Packet.Sdl.Render;
 public static class Cli
 {
     public const string Usage =
-        "usage: Packet.Sdl.Render -o DIR [--spec-sdl DIR] [--doc MD] [--layout-json DIR] [machine/stem ...]";
+        "usage: Packet.Sdl.Render -o DIR [--spec-sdl DIR] [--doc MD] [--layout-json DIR] [--whole DIR] [machine/stem ...]";
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
     {
-        string? specSdl = null, outDir = null, doc = null, layoutJson = null;
+        string? specSdl = null, outDir = null, doc = null, layoutJson = null, whole = null;
         var stems = new List<string>();
         for (int i = 0; i < args.Length; i++)
         {
@@ -17,7 +17,7 @@ public static class Cli
                 stdout.WriteLine(Usage);
                 return 0;
             }
-            if (a is "--spec-sdl" or "-o" or "--out" or "--doc" or "--layout-json")
+            if (a is "--spec-sdl" or "-o" or "--out" or "--doc" or "--layout-json" or "--whole")
             {
                 if (i + 1 >= args.Length)
                 {
@@ -30,6 +30,7 @@ public static class Cli
                     case "--spec-sdl": specSdl = v; break;
                     case "--doc": doc = v; break;
                     case "--layout-json": layoutJson = v; break;
+                    case "--whole": whole = v; break;
                     default: outDir = v; break;
                 }
             }
@@ -50,7 +51,7 @@ public static class Cli
         }
         try
         {
-            return Render(specSdl ?? DefaultSpecSdl(), outDir, doc, layoutJson, stems, stdout, stderr);
+            return Render(specSdl ?? DefaultSpecSdl(), outDir, doc, layoutJson, whole, stems, stdout, stderr);
         }
         catch (Exception ex) when (ex is RenderException or IOException or UnauthorizedAccessException
                                        or System.Xml.XmlException)
@@ -60,7 +61,7 @@ public static class Cli
         }
     }
 
-    private static int Render(string specSdl, string outDir, string? doc, string? layoutJson, List<string> stems,
+    private static int Render(string specSdl, string outDir, string? doc, string? layoutJson, string? whole, List<string> stems,
         TextWriter stdout, TextWriter stderr)
     {
         string palette = Path.Combine(specSdl, Renderer.PaletteFile);
@@ -75,11 +76,19 @@ public static class Cli
         var pal = new Palette(palette);
         var pagesWritten = new HashSet<string>(StringComparer.Ordinal);
         var layoutsWritten = new HashSet<string>(StringComparer.Ordinal);
-        int rc = 0;
+        var wholeWritten = new HashSet<string>(StringComparer.Ordinal);
         foreach (var stem in stems)
         {
             string yaml = Renderer.YamlPath(specSdl, stem);
             if (!File.Exists(yaml)) throw new RenderException($"{stem}: no transcription at {yaml}");
+        }
+        // Whole-state links go to any figure of this run.
+        var links = whole is null ? null
+            : LinkIndex.Build(stems.Select(stem => Model.Load(Renderer.YamlPath(specSdl, stem))));
+        int rc = 0;
+        foreach (var stem in stems)
+        {
+            string yaml = Renderer.YamlPath(specSdl, stem);
             var f = Renderer.RenderState(yaml, pal);
             if (layoutJson is not null)
             {
@@ -99,6 +108,22 @@ public static class Cli
             {
                 stderr.WriteLine($"  error: {e}");
                 rc = 1;
+            }
+            if (whole is not null)
+            {
+                var w = Renderer.RenderWhole(yaml, pal, links!);
+                Directory.CreateDirectory(whole);
+                var utf8 = new System.Text.UTF8Encoding(false);
+                File.WriteAllText(Path.Combine(whole, w.Fig + ".svg"), w.Svg, utf8);
+                File.WriteAllText(Path.Combine(whole, w.Fig + ".json"), w.Json, utf8);
+                wholeWritten.Add(w.Fig + ".svg");
+                wholeWritten.Add(w.Fig + ".json");
+                foreach (var u in w.Unlinked) stdout.WriteLine($"  note: no subroutine labelled '{u}'");
+                foreach (var e in w.Errors)
+                {
+                    stderr.WriteLine($"  error: {e}");
+                    rc = 1;
+                }
             }
         }
         if (full)
@@ -120,6 +145,11 @@ public static class Cli
             // figure that no longer exists go too; other files are left alone.
             Renderer.Prune(outDir, "*.svg", pagesWritten, Renderer.FigurePage);
             if (layoutJson is not null) Renderer.Prune(layoutJson, "*.layout.json", layoutsWritten);
+            if (whole is not null)
+            {
+                Renderer.Prune(whole, "figc*.svg", wholeWritten);
+                Renderer.Prune(whole, "figc*.json", wholeWritten);
+            }
         }
         return rc;
     }

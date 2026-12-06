@@ -38,7 +38,12 @@ using Packet.Sdl.Render;
 //        overlaps the header (title, state symbol, bus);
 //      - text is at least MinFontPt on paper and the content fits the page.
 //
+// With --whole DIR, each figure is also drawn as one canvas for a web
+// viewer (DIR/<fig>.svg and DIR/<fig>.json): the same layout with no page
+// limits, ids prefixed with the figure id, event heads anchored, terminals
+// and subroutine calls linked. It is checked as the pages are.
+//
 // Usage:
-//   dotnet run --project codegen/src/Packet.Sdl.Render -- -o DIR [machine/stem ...]
+//   dotnet run --project codegen/src/Packet.Sdl.Render -- -o DIR [--whole DIR] [machine/stem ...]
 
 return Cli.Run(args, Console.Out, Console.Error);

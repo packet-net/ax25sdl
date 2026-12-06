@@ -136,13 +136,24 @@ public sealed class BehaviourTests : IDisposable
         File.WriteAllText(Path.Combine(outDir, "figc4.3b.svg"), "stale");
         File.WriteAllText(Path.Combine(outDir, "keep.txt"), "not a page");
         File.WriteAllText(Path.Combine(outDir, "fig_cover.svg"), "another image in a media folder");
-        var (rc, _, _) = Run("-o", outDir);
+        string wholeDir = Path.Combine(tmp, "whole");
+        Directory.CreateDirectory(wholeDir);
+        File.WriteAllText(Path.Combine(wholeDir, "figc9.9.svg"), "stale");
+        File.WriteAllText(Path.Combine(wholeDir, "figc9.9.json"), "stale");
+        File.WriteAllText(Path.Combine(wholeDir, "index.html"), "the viewer");
+        var (rc, _, _) = Run("-o", outDir, "--whole", wholeDir);
         rc.Should().Be(0);
         File.Exists(Path.Combine(outDir, "figc9.9a.svg")).Should().BeFalse();
         File.Exists(Path.Combine(outDir, "figc4.3b.svg")).Should().BeFalse();
         File.Exists(Path.Combine(outDir, "keep.txt")).Should().BeTrue();
         File.Exists(Path.Combine(outDir, "fig_cover.svg")).Should().BeTrue();
-        Directory.GetFiles(outDir, "figc*.svg").Should().HaveCount(52); // 51 pages over 35 figures, and Figure C1.1
+        Directory.GetFiles(outDir, "figc*.svg").Should().HaveCount(52); // 51 pages over 36 figures, and Figure C1.1
+        File.Exists(Path.Combine(wholeDir, "figc9.9.svg")).Should().BeFalse();
+        File.Exists(Path.Combine(wholeDir, "figc9.9.json")).Should().BeFalse();
+        File.Exists(Path.Combine(wholeDir, "index.html")).Should().BeTrue();
+        Directory.GetFiles(wholeDir, "figc*.svg").Should().HaveCount(36);
+        Directory.GetFiles(wholeDir, "figc*.json").Should().HaveCount(36);
+        File.Exists(Path.Combine(wholeDir, "figc1.1.svg")).Should().BeFalse();
     }
 
     // -- bad input --

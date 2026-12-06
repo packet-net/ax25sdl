@@ -553,7 +553,18 @@ public static class Layout
         return seen;
     }
 
-    public static (List<(string On, N Head)> Events, List<Piece> Pieces, Dictionary<N, Piece> Roots) BuildState(Model model)
+    /// <summary>The tallest a piece may be on a printed page.</summary>
+    public const double PieceLimit = AreaH - HeaderH - 25;
+
+    /// <summary>The page width pieces are packed into, after the margins and
+    /// the bus's off-page connector.</summary>
+    public const double PageUsable = AreaW - 2 * PieceGap - ConnH - 50;
+
+    /// <summary>Lay out a state's pieces. A piece taller than
+    /// <paramref name="limit"/> is cut into continuations; with no limit
+    /// (infinity) only unroutable joins and shared nodes are cut.</summary>
+    public static (List<(string On, N Head)> Events, List<Piece> Pieces, Dictionary<N, Piece> Roots) BuildState(
+        Model model, double limit = PieceLimit)
     {
         var events = Flow.BuildEvents(model);
         var groups = Flow.ShareEvents(events);
@@ -566,7 +577,6 @@ public static class Layout
             foreach (var (_, h) in g) roots[h] = pc;
             pieces.Add(pc);
         }
-        double limit = AreaH - HeaderH - 25;
         bool changed = true;
         while (changed)
         {
@@ -626,8 +636,11 @@ public static class Layout
     /// <summary>Place pieces on pages. Event columns go along the top row under the
     /// bus, in model order. Each continuation follows its source in reading
     /// order and goes wherever it fits on the current page, preferring the
-    /// space under shorter columns, so the top row stays free for events.</summary>
-    public static List<List<Piece>> Paginate(List<Piece> pieces, Dictionary<N, Piece> roots)
+    /// space under shorter columns, so the top row stays free for events.
+    /// With an infinite <paramref name="usable"/> width and <paramref name="limit"/>
+    /// height everything goes on one page, events in one row.</summary>
+    public static List<List<Piece>> Paginate(List<Piece> pieces, Dictionary<N, Piece> roots,
+        double usable = PageUsable, double limit = PieceLimit)
     {
         var seq = new List<Piece>();
         var seenP = new HashSet<Piece>();
@@ -649,10 +662,6 @@ public static class Layout
             if (!pc.Cont) Emit(pc);
         // Anything no event leads to still gets a page.
         foreach (var pc in pieces) Emit(pc);
-
-        // Room left after the margins and the bus's off-page connector.
-        const double usable = AreaW - 2 * PieceGap - ConnH - 50;
-        const double limit = AreaH - HeaderH - 25;
 
         PageBuild NewPage() => new() { Sky = [(0.0, usable, 0.0)], EvRight = 0.0, Band = 0.0 };
 

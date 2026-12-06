@@ -4,12 +4,24 @@ using static Layout;
 using static Svg;
 using Pt = (double X, double Y);
 
-/// <summary>One rendered page.</summary>
 /// <summary>One rendered page. Oy0 is where pieces start below the page origin
 /// (piece y = Oy0 + Py); Header holds the boxes of the title, state symbol
-/// and bus lines in page coordinates, for the checks.</summary>
+/// and bus lines in page coordinates, for the checks. ViewBox is set on a
+/// whole-state page.</summary>
 public sealed record PageResult(string Svg, double MinSize, bool Overflow, double W, double H,
-    double Oy0, List<(double X, double Y, double W, double H)> Header);
+    double Oy0, List<(double X, double Y, double W, double H)> Header,
+    (double X, double Y, double W, double H)? ViewBox = null);
+
+/// <summary>What a whole-state drawing adds to a page: an anchor round each
+/// event head, links on terminals and subroutine calls, and ids prefixed
+/// with the figure id. Placed collects each anchor's box as drawn.</summary>
+public sealed class WholeDraw
+{
+    public required string Fig { get; init; }
+    public required Dictionary<N, string> Anchors { get; init; }
+    public required Func<N, (string Href, string Title)?> Link { get; init; }
+    public List<(N Head, string Id, double X, double Y, double W, double H)> Placed { get; } = [];
+}
 
 public static class Draw
 {
@@ -117,7 +129,8 @@ public static class Draw
         sizes.Add(Text);
     }
 
-    public static PageResult RenderPage(Palette pal, Model model, List<List<Piece>> pages, int idx, Dictionary<N, Piece> roots)
+    public static PageResult RenderPage(Palette pal, Model model, List<List<Piece>> pages, int idx, Dictionary<N, Piece> roots,
+        WholeDraw? whole = null)
     {
         var page = pages[idx - 1];
         var @out = new List<string>();
@@ -148,6 +161,10 @@ public static class Draw
                         Circle(@out, Cx(n) + ox, n.Y + oyp, tgt.Letter, sizes);
                     else
                         Connector(@out, Cx(n) + ox, n.Y + oyp, [$"Page {tgt.Page}", Py(tgt.Letter)], sizes);
+                }
+                else if (whole is not null)
+                {
+                    WholeSymbol(@out, pal, n, ox, oyp, sizes, whole);
                 }
                 else
                 {
@@ -294,6 +311,7 @@ public static class Draw
         const double vbW = PageWMm / MmPerUnit;
         double vbH = h + 2 * margin;
         double vbX = minX - margin, vbY = minY - margin;
+        if (whole is not null) return WholePage(@out, sizes, whole, minX, minY, w, h, oy0, header);
         bool overflow = w > AreaW + 1 || h > AreaH + 1;
         var svg = new List<string>
         {
@@ -307,5 +325,52 @@ public static class Draw
         svg.AddRange(@out);
         svg.Add("</svg>");
         return new PageResult(string.Join("\n", svg) + "\n", sizes.Min(), overflow, w, h, oy0, header);
+    }
+
+    private static void WholeSymbol(List<string> @out, Palette pal, N n, double ox, double oy, List<double> sizes,
+        WholeDraw whole)
+    {
+        var link = whole.Link(n);
+        if (whole.Anchors.TryGetValue(n, out var id))
+        {
+            @out.Add($"<g id=\"{id}\">");
+            whole.Placed.Add((n, id, n.X + ox, n.Y + oy, n.W, n.H));
+        }
+        if (link is { } l) @out.Add($"<a href=\"{EscAttr(l.Href)}\"><title>{Esc(l.Title)}</title>");
+        DrawSymbol(@out, pal, n, ox, oy, sizes);
+        if (link is not null) @out.Add("</a>");
+        if (id is not null) @out.Add("</g>");
+    }
+
+    private static string EscAttr(string s) => Esc(s).Replace("\"", "&quot;");
+
+    /// <summary>A whole-state page: one canvas in layout units, no paper. Every
+    /// id it defines and every url(#...) reference carries the figure id, so
+    /// several can share one HTML page.</summary>
+    private static PageResult WholePage(List<string> @out, List<double> sizes, WholeDraw whole,
+        double x, double y, double w, double h, double oy0, List<(double X, double Y, double W, double H)> header)
+    {
+        string fig = whole.Fig;
+        var svg = new List<string>
+        {
+            $"<svg xmlns=\"{SvgNs}\" width=\"{Fnum(w)}\" height=\"{Fnum(h)}\" " +
+            $"viewBox=\"{Fnum(x)} {Fnum(y)} {Fnum(w)} {Fnum(h)}\" " +
+            $"font-family=\"{FontFamily}\" data-figure=\"{EscAttr(fig)}\">",
+            ArrowDefs,
+            $"<rect x=\"{Fnum(x)}\" y=\"{Fnum(y)}\" width=\"{Fnum(w)}\" height=\"{Fnum(h)}\" fill=\"#FFFFFF\"/>",
+        };
+        svg.AddRange(@out);
+        svg.Add("</svg>");
+        string text = PrefixIds(string.Join("\n", svg) + "\n", fig);
+        return new PageResult(text, sizes.Min(), false, w, h, oy0, header, (x, y, w, h));
+    }
+
+    /// <summary>Prefix every id="..." and url(#...) not already carrying
+    /// "fig-" with it.</summary>
+    public static string PrefixIds(string svg, string fig)
+    {
+        string p = System.Text.RegularExpressions.Regex.Escape(fig + "-");
+        svg = System.Text.RegularExpressions.Regex.Replace(svg, $" id=\"(?!{p})", $" id=\"{fig}-");
+        return System.Text.RegularExpressions.Regex.Replace(svg, $@"url\(#(?!{p})", $"url(#{fig}-");
     }
 }
