@@ -8,15 +8,23 @@ public sealed class SdlPage
 {
     public required string Machine { get; init; }
     public required string State { get; init; }
+    /// <summary>The page's state symbol text as drawn (e.g. "4 Timer Recovery"),
+    /// whitespace collapsed. Lets renderers draw it without guessing.</summary>
+    public string StateLabel { get; init; } = "";
     public string Coverage { get; set; } = "complete";
     public PageSource Source { get; init; } = new();
     public List<string> Save { get; } = [];
+    /// <summary>Each save column as drawn: its trigger, label, shape class and
+    /// column (the same numbering as the tNN in transition ids).</summary>
+    public List<SaveColumn> SaveColumns { get; } = [];
     public List<Decision> Decisions { get; } = [];
     public List<Transition> Transitions { get; } = [];
     /// <summary>Filename of the source graphml — used by the emitter for the
     /// auto-generation header comment. Set by the caller.</summary>
     public string? SourceGraphmlPath { get; set; }
 }
+
+public sealed record SaveColumn(int Column, string On, string OnLabel, string OnKind);
 
 public sealed class PageSource
 {
@@ -41,8 +49,14 @@ public sealed class Transition
     /// the figure when raising errors against transitions whose behaviour is
     /// undefined in the SDL.</summary>
     public required string OnLabel { get; init; }
+    /// <summary>The trigger symbol's shape class (graphml d5): signal_upper,
+    /// signal_lower or internal_in. Which side the input comes from, as drawn.</summary>
+    public required string OnKind { get; init; }
     public List<PathStep> Path { get; } = [];
     public required string Next { get; init; }
+    /// <summary>The terminal state symbol's text as drawn (e.g. "3 Connected"),
+    /// whitespace collapsed.</summary>
+    public required string NextLabel { get; init; }
 }
 
 public abstract record PathStep;
@@ -76,6 +90,9 @@ public sealed class SubroutinePage
 public sealed class Subroutine
 {
     public required string Name { get; init; }
+    /// <summary>The subroutine start symbol's text as drawn (e.g. "N(r) Error
+    /// Recovery"), whitespace collapsed.</summary>
+    public string Label { get; init; } = "";
     public List<Decision> Decisions { get; } = [];
     public List<SubroutinePath> Paths { get; } = [];
 }

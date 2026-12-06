@@ -1,0 +1,237 @@
+{
+ "figure_title": "Duplex Physical Transmitter Start State",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         235.0,
+         128.0
+        ],
+        [
+         235.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         256.0
+        ],
+        [
+         83.0,
+         286.0
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "T105 Expiry"
+     ],
+     "height": 334.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "T105 Expiry"
+       ],
+       "shape": "Internal Signal Reception",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Interrupted?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2",
+        "Transmitting"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 179.0,
+       "y": 200.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "PH-SIEZE.",
+        "Confirm"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 200.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2",
+        "Transmitting"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 286.0
+      }
+     ],
+     "width": 304.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "All Other Primitives"
+     ],
+     "height": 225.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "All Other",
+        "Primitives"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Add to",
+        "Normal",
+        "Queue"
+       ],
+       "shape": "Internal Signal Generation",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "1 Transmitter",
+        "Start"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
+      }
+     ],
+     "width": 156.0,
+     "x": 328.0,
+     "y": 0.0
+    }
+   ]
+  }
+ ]
+}

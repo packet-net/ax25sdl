@@ -1,0 +1,1834 @@
+{
+ "figure_title": "Data Link Awaiting Release State",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         61.22
+        ],
+        [
+         78.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "DL-DISCONNECT.Request"
+     ],
+     "height": 225.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 61.22,
+       "kind": "head",
+       "lines": [
+        "DL-",
+        "DISCONNECT.",
+        "Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Expedited DM"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 91.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
+      }
+     ],
+     "width": 156.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         244.0,
+         128.0
+        ],
+        [
+         244.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         261.22
+        ],
+        [
+         244.0,
+         291.22
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         352.43
+        ],
+        [
+         244.0,
+         382.43
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         256.0
+        ],
+        [
+         83.0,
+         286.0
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         342.0
+        ],
+        [
+         83.0,
+         372.0
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 7,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         428.0
+        ],
+        [
+         83.0,
+         458.0
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 8,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         514.0
+        ],
+        [
+         83.0,
+         544.0
+        ]
+       ],
+       "to": 9
+      }
+     ],
+     "heads": [
+      "Timer T1 Expiry"
+     ],
+     "height": 592.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Timer T1",
+        "Expiry"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "RC == N2?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(G)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 200.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-",
+        "DISCONNECT.",
+        "Indication"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 291.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0",
+        "Disconnected"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 188.0,
+       "y": 382.43
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "RC := RC + 1"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 200.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "DISC (P = 1)"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 286.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Select T1",
+        "Value"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 372.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Start T1"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 458.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 544.0
+      }
+     ],
+     "width": 322.0,
+     "x": 180.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         244.0,
+         128.0
+        ],
+        [
+         244.0,
+         200.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         261.22
+        ],
+        [
+         83.0,
+         291.22
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         347.22
+        ],
+        [
+         83.0,
+         377.22
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         261.22
+        ],
+        [
+         244.0,
+         291.22
+        ]
+       ],
+       "to": 6
+      }
+     ],
+     "heads": [
+      "UA"
+     ],
+     "height": 425.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "UA"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "F == 1?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-",
+        "DISCONNECT.",
+        "Confirm"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 200.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Stop T1"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 291.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0",
+        "Disconnected"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 377.22
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(D)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 200.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 188.0,
+       "y": 291.22
+      }
+     ],
+     "width": 322.0,
+     "x": 526.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      }
+     ],
+     "heads": [
+      "All Other Primitives"
+     ],
+     "height": 134.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "All Other",
+        "Primitives"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 86.0
+      }
+     ],
+     "width": 156.0,
+     "x": 872.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "DL-UNIT-DATA.Request"
+     ],
+     "height": 220.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "DL-UNIT-DATA.",
+        "Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "UI Command"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 172.0
+      }
+     ],
+     "width": 156.0,
+     "x": 1052.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      }
+     ],
+     "heads": [
+      "All Other Primitives"
+     ],
+     "height": 134.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "All Other",
+        "Primitives"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 86.0
+      }
+     ],
+     "width": 156.0,
+     "x": 1232.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "Control Field Error"
+     ],
+     "height": 225.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Control Field",
+        "Error"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(L)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
+      }
+     ],
+     "width": 156.0,
+     "x": 1412.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         61.22
+        ],
+        [
+         78.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         152.43
+        ],
+        [
+         78.0,
+         182.43
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "Info Not Permitted In Frame"
+     ],
+     "height": 230.43,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 61.22,
+       "kind": "head",
+       "lines": [
+        "Info Not",
+        "Permitted In",
+        "Frame"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(M)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 91.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 182.43
+      }
+     ],
+     "width": 156.0,
+     "x": 1592.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "U or S Frame Length Error"
+     ],
+     "height": 225.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "U or S Frame",
+        "Length Error"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(N)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
+      }
+     ],
+     "width": 156.0,
+     "x": 0.0,
+     "y": 700.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         228.0
+        ],
+        [
+         78.0,
+         258.0
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "SABM"
+     ],
+     "height": 306.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "SABM"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "F := P"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Expedited DM"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 172.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 258.0
+      }
+     ],
+     "width": 156.0,
+     "x": 180.0,
+     "y": 700.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         228.0
+        ],
+        [
+         78.0,
+         258.0
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "SABME"
+     ],
+     "height": 306.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "SABME"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "F := P"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Expedited DM"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 172.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 258.0
+      }
+     ],
+     "width": 156.0,
+     "x": 360.0,
+     "y": 700.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         228.0
+        ],
+        [
+         78.0,
+         258.0
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "DISC"
+     ],
+     "height": 306.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "DISC"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "F := P"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Expedited UA"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 172.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 258.0
+      }
+     ],
+     "width": 156.0,
+     "x": 540.0,
+     "y": 700.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         235.0,
+         128.0
+        ],
+        [
+         235.0,
+         200.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         261.22
+        ],
+        [
+         83.0,
+         291.22
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         347.22
+        ],
+        [
+         83.0,
+         377.22
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "DM"
+     ],
+     "height": 425.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "DM"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "F == 1?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-",
+        "DISCONNECT.",
+        "Confirm"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 200.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Stop T1"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 291.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0",
+        "Disconnected"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 377.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 179.0,
+       "y": 200.0
+      }
+     ],
+     "width": 304.0,
+     "x": 720.0,
+     "y": 700.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         142.0
+        ],
+        [
+         83.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         256.0
+        ],
+        [
+         83.0,
+         286.0
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         214.0
+        ],
+        [
+         235.0,
+         214.0
+        ],
+        [
+         235.0,
+         286.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         342.0
+        ],
+        [
+         83.0,
+         372.0
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "UI"
+     ],
+     "height": 420.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "UI"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "UI Check"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 86.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "P == 1?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 172.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "DM F = 1"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 286.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 372.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 179.0,
+       "y": 286.0
+      }
+     ],
+     "width": 304.0,
+     "x": 1048.0,
+     "y": 700.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         61.22
+        ],
+        [
+         83.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         175.22
+        ],
+        [
+         83.0,
+         205.22
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         133.22
+        ],
+        [
+         235.0,
+         133.22
+        ],
+        [
+         235.0,
+         205.22
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         261.22
+        ],
+        [
+         83.0,
+         291.22
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "I, RR, RNR, REJ or SREJ Commands"
+     ],
+     "height": 339.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 61.22,
+       "kind": "head",
+       "lines": [
+        "I, RR, RNR,",
+        "REJ or SREJ",
+        "Commands"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "P == 1?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 91.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "DM F = 1"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 205.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 291.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Awaiting",
+        "Release"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 179.0,
+       "y": 205.22
+      }
+     ],
+     "width": 304.0,
+     "x": 1376.0,
+     "y": 700.0
+    }
+   ]
+  }
+ ]
+}

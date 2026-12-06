@@ -1,0 +1,618 @@
+{
+ "figure_title": "Management Data Link Subroutines",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         171.91
+        ],
+        [
+         83.0,
+         201.91
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         293.27
+        ],
+        [
+         83.0,
+         323.27
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.96
+        ],
+        [
+         166.0,
+         128.96
+        ],
+        [
+         166.0,
+         309.27
+        ],
+        [
+         83.0,
+         309.27
+        ],
+        [
+         83.0,
+         323.27
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "Initiate COP Negotiation"
+     ],
+     "height": 375.27,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Initiate COP",
+        "Negotiation"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 85.91,
+       "kind": "decision",
+       "lines": [
+        "COP",
+        "Negotiation",
+        "Requested?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 91.36,
+       "kind": "box",
+       "lines": [
+        "Set Full or Half",
+        "Duplex",
+        "Add Receive COP",
+        "Parameter field",
+        "to XID Command"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 201.91
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 323.27
+      }
+     ],
+     "width": 166.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         61.22
+        ],
+        [
+         83.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         205.76
+        ],
+        [
+         83.0,
+         235.76
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         319.76
+        ],
+        [
+         83.0,
+         349.76
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         277.76
+        ],
+        [
+         244.0,
+         277.76
+        ],
+        [
+         244.0,
+         349.76
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 4,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         496.98
+        ],
+        [
+         83.0,
+         526.98
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         405.76
+        ],
+        [
+         83.0,
+         435.76
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         405.76
+        ],
+        [
+         244.0,
+         421.76
+        ],
+        [
+         83.0,
+         421.76
+        ],
+        [
+         83.0,
+         435.76
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         148.49
+        ],
+        [
+         166.0,
+         148.49
+        ],
+        [
+         166.0,
+         512.98
+        ],
+        [
+         83.0,
+         512.98
+        ],
+        [
+         83.0,
+         526.98
+        ]
+       ],
+       "to": 5
+      }
+     ],
+     "heads": [
+      "COP Negotiation Response"
+     ],
+     "height": 578.98,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 61.22,
+       "kind": "head",
+       "lines": [
+        "COP",
+        "Negotiation",
+        "Response"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 114.55,
+       "kind": "decision",
+       "lines": [
+        "COP",
+        "Parameter",
+        "Field",
+        "Present?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 91.22
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Full Duplex",
+        "Acceptable ?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 235.76
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Full Duplex"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 349.76
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Add Receive COP",
+        "Parameter field",
+        "to XID Response"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 435.76
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 526.98
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Half Duplex"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 349.76
+      }
+     ],
+     "width": 322.0,
+     "x": 190.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         200.55
+        ],
+        [
+         83.0,
+         230.55
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         314.55
+        ],
+        [
+         83.0,
+         344.55
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         272.55
+        ],
+        [
+         244.0,
+         272.55
+        ],
+        [
+         244.0,
+         344.55
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         400.55
+        ],
+        [
+         83.0,
+         430.55
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         400.55
+        ],
+        [
+         244.0,
+         416.55
+        ],
+        [
+         83.0,
+         416.55
+        ],
+        [
+         83.0,
+         430.55
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         143.27
+        ],
+        [
+         166.0,
+         143.27
+        ],
+        [
+         166.0,
+         416.55
+        ],
+        [
+         83.0,
+         416.55
+        ],
+        [
+         83.0,
+         430.55
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "Complete COP Negotiation"
+     ],
+     "height": 482.55,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Complete COP",
+        "Negotiation"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 114.55,
+       "kind": "decision",
+       "lines": [
+        "COP",
+        "Parameter",
+        "Field",
+        "Present?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Full Duplex",
+        "Acceptable ?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 230.55
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Full Duplex"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 344.55
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 430.55
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Half Duplex"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 344.55
+      }
+     ],
+     "width": 322.0,
+     "x": 536.0,
+     "y": 0.0
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Packet.Sdl.Render</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <Description>Renders print pages of each Data Link state (and the subroutines) from the SDL transcriptions: folds every event's paths into a flow graph, lays it out and paginates it onto A4 landscape SVG pages. Port of ax25spec tools/render/render_model.py; reproduces its output byte for byte.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Packet.Sdl.IR\Packet.Sdl.IR.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,880 @@
+{
+ "figure_title": "Management Data Link Negotiating State",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         61.22
+        ],
+        [
+         78.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      }
+     ],
+     "heads": [
+      "MDL-NEGOTIATE.Request"
+     ],
+     "height": 147.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 61.22,
+       "kind": "head",
+       "lines": [
+        "MDL-",
+        "NEGOTIATE.",
+        "Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "save",
+       "lines": [],
+       "shape": "Save a signal until a new state is reached",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 91.22
+      }
+     ],
+     "width": 156.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         142.0
+        ],
+        [
+         83.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         256.0
+        ],
+        [
+         83.0,
+         286.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         214.0
+        ],
+        [
+         244.0,
+         214.0
+        ],
+        [
+         244.0,
+         286.0
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         347.22
+        ],
+        [
+         244.0,
+         377.22
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         342.0
+        ],
+        [
+         83.0,
+         372.0
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         428.0
+        ],
+        [
+         83.0,
+         458.0
+        ]
+       ],
+       "to": 7
+      }
+     ],
+     "heads": [
+      "TM 201 Expiry"
+     ],
+     "height": 506.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "TM 201 Expiry"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "RC := RC + 1"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 86.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "AC > NM201?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 172.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "MDL-ERROR.",
+        "Indication",
+        "(C)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 286.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 188.0,
+       "y": 377.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Retransmit",
+        "XID Command"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 286.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Start TM 201"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 372.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 458.0
+      }
+     ],
+     "width": 322.0,
+     "x": 180.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      }
+     ],
+     "heads": [
+      "XID Command"
+     ],
+     "height": 142.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "XID Command"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "save",
+       "lines": [],
+       "shape": "Save a signal until a new state is reached",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      }
+     ],
+     "width": 156.0,
+     "x": 526.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         244.0,
+         128.0
+        ],
+        [
+         244.0,
+         200.0
+        ]
+       ],
+       "to": 11
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         276.29
+        ],
+        [
+         83.0,
+         306.29
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         382.58
+        ],
+        [
+         83.0,
+         412.58
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 4,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         468.58
+        ],
+        [
+         83.0,
+         498.58
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         559.79
+        ],
+        [
+         83.0,
+         589.79
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         645.79
+        ],
+        [
+         83.0,
+         675.79
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 7,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         731.79
+        ],
+        [
+         83.0,
+         761.79
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 8,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         817.79
+        ],
+        [
+         83.0,
+         847.79
+        ]
+       ],
+       "to": 9
+      },
+      {
+       "from": 9,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         909.01
+        ],
+        [
+         83.0,
+         939.01
+        ]
+       ],
+       "to": 10
+      },
+      {
+       "from": 11,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         261.22
+        ],
+        [
+         244.0,
+         291.22
+        ]
+       ],
+       "to": 12
+      }
+     ],
+     "heads": [
+      "XID Response"
+     ],
+     "height": 987.01,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "XID Response"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "F == 1?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 76.29,
+       "kind": "box",
+       "lines": [
+        "Complete",
+        "Classes of",
+        "Procedures",
+        "Negotiation"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 200.0
+      },
+      {
+       "h": 76.29,
+       "kind": "box",
+       "lines": [
+        "Complete",
+        "Optional",
+        "Functions",
+        "Negotiation"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 306.29
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Complete N1",
+        "Negotiation"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 412.58
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Complete",
+        "Window",
+        "Negotiation"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 498.58
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Complete Retry",
+        "Negotiation"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 589.79
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Complete T1",
+        "Negotiation"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 675.79
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Stop TM201"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 761.79
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "MDL-",
+        "NEGOTIATE.",
+        "Confirm"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 847.79
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 939.01
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "MDL-ERROR.",
+        "Indication",
+        "(D)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 200.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "1 Negotiating"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 188.0,
+       "y": 291.22
+      }
+     ],
+     "width": 322.0,
+     "x": 706.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         235.0,
+         128.0
+        ],
+        [
+         235.0,
+         200.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         261.22
+        ],
+        [
+         83.0,
+         291.22
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         352.43
+        ],
+        [
+         83.0,
+         382.43
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "FRMR Response"
+     ],
+     "height": 430.43,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "FRMR Response"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "XID",
+        "Rejected?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Set Segmentor Off",
+        "Set Version 2.0",
+        "Defaults"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 200.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "MDL-ERROR.",
+        "Indication",
+        "(E)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 291.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 382.43
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 179.0,
+       "y": 200.0
+      }
+     ],
+     "width": 304.0,
+     "x": 1052.0,
+     "y": 0.0
+    }
+   ]
+  }
+ ]
+}

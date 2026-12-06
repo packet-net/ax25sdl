@@ -1,0 +1,1004 @@
+{
+ "figure_title": "Management Data Link Subroutines",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         171.91
+        ],
+        [
+         83.0,
+         201.91
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         293.27
+        ],
+        [
+         83.0,
+         323.27
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.96
+        ],
+        [
+         166.0,
+         128.96
+        ],
+        [
+         166.0,
+         309.27
+        ],
+        [
+         83.0,
+         309.27
+        ],
+        [
+         83.0,
+         323.27
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "Initiate OF Negotiation"
+     ],
+     "height": 375.27,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Initiate OF",
+        "Negotiation"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 85.91,
+       "kind": "decision",
+       "lines": [
+        "OF",
+        "Negotiation",
+        "Requested?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 91.36,
+       "kind": "box",
+       "lines": [
+        "Select Required",
+        "Functions",
+        "Add Receive OF",
+        "Parameter field",
+        "to XID Command"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 201.91
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 323.27
+      }
+     ],
+     "width": 166.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         61.22
+        ],
+        [
+         83.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         177.13
+        ],
+        [
+         83.0,
+         207.13
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         291.13
+        ],
+        [
+         83.0,
+         321.13
+        ]
+       ],
+       "to": 11
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         249.13
+        ],
+        [
+         244.0,
+         249.13
+        ],
+        [
+         244.0,
+         321.13
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 4,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         491.13
+        ],
+        [
+         83.0,
+         521.13
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 4,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         449.13
+        ],
+        [
+         400.0,
+         449.13
+        ],
+        [
+         400.0,
+         521.13
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         782.34
+        ],
+        [
+         83.0,
+         812.34
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 8,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         605.13
+        ],
+        [
+         83.0,
+         635.13
+        ]
+       ],
+       "to": 10
+      },
+      {
+       "from": 8,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         563.13
+        ],
+        [
+         244.0,
+         563.13
+        ],
+        [
+         244.0,
+         635.13
+        ]
+       ],
+       "to": 9
+      },
+      {
+       "from": 10,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         691.13
+        ],
+        [
+         83.0,
+         721.13
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 11,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         377.13
+        ],
+        [
+         83.0,
+         407.13
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 9,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         691.13
+        ],
+        [
+         244.0,
+         707.13
+        ],
+        [
+         83.0,
+         707.13
+        ],
+        [
+         83.0,
+         721.13
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         400.0,
+         577.13
+        ],
+        [
+         400.0,
+         707.13
+        ],
+        [
+         83.0,
+         707.13
+        ],
+        [
+         83.0,
+         721.13
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         377.13
+        ],
+        [
+         244.0,
+         393.13
+        ],
+        [
+         83.0,
+         393.13
+        ],
+        [
+         83.0,
+         407.13
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         134.17
+        ],
+        [
+         166.0,
+         134.17
+        ],
+        [
+         166.0,
+         798.34
+        ],
+        [
+         83.0,
+         798.34
+        ],
+        [
+         83.0,
+         812.34
+        ]
+       ],
+       "to": 7
+      }
+     ],
+     "heads": [
+      "OF Negotiation Response"
+     ],
+     "height": 864.34,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 61.22,
+       "kind": "head",
+       "lines": [
+        "OF",
+        "Negotiation",
+        "Response"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 85.91,
+       "kind": "decision",
+       "lines": [
+        "OF Parameter",
+        "Field",
+        "Present?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 91.22
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Modulo 128",
+        "Acceptable ?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 207.13
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Extended"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 321.13
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "SREJ/REJ",
+        "Acceptable ?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 407.13
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Selective",
+        "Reject/Reject"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 335.0,
+       "y": 521.13
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Add Receive OF",
+        "Parameter field",
+        "to XID Response"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 721.13
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 812.34
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "SREJ",
+        "Acceptable ?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 521.13
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Selective",
+        "Reject"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 635.13
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Implicit",
+        "Reject"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 635.13
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Normal"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 321.13
+      }
+     ],
+     "width": 478.0,
+     "x": 190.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         171.91
+        ],
+        [
+         83.0,
+         201.91
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         285.91
+        ],
+        [
+         83.0,
+         315.91
+        ]
+       ],
+       "to": 10
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         243.91
+        ],
+        [
+         244.0,
+         243.91
+        ],
+        [
+         244.0,
+         315.91
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 4,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         485.91
+        ],
+        [
+         83.0,
+         515.91
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 4,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         443.91
+        ],
+        [
+         400.0,
+         443.91
+        ],
+        [
+         400.0,
+         515.91
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 7,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         599.91
+        ],
+        [
+         83.0,
+         629.91
+        ]
+       ],
+       "to": 9
+      },
+      {
+       "from": 7,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         557.91
+        ],
+        [
+         244.0,
+         557.91
+        ],
+        [
+         244.0,
+         629.91
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 9,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         685.91
+        ],
+        [
+         83.0,
+         715.91
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 10,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         371.91
+        ],
+        [
+         83.0,
+         401.91
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 8,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         685.91
+        ],
+        [
+         244.0,
+         701.91
+        ],
+        [
+         83.0,
+         701.91
+        ],
+        [
+         83.0,
+         715.91
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         400.0,
+         571.91
+        ],
+        [
+         400.0,
+         701.91
+        ],
+        [
+         83.0,
+         701.91
+        ],
+        [
+         83.0,
+         715.91
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         371.91
+        ],
+        [
+         244.0,
+         387.91
+        ],
+        [
+         83.0,
+         387.91
+        ],
+        [
+         83.0,
+         401.91
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.96
+        ],
+        [
+         166.0,
+         128.96
+        ],
+        [
+         166.0,
+         701.91
+        ],
+        [
+         83.0,
+         701.91
+        ],
+        [
+         83.0,
+         715.91
+        ]
+       ],
+       "to": 6
+      }
+     ],
+     "heads": [
+      "Complete OF Negotiation"
+     ],
+     "height": 767.91,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Complete OF",
+        "Negotiation"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 85.91,
+       "kind": "decision",
+       "lines": [
+        "OF Parameter",
+        "Field",
+        "Present?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Modulo 128",
+        "Acceptable ?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 201.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Extended"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 315.91
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "SREJ/REJ",
+        "Acceptable ?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 401.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Selective",
+        "Reject/Reject"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 335.0,
+       "y": 515.91
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 715.91
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "SREJ",
+        "Acceptable ?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 515.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Selective",
+        "Reject"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 629.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Implicit",
+        "Reject"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 629.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Normal"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 315.91
+      }
+     ],
+     "width": 478.0,
+     "x": 692.0,
+     "y": 0.0
+    }
+   ]
+  }
+ ]
+}

@@ -36,7 +36,7 @@ public static class SubroutinesWalker
         foreach (var start in subroutineStarts)
         {
             var name = NormaliseSubroutineName(start.Label);
-            var sub = new Subroutine { Name = name };
+            var sub = new Subroutine { Name = name, Label = Walker.CollapseLabel(start.Label) };
             // Each subroutine has its own decisions dictionary — per the
             // sdl-subroutines schema, decisions are nested under the
             // subroutine, not at page level.

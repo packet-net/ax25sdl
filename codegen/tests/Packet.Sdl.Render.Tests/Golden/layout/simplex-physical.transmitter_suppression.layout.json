@@ -1,0 +1,885 @@
+{
+ "figure_title": "Simplex Physical Transmitter Suppression State",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         233.22
+        ],
+        [
+         78.0,
+         263.22
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         319.22
+        ],
+        [
+         78.0,
+         349.22
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "PH-EXPEDITED-DATA.Request"
+     ],
+     "height": 397.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "PH-EXPEDITED-",
+        "DATA.Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Add to",
+        "Priority",
+        "Queue"
+       ],
+       "shape": "Internal Signal Generation",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Digipeating"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 177.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Start",
+        "Transmitter"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 263.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "3 Transmitter",
+        "Start"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 349.22
+      }
+     ],
+     "width": 156.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "All Other Primitives"
+     ],
+     "height": 225.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "All Other",
+        "Primitives"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Add to",
+        "Normal",
+        "Queue"
+       ],
+       "shape": "Internal Signal Generation",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Transmitter",
+        "Suppression"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
+      }
+     ],
+     "width": 156.0,
+     "x": 180.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "T100 Expiry"
+     ],
+     "height": 220.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "T100 Expiry"
+       ],
+       "shape": "Internal Signal Reception",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Clear Repeater Up"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Transmitter",
+        "Suppression"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 172.0
+      }
+     ],
+     "width": 156.0,
+     "x": 360.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         244.0,
+         128.0
+        ],
+        [
+         244.0,
+         200.0
+        ]
+       ],
+       "to": 11
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         261.22
+        ],
+        [
+         83.0,
+         291.22
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         375.22
+        ],
+        [
+         83.0,
+         405.22
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 3,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         333.22
+        ],
+        [
+         400.0,
+         333.22
+        ],
+        [
+         400.0,
+         405.22
+        ]
+       ],
+       "to": 9
+      },
+      {
+       "from": 4,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         489.22
+        ],
+        [
+         83.0,
+         519.22
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 4,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         447.22
+        ],
+        [
+         244.0,
+         447.22
+        ],
+        [
+         244.0,
+         519.22
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         575.22
+        ],
+        [
+         244.0,
+         605.22
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 7,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         575.22
+        ],
+        [
+         83.0,
+         605.22
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 9,
+       "label": null,
+       "points": [
+        [
+         400.0,
+         461.22
+        ],
+        [
+         400.0,
+         491.22
+        ]
+       ],
+       "to": 10
+      },
+      {
+       "from": 11,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         256.0
+        ],
+        [
+         244.0,
+         505.22
+        ],
+        [
+         244.0,
+         505.22
+        ],
+        [
+         244.0,
+         519.22
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 12,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         56.0
+        ],
+        [
+         244.0,
+         72.0
+        ],
+        [
+         83.0,
+         72.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      }
+     ],
+     "heads": [
+      "T101 Expiry",
+      "T102 Expiry"
+     ],
+     "height": 653.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "T101 Expiry"
+       ],
+       "shape": "Internal Signal Reception",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Priority",
+        "Queue Empty?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "R := Random",
+        "Number in Range 0",
+        "to 255"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 200.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "R < p?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 291.22
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Interrupted?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 405.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Start",
+        "Transmitter"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 519.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "3 Transmitter",
+        "Start"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 188.0,
+       "y": 605.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Resume Processing",
+        "Normal Queue"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 519.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 605.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Start T102"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 335.0,
+       "y": 405.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "2 Transmitter",
+        "Suppression"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 344.0,
+       "y": 491.22
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Digipeater"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 200.0
+      },
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "T102 Expiry"
+       ],
+       "shape": "Internal Signal Reception",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 0.0
+      }
+     ],
+     "width": 478.0,
+     "x": 540.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "HW-AOS Indication"
+     ],
+     "height": 220.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "HW-AOS",
+        "Indication"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Acquisition"
+       ],
+       "shape": "Subroutine call",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "1 Receiving"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 172.0
+      }
+     ],
+     "width": 156.0,
+     "x": 1042.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "All Other Primitives"
+     ],
+     "height": 225.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "All Other",
+        "Primitives"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Discard:",
+        "Erroneous",
+        "Primitive"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
+      }
+     ],
+     "width": 156.0,
+     "x": 1222.0,
+     "y": 0.0
+    }
+   ]
+  }
+ ]
+}

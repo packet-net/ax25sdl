@@ -15,10 +15,17 @@ public sealed class SdlPage
 {
     public string Machine { get; set; } = "";
     public string State { get; set; } = "";
+    /// <summary>The page's state symbol text as drawn (e.g. "4 Timer Recovery"),
+    /// line breaks collapsed. Null in yamls predating the field.</summary>
+    [YamlMember(Alias = "state_label", ApplyNamingConventions = false)]
+    public string? StateLabel { get; set; }
     public string Coverage { get; set; } = "complete";
     public SdlSourceYaml? Source { get; set; }
     public List<string>? Variables { get; set; }
     public List<string>? Save { get; set; }
+    /// <summary>Each save column as drawn; present whenever <see cref="Save"/> is.</summary>
+    [YamlMember(Alias = "save_columns", ApplyNamingConventions = false)]
+    public List<SdlSaveColumn>? SaveColumns { get; set; }
     [YamlMember(Alias = "pinned_refs", ApplyNamingConventions = false)]
     public Dictionary<string, SdlPinnedRef>? PinnedRefs { get; set; }
     public List<SdlDecision> Decisions { get; set; } = new();
@@ -41,6 +48,9 @@ public sealed class SubroutinePage
 public sealed class SubroutineYamlEntry
 {
     public string Name { get; set; } = "";
+    /// <summary>The subroutine start symbol text as drawn (e.g. "N(r) Error Recovery").
+    /// Null in yamls predating the field.</summary>
+    public string? Label { get; set; }
     public string? Notes { get; set; }
     public List<string>? Variables { get; set; }
     public List<SdlDecision> Decisions { get; set; } = new();
@@ -81,10 +91,30 @@ public sealed class SdlTransition
     /// Optional — older yamls predating the on_label field leave it null.</summary>
     [YamlMember(Alias = "on_label", ApplyNamingConventions = false)]
     public string? OnLabel { get; set; }
+    /// <summary>The trigger symbol's shape class: signal_upper, signal_lower or
+    /// internal_in. Null in yamls predating the field.</summary>
+    [YamlMember(Alias = "on_kind", ApplyNamingConventions = false)]
+    public string? OnKind { get; set; }
     public List<SdlPathStep> Path { get; set; } = new();
     public string Next { get; set; } = "";
+    /// <summary>The terminal state symbol text as drawn (e.g. "3 Connected"),
+    /// verbatim. Null in yamls predating the field.</summary>
+    [YamlMember(Alias = "next_label", ApplyNamingConventions = false)]
+    public string? NextLabel { get; set; }
     public string? Notes { get; set; }
     public List<SdlReference>? References { get; set; }
+}
+
+/// <summary>One save column as drawn: its trigger and where it stands.</summary>
+public sealed class SdlSaveColumn
+{
+    /// <summary>Position under the state symbol, numbered as the two digits of transition ids.</summary>
+    public int Column { get; set; }
+    public string On { get; set; } = "";
+    [YamlMember(Alias = "on_label", ApplyNamingConventions = false)]
+    public string OnLabel { get; set; } = "";
+    [YamlMember(Alias = "on_kind", ApplyNamingConventions = false)]
+    public string OnKind { get; set; } = "";
 }
 
 /// <summary>

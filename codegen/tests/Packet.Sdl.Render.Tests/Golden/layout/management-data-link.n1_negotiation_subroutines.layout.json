@@ -1,0 +1,619 @@
+{
+ "figure_title": "Management Data Link Subroutines",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         171.91
+        ],
+        [
+         83.0,
+         201.91
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         263.13
+        ],
+        [
+         83.0,
+         293.13
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.96
+        ],
+        [
+         166.0,
+         128.96
+        ],
+        [
+         166.0,
+         279.13
+        ],
+        [
+         83.0,
+         279.13
+        ],
+        [
+         83.0,
+         293.13
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "Initiate N1 Notification"
+     ],
+     "height": 345.13,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Initiate N1",
+        "Notification"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 85.91,
+       "kind": "decision",
+       "lines": [
+        "N1",
+        "Notification",
+        "Requested?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Add Receive N1",
+        "Parameter field",
+        "to XID Command"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 201.91
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 293.13
+      }
+     ],
+     "width": 166.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         61.22
+        ],
+        [
+         83.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         177.13
+        ],
+        [
+         83.0,
+         207.13
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         291.13
+        ],
+        [
+         83.0,
+         321.13
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         249.13
+        ],
+        [
+         244.0,
+         249.13
+        ],
+        [
+         244.0,
+         321.13
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 4,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         473.56
+        ],
+        [
+         83.0,
+         503.56
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         377.13
+        ],
+        [
+         83.0,
+         412.34
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         382.34
+        ],
+        [
+         244.0,
+         398.34
+        ],
+        [
+         83.0,
+         398.34
+        ],
+        [
+         83.0,
+         412.34
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         134.17
+        ],
+        [
+         166.0,
+         134.17
+        ],
+        [
+         166.0,
+         489.56
+        ],
+        [
+         83.0,
+         489.56
+        ],
+        [
+         83.0,
+         503.56
+        ]
+       ],
+       "to": 5
+      }
+     ],
+     "heads": [
+      "N1 Notification Response"
+     ],
+     "height": 555.56,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 61.22,
+       "kind": "head",
+       "lines": [
+        "N1",
+        "Notification",
+        "Response"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 85.91,
+       "kind": "decision",
+       "lines": [
+        "N1 Parameter",
+        "Field",
+        "Present?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 91.22
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Transmit N1",
+        "Acceptable ?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 207.13
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Accept Transmit",
+        "N1 From XID",
+        "Command"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 321.13
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Add Receive N1",
+        "Parameter field",
+        "to XID Response"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 412.34
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 503.56
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Transmit N1",
+        "to Default"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 321.13
+      }
+     ],
+     "width": 322.0,
+     "x": 190.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         171.91
+        ],
+        [
+         83.0,
+         201.91
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         285.91
+        ],
+        [
+         83.0,
+         315.91
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         243.91
+        ],
+        [
+         244.0,
+         243.91
+        ],
+        [
+         244.0,
+         315.91
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         371.91
+        ],
+        [
+         83.0,
+         401.91
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         371.91
+        ],
+        [
+         244.0,
+         387.91
+        ],
+        [
+         83.0,
+         387.91
+        ],
+        [
+         83.0,
+         401.91
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.96
+        ],
+        [
+         166.0,
+         128.96
+        ],
+        [
+         166.0,
+         387.91
+        ],
+        [
+         83.0,
+         387.91
+        ],
+        [
+         83.0,
+         401.91
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "Complete N1 Notification"
+     ],
+     "height": 453.91,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Complete N1",
+        "Notification"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 85.91,
+       "kind": "decision",
+       "lines": [
+        "N1 Parameter",
+        "Field",
+        "Present?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Transmit N1",
+        "Acceptable ?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 201.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Accept Receive N1",
+        "from XID Response"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 315.91
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 57.0,
+       "y": 401.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Receive N1 to",
+        "Default"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 315.91
+      }
+     ],
+     "width": 322.0,
+     "x": 536.0,
+     "y": 0.0
+    }
+   ]
+  }
+ ]
+}
