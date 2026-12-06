@@ -82,7 +82,18 @@ foreach (var stem in stems)
         File.WriteAllText(Path.Combine(layoutJson, $"{stem}.layout.json"), f.LayoutJson);
     }
     Renderer.WritePages(f, outDir);
-    if (doc is not null) Renderer.UpdateDoc(doc, f, outDir, repo);
+    if (doc is not null)
+    {
+        try
+        {
+            Renderer.UpdateDoc(doc, f, outDir, repo);
+        }
+        catch (InvalidDataException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
     Console.WriteLine($"{stem}: {f.Pages.Count} pages ({f.Pages[0].Name}..{f.Pages[^1].Name})");
     foreach (var n in f.Notes) Console.WriteLine($"  note: {n}");
     foreach (var e in f.Errors)
