@@ -59,8 +59,14 @@ public static class Walker
             {
                 if (!page.Save.Contains(triggerEvent))
                     page.Save.Add(triggerEvent);
+                var save = graph.NodesById[graph.OutgoingByNodeId[triggerNode.Id][0].Target];
+                var back = graph.OutgoingByNodeId[save.Id];
+                var backState = back.Count == 1 ? graph.NodesById[back[0].Target] : null;
                 page.SaveColumns.Add(new SaveColumn(triggerIndex, triggerEvent,
-                    EventResolver.NormaliseTriggerLabel(triggerNode.Label), TriggerKind(triggerNode)));
+                    EventResolver.NormaliseTriggerLabel(triggerNode.Label), TriggerKind(triggerNode),
+                    CollapseLabel(save.Label),
+                    backState is null ? null : ParseStateName(backState.Label),
+                    backState is null ? null : CollapseLabel(backState.Label)));
                 continue;
             }
 

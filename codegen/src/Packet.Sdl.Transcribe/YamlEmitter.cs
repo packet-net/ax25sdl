@@ -52,7 +52,10 @@ public static class YamlEmitter
             sb.AppendLine();
             sb.AppendLine("save_columns:");
             foreach (var c in page.SaveColumns)
-                sb.AppendLine(Inv, $"  - {{ column: {c.Column}, on: {c.On}, on_label: {YamlQuote(c.OnLabel)}, on_kind: {c.OnKind} }}");
+            {
+                var next = c.Next is null ? "" : $", next: {c.Next}, next_label: {YamlQuote(c.NextLabel!)}";
+                sb.AppendLine(Inv, $"  - {{ column: {c.Column}, on: {c.On}, on_label: {YamlQuote(c.OnLabel)}, on_kind: {c.OnKind}, label: {YamlQuote(c.Label)}{next} }}");
+            }
         }
 
         if (page.Decisions.Count > 0)

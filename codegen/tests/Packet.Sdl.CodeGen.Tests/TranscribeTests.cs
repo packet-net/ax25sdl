@@ -600,6 +600,20 @@ public class TranscribeTests
     }
 
     [Fact]
+    public void A_save_column_records_the_save_label_and_the_arrow_back_when_drawn()
+    {
+        var back = Walker.Walk(SaveColumn("1 Negotiating"), "ManagementDataLink_Negotiating.graphml").SaveColumns.Single();
+        back.Label.Should().Be("Requeue");
+        back.Next.Should().Be("Negotiating");
+        back.NextLabel.Should().Be("1 Negotiating");
+
+        var ends = Walker.Walk(SaveColumn(null), "ManagementDataLink_Negotiating.graphml").SaveColumns.Single();
+        ends.Label.Should().Be("Requeue");
+        ends.Next.Should().BeNull();
+        ends.NextLabel.Should().BeNull();
+    }
+
+    [Fact]
     public void A_save_leading_to_another_state_is_an_error()
     {
         var act = () => Walker.Walk(SaveColumn("0 Ready"), "ManagementDataLink_Negotiating.graphml");

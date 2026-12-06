@@ -30,9 +30,10 @@ public static class Checks
             return o;
         }
 
-        // A save column reads as its trigger followed by the Save symbol.
+        // A save column reads as its trigger, the Save symbol with its label,
+        // and the state it is drawn leading back to, if any.
         return [.. model.Transitions.Select(t => Path(t.On, Steps(t.Path), t.Next))
-            .Concat(model.SaveColumns.Select(c => Path(Flow.SaveEvent(c.On), [SaveStep], null)))
+            .Concat(model.SaveColumns.Select(c => Path(Flow.SaveEvent(c.On), [SaveStep + "\u001f" + Names.Display(c.Label)], c.Next)))
             .Order(StringComparer.Ordinal)];
     }
 
@@ -50,7 +51,9 @@ public static class Checks
             }
             if (n.Kind == "save")
             {
-                found.Add(Path(on, [.. acc, SaveStep], null));
+                var step = SaveStep + "\u001f" + string.Join(" ", n.Lines);
+                if (n.Kids.Count == 0) found.Add(Path(on, [.. acc, step], null));
+                foreach (var (_, c) in n.Kids) Go(c, [.. acc, step], on);
                 return;
             }
             if (n.Kind is "term" or "ret")

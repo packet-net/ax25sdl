@@ -21,12 +21,27 @@
         ]
        ],
        "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
       }
      ],
      "heads": [
       "MDL-NEGOTIATE.Request"
      ],
-     "height": 147.22,
+     "height": 225.22,
      "letter": null,
      "nodes": [
       {
@@ -46,12 +61,26 @@
       {
        "h": 56.0,
        "kind": "save",
-       "lines": [],
+       "lines": [
+        "Requeue"
+       ],
        "shape": "Save a signal until a new state is reached",
        "to": null,
        "w": 130.0,
        "x": 13.0,
        "y": 91.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "1 Negotiating"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
       }
      ],
      "width": 156.0,
@@ -298,12 +327,27 @@
         ]
        ],
        "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 2
       }
      ],
      "heads": [
       "XID Command"
      ],
-     "height": 142.0,
+     "height": 220.0,
      "letter": null,
      "nodes": [
       {
@@ -321,12 +365,26 @@
       {
        "h": 56.0,
        "kind": "save",
-       "lines": [],
+       "lines": [
+        "Requeue"
+       ],
        "shape": "Save a signal until a new state is reached",
        "to": null,
        "w": 130.0,
        "x": 13.0,
        "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "1 Negotiating"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 172.0
       }
      ],
      "width": 156.0,

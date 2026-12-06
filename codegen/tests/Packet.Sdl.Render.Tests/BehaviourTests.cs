@@ -182,6 +182,7 @@ public sealed class BehaviourTests : IDisposable
     [InlineData("cannot-cut")]
     [InlineData("no-state-label")]
     [InlineData("unknown-on-kind")]
+    [InlineData("save-no-label")]
     public void Bad_input_is_a_one_line_error(string what)
     {
         string outDir = Path.Combine(tmp, "out");
@@ -195,6 +196,10 @@ public sealed class BehaviourTests : IDisposable
                 SpecWith(OneTransition("{ action: Foo, kind: processing }").Replace("state_label: 0 Disconnected\n", "", StringComparison.Ordinal)), "data-link/bad"],
             "unknown-on-kind" => ["-o", outDir, "--spec-sdl",
                 SpecWith(OneTransition("{ action: Foo, kind: processing }").Replace("on_kind: signal_upper", "on_kind: sideways", StringComparison.Ordinal)), "data-link/bad"],
+            "save-no-label" => ["-o", outDir, "--spec-sdl",
+                SpecWith(OneTransition("{ action: Foo, kind: processing }").Replace("transitions:\n",
+                    "save:\n  - DL_BAR_request\nsave_columns:\n  - { column: 2, on: DL_BAR_request, on_label: DL-BAR Request, on_kind: signal_upper }\ntransitions:\n",
+                    StringComparison.Ordinal)), "data-link/bad"],
             // A head label too tall for a page, with nothing below it to cut.
             _ => ["-o", outDir, "--spec-sdl",
                   SpecWith(OneTransition("{ action: Foo, kind: signal_lower }", string.Join(" ", Enumerable.Repeat("Abcdefghijk", 200)))), "data-link/bad"],
@@ -211,6 +216,7 @@ public sealed class BehaviourTests : IDisposable
             "unknown-kind" => "unknown step kind 'bogus'",
             "no-state-label" => "no state_label; regenerate it with Packet.Sdl.Transcribe",
             "unknown-on-kind" => "unknown on_kind 'sideways'",
+            "save-no-label" => "save column 2 has no label; regenerate it with Packet.Sdl.Transcribe",
             _ => "cut",
         };
         err.Should().Contain(want);
@@ -262,6 +268,26 @@ public sealed class BehaviourTests : IDisposable
         var head = r.Events.Single(e => e.On.StartsWith("save:", StringComparison.Ordinal)).Head;
         head.PKids = [];
         Checks.Check(r).Errors.Should().Contain(e => e.Contains("1 missing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Checks_catch_a_save_label_not_drawn()
+    {
+        var r = Fresh("data-link/awaiting_connection");
+        var save = r.Events.Single(e => e.On.StartsWith("save:", StringComparison.Ordinal)).Head.Kids.Single().C;
+        save.Lines[0] = "Something Else";
+        Checks.Check(r).Errors.Should().Contain(e => e.Contains("1 missing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_save_column_draws_its_label_and_the_state_it_leads_back_to()
+    {
+        var r = Fresh("data-link/awaiting_connection");
+        var save = r.Events.Single(e => e.On.StartsWith("save:", StringComparison.Ordinal)).Head.Kids.Single().C;
+        save.Lines.Should().Equal("Requeue Request");
+        var term = save.Kids.Single().C;
+        term.Kind.Should().Be("term");
+        term.Lines.Should().Equal("1 Awaiting Connection");
     }
 
     [Fact]

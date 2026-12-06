@@ -21,12 +21,27 @@
         ]
        ],
        "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
       }
      ],
      "heads": [
       "DL-DISCONNECT.Request"
      ],
-     "height": 147.22,
+     "height": 225.22,
      "letter": null,
      "nodes": [
       {
@@ -46,12 +61,28 @@
       {
        "h": 56.0,
        "kind": "save",
-       "lines": [],
+       "lines": [
+        "Requeue",
+        "Request"
+       ],
        "shape": "Save a signal until a new state is reached",
        "to": null,
        "w": 130.0,
        "x": 13.0,
        "y": 91.22
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "1 Awaiting",
+        "Connection"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
       }
      ],
      "width": 156.0,

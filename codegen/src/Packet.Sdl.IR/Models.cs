@@ -115,6 +115,13 @@ public sealed class SdlSaveColumn
     public string OnLabel { get; set; } = "";
     [YamlMember(Alias = "on_kind", ApplyNamingConventions = false)]
     public string OnKind { get; set; } = "";
+    /// <summary>The Save symbol's label as drawn. Null in yamls predating the field.</summary>
+    public string? Label { get; set; }
+    /// <summary>The page's own state, when an arrow is drawn from the Save back to it.</summary>
+    public string? Next { get; set; }
+    /// <summary>That state symbol's text as drawn.</summary>
+    [YamlMember(Alias = "next_label", ApplyNamingConventions = false)]
+    public string? NextLabel { get; set; }
 }
 
 /// <summary>

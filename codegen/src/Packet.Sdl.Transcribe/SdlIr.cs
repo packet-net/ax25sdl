@@ -24,7 +24,11 @@ public sealed class SdlPage
     public string? SourceGraphmlPath { get; set; }
 }
 
-public sealed record SaveColumn(int Column, string On, string OnLabel, string OnKind);
+/// <summary>A save column as drawn: the trigger, the Save symbol's label and,
+/// when an arrow leads from the Save to this page's own state, that state and
+/// its drawn label.</summary>
+public sealed record SaveColumn(int Column, string On, string OnLabel, string OnKind,
+    string Label, string? Next = null, string? NextLabel = null);
 
 public sealed class PageSource
 {
