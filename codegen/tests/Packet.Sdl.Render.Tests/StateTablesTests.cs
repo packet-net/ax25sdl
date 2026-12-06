@@ -13,6 +13,48 @@ public sealed class StateTablesTests : IDisposable
     private static readonly Lazy<List<Model>> All = new(() =>
         [.. Renderer.Stems(GoldenTests.SpecSdl).Select(s => Model.Load(Renderer.YamlPath(GoldenTests.SpecSdl, s)))]);
 
+    private static string GoldenDir => Path.Combine(GoldenTests.RepoRoot.Value, "codegen", "tests", "Packet.Sdl.Render.Tests", "Golden", "state-tables");
+
+    // The goldens are each machine's region content as the generator writes
+    // it, with LF endings and the pinned draft's captions. After a change to
+    // the generator or a submodule pin bump that changes the transcriptions,
+    // refresh them from the repo root and review the diff:
+    //
+    //   UPDATE_STATE_TABLE_GOLDENS=1 dotnet test codegen/tests/Packet.Sdl.Render.Tests --filter "FullyQualifiedName~StateTablesTests.Tables_match_golden"
+    private static readonly Lazy<string> Draft = new(() =>
+        File.ReadAllText(Path.Combine(GoldenTests.SpecSdl, "..", "doc", "ax.25.2.3-draft.md")));
+
+    private static List<string> MachineList()
+        => [.. All.Value.Select(m => m.Machine).Distinct().Order(StringComparer.Ordinal)];
+
+    public static TheoryData<string> Machines() => [.. MachineList()];
+
+    [Theory]
+    [MemberData(nameof(Machines))]
+    public void Tables_match_golden(string machine)
+    {
+        string got = StateTables.Tables(All.Value.Where(m => m.Machine == machine), Draft.Value, "\n");
+        string path = Path.Combine(GoldenDir, machine + ".md");
+        if (Environment.GetEnvironmentVariable("UPDATE_STATE_TABLE_GOLDENS") == "1")
+        {
+            Directory.CreateDirectory(GoldenDir);
+            File.WriteAllBytes(path, Encoding.UTF8.GetBytes(got));
+        }
+        got.Should().Be(Encoding.UTF8.GetString(File.ReadAllBytes(path)));
+    }
+
+    [Fact]
+    public void Every_machine_has_a_golden_and_no_golden_is_stale()
+        => MachineList().Select(m => m + ".md").Should().BeEquivalentTo(
+            Directory.GetFiles(GoldenDir, "*.md").Select(Path.GetFileName));
+
+    [Fact]
+    public void Each_table_has_a_row_per_arm_and_save_column()
+    {
+        foreach (var m in All.Value)
+            StateTables.Rows(m).Count.Should().Be(2 + m.Transitions.Count + m.SaveColumns.Count, m.Figure);
+    }
+
     private static Model Load(string stem) => Model.Load(Renderer.YamlPath(GoldenTests.SpecSdl, stem));
 
     private static string Region(string machine, string inside, string nl = "\n")
@@ -111,6 +153,29 @@ public sealed class StateTablesTests : IDisposable
     }
 
     [Fact]
+    public void Identical_arms_keep_a_row_each()
+    {
+        var m = new Model { Figure = "figc9.9", Machine = "data_link", State = "S", StateLabel = "0 S" };
+        for (int i = 0; i < 2; i++)
+            m.Transitions.Add(new Transition
+            {
+                Id = "t01_x",
+                On = "X",
+                OnLabel = "X",
+                OnKind = "signal_lower",
+                Column = 1,
+                Path = [new PathStep { Action = "A", Kind = "processing" }],
+                Next = "S",
+                NextLabel = "0 S",
+            });
+        StateTables.Rows(m).Should().Equal(
+            "| Event | Conditions | Actions | Next state |",
+            "|---|---|---|---|",
+            "| X \\[lower\\] |  | A | 0 S (unchanged) |",
+            "| X \\[lower\\] |  | A | 0 S (unchanged) |");
+    }
+
+    [Fact]
     public void A_save_column_is_a_row_in_its_column()
     {
         var rows = StateTables.Rows(Load("data-link/awaiting_connection"));
@@ -182,9 +247,51 @@ public sealed class StateTablesTests : IDisposable
     public void A_second_region_for_a_machine_fails()
         => FailsWith(Region("data_link", "") + Region("data_link", ""), "second state-tables region for data_link");
 
+    [Theory]
+    [InlineData("<!-- BEGIN GENERATED state-tables data_link-->")]
+    [InlineData("<!-- begin generated state-tables data_link -->")]
+    [InlineData("<!-- BEGIN Generated State-Tables data_link -->")]
+    [InlineData("<!--BEGIN GENERATED state-tables data_link -->")]
+    [InlineData("<!-- BEGIN GENERATED state-tables Data_Link -->")]
+    public void A_malformed_or_case_variant_marker_fails(string line)
+        => FailsWith("x\n" + line + "\n", "doc.md:2: malformed state-tables marker");
+
     [Fact]
-    public void A_malformed_marker_fails()
-        => FailsWith("<!-- BEGIN GENERATED state-tables data_link-->\n", "doc.md:1: malformed state-tables marker");
+    public void A_marker_is_a_whole_line_and_may_be_indented()
+    {
+        string prose = "The markers read " + StateTables.Begin("data_link") + " and so on.\n";
+        Fill(prose).Should().Be(prose);
+        Fill("  " + StateTables.Begin("data_link") + "  \n" + StateTables.End("data_link") + "\n")
+            .Should().Contain(StateTables.Note);
+    }
+
+    [Theory]
+    [InlineData("```", "```")]
+    [InlineData("~~~~ md", "~~~~")]
+    [InlineData("```", "````")]
+    public void Markers_inside_a_code_fence_are_ignored(string open, string close)
+    {
+        string doc = "Example:\n\n" + open + "\n" + StateTables.Begin("data_link") + "\n" + StateTables.End("data_lnk") + "\n" + close + "\n";
+        Fill(doc).Should().Be(doc);
+        Fill(doc + Region("data_link", "")).Should().StartWith(doc).And.Contain(StateTables.Note);
+    }
+
+    [Fact]
+    public void A_shorter_fence_does_not_close_a_longer_one()
+    {
+        string doc = "````\n```\n" + StateTables.Begin("data_link") + "\n````\n";
+        Fill(doc).Should().Be(doc);
+    }
+
+    [Theory]
+    [InlineData("a\r\nb\n", 2)]
+    [InlineData("a\nb\r\nc\n", 2)]
+    public void Mixed_line_endings_fail_at_the_first_odd_line(string head, int line)
+        => FailsWith(head + Region("data_link", ""), $"doc.md:{line}: mixed line endings");
+
+    [Fact]
+    public void Mixed_line_endings_without_markers_are_left_alone()
+        => Fill("a\r\nb\nc\n").Should().Be("a\r\nb\nc\n");
 
     [Fact]
     public void A_full_run_fills_the_region()

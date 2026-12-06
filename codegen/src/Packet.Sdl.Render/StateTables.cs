@@ -26,6 +26,13 @@ public static partial class StateTables
     [GeneratedRegex(@"^<!-- (BEGIN|END) GENERATED state-tables ([a-z0-9_]+) -->$")]
     private static partial Regex MarkerRe();
 
+    /// <summary>Anything that looks like a marker line, in any case or spacing.</summary>
+    [GeneratedRegex(@"^<!--.*\bgenerated\s+state-tables\b.*-->$", RegexOptions.IgnoreCase)]
+    private static partial Regex LooseMarkerRe();
+
+    [GeneratedRegex(@"^ {0,3}(`{3,}|~{3,})")]
+    private static partial Regex FenceRe();
+
     private static readonly Dictionary<string, string> KindTag = new()
     {
         ["signal_upper"] = "upper",
@@ -39,19 +46,41 @@ public static partial class StateTables
     public sealed record Region(string Machine, int BeginLine, int EndLine);
 
     /// <summary>The regions of a document, given as lines without their
-    /// endings. Fails on a malformed, unmatched, nested or repeated marker.</summary>
+    /// endings. A marker is a whole line (surrounding spaces aside) outside
+    /// fenced code blocks. Fails on a malformed, unmatched, nested or repeated
+    /// marker.</summary>
     public static List<Region> Regions(IReadOnlyList<string> lines, string doc)
     {
         var regions = new List<Region>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         string? open = null;
         int openAt = -1;
+        string? fence = null;
         for (int i = 0; i < lines.Count; i++)
         {
             string line = lines[i];
-            if (!line.Contains(Tag, StringComparison.Ordinal)) continue;
-            var m = MarkerRe().Match(line);
-            if (!m.Success) throw new RenderException($"{doc}:{i + 1}: malformed state-tables marker");
+            var f = FenceRe().Match(line);
+            if (fence is null && f.Success)
+            {
+                fence = f.Groups[1].Value;
+                continue;
+            }
+            if (fence is not null)
+            {
+                // A closing fence: the same character, at least as long, nothing after it.
+                if (f.Success && f.Groups[1].Value[0] == fence[0] && f.Groups[1].Length >= fence.Length
+                    && line.Trim().Trim(fence[0]).Length == 0)
+                    fence = null;
+                continue;
+            }
+            string t = line.Trim();
+            var m = MarkerRe().Match(t);
+            if (!m.Success)
+            {
+                if (LooseMarkerRe().IsMatch(t))
+                    throw new RenderException($"{doc}:{i + 1}: malformed state-tables marker; write {Begin("<machine>")} or {End("<machine>")}");
+                continue;
+            }
             string machine = m.Groups[2].Value;
             if (m.Groups[1].Value == "BEGIN")
             {
@@ -86,14 +115,22 @@ public static partial class StateTables
         return machines;
     }
 
-    /// <summary>The document text with every region filled.</summary>
+    /// <summary>The document text with every region filled. A document with
+    /// regions must use one line ending throughout.</summary>
     public static string Fill(string raw, IReadOnlyList<Model> models, string doc, out List<string> machines)
     {
-        string nl = raw.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        var lines = raw.Split(nl);
+        // Split on LF, keeping each line's CR, so line numbers are right
+        // whatever the endings.
+        var parts = raw.Split('\n');
+        var lines = parts.Select(l => l.TrimEnd('\r')).ToList();
         var regions = Regions(lines, doc);
         machines = [.. regions.Select(r => r.Machine)];
         if (regions.Count == 0) return raw;
+        bool crlf = parts[0].EndsWith('\r');
+        for (int i = 0; i + 1 < parts.Length; i++)
+            if (parts[i].EndsWith('\r') != crlf)
+                throw new RenderException($"{doc}:{i + 1}: mixed line endings (CRLF and LF); use one throughout");
+        string nl = crlf ? "\r\n" : "\n";
         var sb = new StringBuilder();
         int next = 0;
         foreach (var r in regions)
@@ -103,14 +140,14 @@ public static partial class StateTables
             var mine = models.Where(m => m.Machine == r.Machine).ToList();
             if (mine.Count == 0)
                 throw new RenderException($"{doc}:{r.BeginLine + 1}: no transcriptions for machine '{r.Machine}'");
-            for (int i = next; i <= r.BeginLine; i++) sb.Append(lines[i]).Append(nl);
+            for (int i = next; i <= r.BeginLine; i++) sb.Append(parts[i]).Append('\n');
             sb.Append(nl).Append(Tables(mine, raw, nl)).Append(nl);
             next = r.EndLine;
         }
-        for (int i = next; i < lines.Length; i++)
+        for (int i = next; i < parts.Length; i++)
         {
-            sb.Append(lines[i]);
-            if (i + 1 < lines.Length) sb.Append(nl);
+            sb.Append(parts[i]);
+            if (i + 1 < parts.Length) sb.Append('\n');
         }
         return sb.ToString();
     }
@@ -206,7 +243,7 @@ public static partial class StateTables
             {
                 string q = Escape(Squash(m.Decisions[s.LoopWhile].Question));
                 string when = s.Test == "tail" ? "after" : "before";
-                parts.Add($"Repeat while {q} {s.Branch ?? "Yes"}, tested {when} each pass:");
+                parts.Add($"Repeat while {q} {Escape(s.Branch ?? "Yes")}, tested {when} each pass:");
                 foreach (var b in s.Body!) parts.Add("&nbsp;&nbsp;&nbsp;&nbsp;" + Action(b));
                 parts.Add("End repeat");
             }
