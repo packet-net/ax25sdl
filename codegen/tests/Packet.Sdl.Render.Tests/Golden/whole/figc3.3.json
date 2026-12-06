@@ -1,6 +1,6 @@
 {
   "figure": "figc3.3",
-  "title": "Link Multiplexer Sieze Pending State",
+  "title": "Link Multiplexer Seized State",
   "viewBox": [-24, -2, 1824, 372],
   "anchors": [
     {"id": "figc3.3-ev-LM_EXPEDITED_DATA_request", "label": "LM-EXPEDITED-DATA.Request", "x": 13, "y": 130, "w": 130, "h": 56},
