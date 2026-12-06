@@ -88,18 +88,60 @@ public static class Checks
 
     private static string Cut(string s, int n) => s.Length > n ? s[..n] : s;
 
-    public static (List<string> Errors, List<string> Notes) Check(Model model, List<(string On, N Head)> events,
-        List<Piece> pieces, List<List<Piece>> pages, List<PageResult> results)
+    /// <summary>How many of <paramref name="a"/> are left once each item of
+    /// <paramref name="b"/> has cancelled one equal item (multiset difference).</summary>
+    public static int Excess(IEnumerable<string> a, IEnumerable<string> b)
     {
+        var count = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var x in a) count[x] = count.GetValueOrDefault(x) + 1;
+        foreach (var x in b)
+            if (count.TryGetValue(x, out int c) && c > 0) count[x] = c - 1;
+        return count.Values.Sum();
+    }
+
+    /// <summary>The edges a piece's layout must draw: each kid edge (a loop's
+    /// body entry among them) and each loop-back edge, with its label.</summary>
+    private static List<(N S, N T, string? Lb)> ExpectedEdges(Piece pc, List<string> errors, int page)
+    {
+        var inPiece = pc.Nodes.ToHashSet();
+        var o = new List<(N, N, string?)>();
+        foreach (var n in pc.Nodes)
+        {
+            if (n.Kind == "loop" && n.Body is not null) o.Add((n, n.Body, "Yes"));
+            foreach (var (lb, c) in n.PKids!) o.Add((n, c, lb));
+            if (n.Kind == "loopt")
+            {
+                if (inPiece.Contains(n.BackTo!)) o.Add((n, n.BackTo!, n.BackLabel));
+                else errors.Add($"page {page}: a loop in {pc.Event} is split across pieces");
+            }
+            if (n.LoopBack is { } back)
+            {
+                if (inPiece.Contains(back)) o.Add((n, back, null));
+                else errors.Add($"page {page}: a loop in {pc.Event} is split across pieces");
+            }
+        }
+        return o;
+    }
+
+    public static (List<string> Errors, List<string> Notes) Check(Rendering r)
+    {
+        var (model, events, pieces, roots, pages, results) = (r.Model, r.Events, r.Pieces, r.Roots, r.Pages, r.Results);
         var errors = new List<string>();
         var notes = new List<string>();
         var want = ModelPaths(model);
         var got = DrawnPaths(events);
         if (!want.SequenceEqual(got))
+            errors.Add($"drawn paths differ from the transcription: {Excess(want, got)} missing, {Excess(got, want)} extra");
+        foreach (var pc in pieces)
         {
-            int missing = want.Count(p => !got.Contains(p));
-            int extra = got.Count(p => !want.Contains(p));
-            errors.Add($"drawn paths differ from the transcription: {missing} missing, {extra} extra");
+            if (pc.Page is null) errors.Add($"{pc.Event}: a continuation is on no page");
+            foreach (var n in pc.Nodes)
+            {
+                if (n.Kind != "conn_out") continue;
+                var tgt = roots[n.Ref!];
+                if (tgt.Page is null || tgt.Letter is null)
+                    errors.Add($"{pc.Event}: a connector points at a continuation with no page or letter");
+            }
         }
         var ci = CultureInfo.InvariantCulture;
         for (int i = 1; i <= pages.Count; i++)
@@ -128,11 +170,34 @@ public static class Checks
                         }
                     }
                 }
+                var expected = ExpectedEdges(pc, errors, i);
+                var drawn = pc.Edges.Select(e => (e.S, e.T, e.Lb)).ToList();
+                foreach (var x in expected)
+                {
+                    int at = drawn.IndexOf(x);
+                    if (at < 0) errors.Add($"page {i}: an edge from '{Cut(string.Join(" ", x.S.Lines), 30)}' is not drawn in {pc.Event}");
+                    else drawn.RemoveAt(at);
+                }
+                foreach (var x in drawn)
+                    errors.Add($"page {i}: an extra edge from '{Cut(string.Join(" ", x.S.Lines), 30)}' in {pc.Event}");
                 var boxes = pc.Nodes.Select(n => (n.X, n.Y, n.W, n.H)).ToList();
                 for (int a = 0; a < boxes.Count; a++)
                     for (int b = a + 1; b < boxes.Count; b++)
                         if (Svg.RectsIntersect(boxes[a], boxes[b]))
                             errors.Add($"page {i}: symbols overlap in {pc.Event}");
+            }
+        }
+        for (int i = 1; i <= pages.Count; i++)
+        {
+            var res = results[i - 1];
+            var rects = pages[i - 1].Select(pc => (pc, Rect: (pc.Px, res.Oy0 + pc.Py, pc.Width, pc.Height))).ToList();
+            for (int a = 0; a < rects.Count; a++)
+            {
+                for (int b = a + 1; b < rects.Count; b++)
+                    if (Svg.RectsIntersect(rects[a].Rect, rects[b].Rect))
+                        errors.Add($"page {i}: pieces overlap ({rects[a].pc.Event}, {rects[b].pc.Event})");
+                if (res.Header.Any(hd => Svg.RectsIntersect(rects[a].Rect, hd)))
+                    errors.Add($"page {i}: {rects[a].pc.Event} overlaps the header");
             }
         }
         foreach (var pc in pieces)

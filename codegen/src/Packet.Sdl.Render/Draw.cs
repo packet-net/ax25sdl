@@ -5,7 +5,11 @@ using static Svg;
 using Pt = (double X, double Y);
 
 /// <summary>One rendered page.</summary>
-public sealed record PageResult(string Svg, double MinSize, bool Overflow, double W, double H);
+/// <summary>One rendered page. Oy0 is where pieces start below the page origin
+/// (piece y = Oy0 + Py); Header holds the boxes of the title, state symbol
+/// and bus lines in page coordinates, for the checks.</summary>
+public sealed record PageResult(string Svg, double MinSize, bool Overflow, double W, double H,
+    double Oy0, List<(double X, double Y, double W, double H)> Header);
 
 public static class Draw
 {
@@ -20,7 +24,6 @@ public static class Draw
         double th = lines.Count * Line;
         var node = new Node
         {
-            Id = $"u{n.Uid}",
             X = n.X + ox,
             Y = n.Y + oy,
             W = n.W,
@@ -168,6 +171,10 @@ public static class Draw
         }
 
         double oy = oy0;
+        var header = new List<(double X, double Y, double W, double H)>();
+        // A line as a zero-width or zero-height box.
+        void HLine(double x0, double x1, double y) => header.Add((Math.Min(x0, x1), y, Math.Abs(x1 - x0), 0));
+        void VLine(double x, double y0, double y1) => header.Add((x, Math.Min(y0, y1), 0, Math.Abs(y1 - y0)));
         double headTop;
         double titleX, titleY;
         if (eventsPage)
@@ -204,19 +211,25 @@ public static class Draw
                     Y = symY,
                 };
                 DrawSymbol(@out, pal, st, 0, 0, sizes);
+                header.Add((st.X, st.Y, st.W, st.H));
                 Path(@out, [(first, symY + 48), (first, busY)], arrow: false);
                 symCy = symY + 24;
             }
             else
             {
                 Connector(@out, first, symY - 8, [$"Page {idx}"], sizes);
+                header.Add((first - ConnW / 2, symY - 8, ConnW, ConnH));
                 Path(@out, [(first, symY - 8 + ConnH), (first, busY)], arrow: false);
                 symCy = symY + 20;
             }
             foreach (var bt in bandTops)
             {
                 double by = busY + bt;
-                foreach (var hx in bands[bt]) Path(@out, [(hx, by), (hx, oy + bt)]);
+                foreach (var hx in bands[bt])
+                {
+                    Path(@out, [(hx, by), (hx, oy + bt)]);
+                    VLine(hx, by, oy + bt);
+                }
             }
             double leftX = page.Min(pc => pc.Px);
             double tw = EstWidth(title, TitleSize);
@@ -230,13 +243,20 @@ public static class Draw
             {
                 // Further rows hang off a trunk down the right-hand side.
                 Path(@out, [(first, busY), (end, busY), (end, busY + bandTops[^1])], arrow: false);
+                HLine(first, end, busY);
+                VLine(end, busY, busY + bandTops[^1]);
                 foreach (var bt in bandTops.Skip(1))
+                {
                     Path(@out, [(end, busY + bt), (bands[bt].Min(), busY + bt)], arrow: false);
+                    HLine(end, bands[bt].Min(), busY + bt);
+                }
             }
             if (nextEv is not null)
             {
                 Path(@out, [(first, busY), (end, busY), (end, symCy), (end + 24, symCy)]);
+                HLine(first, end, busY);
                 ConnectorRight(@out, end + 24, symCy, $"Page {nextEv}", sizes);
+                header.Add((end + 24, symCy - ConnW / 2, ConnH, ConnW));
                 right = end + 24 + ConnH;
             }
             else if (bandTops.Count > 1)
@@ -246,6 +266,7 @@ public static class Draw
             else
             {
                 Path(@out, [(first, busY), (heads[^1], busY)], arrow: false);
+                HLine(first, heads[^1], busY);
             }
             headTop = symCy - TitleSize;
             titleY = symCy + TitleSize * 0.35;
@@ -259,6 +280,8 @@ public static class Draw
         @out.Add($"<text x=\"{Fnum(titleX)}\" y=\"{Fnum(titleY)}\" font-size=\"{Fnum(TitleSize)}\" " +
                  $"text-anchor=\"middle\">{Esc(title)}</text>");
         sizes.Add(TitleSize);
+        double titleW = EstWidth(title, TitleSize);
+        header.Add((titleX - titleW / 2, titleY - TitleSize * 0.8, titleW, TitleSize));
         right = Math.Max(right, titleX + EstWidth(title, TitleSize) / 2);
 
         double bottom = page.Max(pc => pc.Py + pc.Height) + oy;
@@ -283,6 +306,6 @@ public static class Draw
         };
         svg.AddRange(@out);
         svg.Add("</svg>");
-        return new PageResult(string.Join("\n", svg) + "\n", sizes.Min(), overflow, w, h);
+        return new PageResult(string.Join("\n", svg) + "\n", sizes.Min(), overflow, w, h, oy0, header);
     }
 }

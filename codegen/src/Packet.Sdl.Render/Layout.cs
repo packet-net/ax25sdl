@@ -504,7 +504,7 @@ public static class Layout
                 if (!cands.Contains(c)) cands.Add(c);
             }
         }
-        if (cands.Count == 0) throw new InvalidOperationException($"{pc.Event}: cannot cut to fit a page");
+        if (cands.Count == 0) throw new RenderException($"{pc.Event}: cannot cut to fit a page");
         double @base = pc.Height;
         ((int, double, double) Score, N C)? best = null;
         foreach (var c in cands)
@@ -529,7 +529,7 @@ public static class Layout
         }
         LayoutPiece(pc, roots);
         if (best is null || (best.Value.Score.Item1 == 1 && best.Value.Score.Item2 >= @base))
-            throw new InvalidOperationException($"{pc.Event}: no cut makes it shorter");
+            throw new RenderException($"{pc.Event}: no cut makes it shorter");
         return best.Value.C;
     }
 
@@ -760,7 +760,7 @@ public static class Layout
             {
                 if (pc.Cont)
                 {
-                    pc.Letter = letter < 26 ? ((char)('A' + letter)).ToString() : "A" + (char)('A' + letter - 26);
+                    pc.Letter = Names.Bijective(letter, 'A');
                     letter++;
                 }
             }

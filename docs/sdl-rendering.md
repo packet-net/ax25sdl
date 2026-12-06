@@ -90,3 +90,21 @@ placement model is honoured via its cached offsets with a collision
 fallback, and multi-line labels taller than their node (as drawn in some
 processing boxes) overflow exactly as they do in yEd. The renders are a
 review aid grounded in the drawn figure — the graphml stays canonical.
+
+## Print pages from the transcriptions (Packet.Sdl.Render)
+
+`codegen/src/Packet.Sdl.Render` draws each Data Link state, and the subroutines, as printed SDL pages (A4 landscape SVG) from the `*.sdl.yaml` transcriptions, with its own layout. It began as a C# port of ax25spec `tools/render/render_model.py` and is now the reference.
+
+```sh
+dotnet run --project codegen/src/Packet.Sdl.Render -- -o OUT [--layout-json DIR] [--doc MD] [state ...]
+```
+
+`-o` is required. A run over every state leaves `OUT` holding exactly that run's pages, so give it a folder of its own. `--doc` rewrites a markdown document's figure entries, with image paths relative to the document's folder.
+
+The tests in `codegen/tests/Packet.Sdl.Render.Tests` compare every page and layout with the goldens in `Golden/`. After a submodule pin bump that changes the transcriptions, regenerate them from the repo root:
+
+```sh
+dotnet run --project codegen/src/Packet.Sdl.Render -- -o codegen/tests/Packet.Sdl.Render.Tests/Golden/svg --layout-json codegen/tests/Packet.Sdl.Render.Tests/Golden/layout
+```
+
+Review the change as an SVG diff and commit it with the bump.

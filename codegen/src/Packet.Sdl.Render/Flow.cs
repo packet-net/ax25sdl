@@ -5,18 +5,14 @@ namespace Packet.Sdl.Render;
 /// <summary>A drawn symbol. Kind: head, box, decision, loop, loopt, term, ret, conn_out.</summary>
 public sealed class N
 {
-    private static int seq;
-
     public N(string kind, IEnumerable<string> lines, string? shape, string? key = null)
     {
-        Uid = Interlocked.Increment(ref seq);
         Kind = kind;
         Lines = [.. lines];
         Shape = shape;
         Key = key;
     }
 
-    public int Uid { get; }
     public string Kind { get; }
     public List<string> Lines { get; }
     public string? Shape { get; }
@@ -101,7 +97,7 @@ public static class Flow
                 LoopTest = step.LoopWhile,
             };
         }
-        throw new InvalidDataException("unknown step");
+        throw new RenderException("unknown step");
     }
 
     /// <summary>Fold each event's paths into a tree. Returns [(on, head)] in model order.</summary>
@@ -200,7 +196,7 @@ public static class Flow
         foreach (var s in steps)
         {
             var n = StepNode(s, decisions);
-            if (n.Kind != "box") throw new InvalidDataException("only actions supported in loop bodies");
+            if (n.Kind != "box") throw new RenderException("only actions are supported in a loop body");
             if (prev is null) first = n;
             else prev.Kids.Add((null, n));
             prev = n;

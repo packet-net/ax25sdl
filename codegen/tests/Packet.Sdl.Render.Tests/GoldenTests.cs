@@ -3,14 +3,21 @@ using Packet.Sdl.Render;
 
 namespace Packet.Sdl.Render.Tests;
 
-/// <summary>
-/// The port must reproduce ax25spec tools/render/render_model.py exactly. The
-/// goldens are that script's output for the pinned submodule:
-/// <c>render_model.py -o Golden/svg --layout-json Golden/layout</c>.
-/// </summary>
+// The goldens are this tool's own output for the pinned ax25spec submodule.
+// They began as the output of ax25spec tools/render/render_model.py, which the
+// C# port reproduced byte for byte; the C# tool is now the reference.
+//
+// After a submodule pin bump that changes the transcriptions, regenerate them
+// from the repo root (a full run replaces both folders, stale pages removed):
+//
+//   dotnet run --project codegen/src/Packet.Sdl.Render -- -o codegen/tests/Packet.Sdl.Render.Tests/Golden/svg --layout-json codegen/tests/Packet.Sdl.Render.Tests/Golden/layout
+//
+// then review the change as an SVG diff and commit it with the bump.
+
+/// <summary>Every figure renders to exactly its golden pages and layout, and passes the checks.</summary>
 public sealed class GoldenTests
 {
-    private static readonly Lazy<string> RepoRoot = new(() =>
+    internal static readonly Lazy<string> RepoRoot = new(() =>
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
             if (Directory.Exists(Path.Combine(d.FullName, "ax25spec", "spec-sdl")) && Directory.Exists(Path.Combine(d.FullName, "codegen")))
@@ -18,15 +25,15 @@ public sealed class GoldenTests
         throw new DirectoryNotFoundException("repo root not found above the test binaries");
     });
 
-    private static string SpecSdl => Path.Combine(RepoRoot.Value, "ax25spec", "spec-sdl");
+    internal static string SpecSdl => Path.Combine(RepoRoot.Value, "ax25spec", "spec-sdl");
 
     private static string GoldenDir => Path.Combine(RepoRoot.Value, "codegen", "tests", "Packet.Sdl.Render.Tests", "Golden");
 
-    private static readonly Lazy<Palette> Pal = new(() => new Palette(Path.Combine(SpecSdl, Renderer.PaletteFile)));
+    internal static readonly Lazy<Palette> Pal = new(() => new Palette(Path.Combine(SpecSdl, Renderer.PaletteFile)));
 
     private static readonly Dictionary<string, Figure> Cache = [];
 
-    private static Figure Render(string stem)
+    internal static Figure Render(string stem)
     {
         lock (Cache)
         {

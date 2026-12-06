@@ -49,9 +49,14 @@ public sealed class Transition
     public string? Next { get; init; }
 }
 
+/// <summary>Input the renderer cannot draw. The message is one line, for the user.</summary>
+public sealed class RenderException(string message) : Exception(message);
+
 /// <summary>A page's transcription, read through Packet.Sdl.IR.</summary>
 public sealed class Model
 {
+    /// <summary>The figure id from source.figure, e.g. figc4.5.</summary>
+    public string Figure { get; init; } = "";
     public string Machine { get; init; } = "";
     public string State { get; init; } = "";
     public bool Subroutines { get; init; }
@@ -69,12 +74,60 @@ public sealed class Model
         Body = s.Body?.Select(Conv).ToList(),
     };
 
+    private static string FigureOf(SdlSourceYaml? src, string path)
+        => string.IsNullOrEmpty(src?.Figure) ? System.IO.Path.GetFileNameWithoutExtension(path) : src.Figure;
+
     public static Model Load(string path)
+    {
+        if (!File.Exists(path)) throw new RenderException($"{path}: no such transcription");
+        Model m;
+        try
+        {
+            m = Read(path);
+        }
+        catch (YamlDotNet.Core.YamlException ex)
+        {
+            throw new RenderException($"{path}: unreadable yaml at line {ex.Start.Line}");
+        }
+        if (m.Transitions.Count == 0) throw new RenderException($"{path}: no transitions");
+        foreach (var t in m.Transitions) Validate(path, t.Id, t.Path, m.Decisions);
+        return m;
+    }
+
+    private static void Validate(string path, string id, List<PathStep> steps, Dictionary<string, Decision> decisions)
+    {
+        foreach (var s in steps)
+        {
+            if (s.Action is not null)
+            {
+                if (s.Kind is null || !Flow.ActionShape.ContainsKey(s.Kind))
+                    throw new RenderException($"{path}: {id}: unknown step kind '{s.Kind}'");
+            }
+            else if (s.Decision is not null)
+            {
+                if (!decisions.ContainsKey(s.Decision)) throw new RenderException($"{path}: {id}: unknown decision '{s.Decision}'");
+            }
+            else if (s.LoopWhile is not null)
+            {
+                if (!decisions.ContainsKey(s.LoopWhile)) throw new RenderException($"{path}: {id}: unknown decision '{s.LoopWhile}'");
+                if (s.Body is not { Count: > 0 }) throw new RenderException($"{path}: {id}: loop with no body");
+                if (s.Body.Any(b => b.Action is null))
+                    throw new RenderException($"{path}: {id}: only actions are supported in a loop body");
+                Validate(path, id, s.Body, decisions);
+            }
+            else
+            {
+                throw new RenderException($"{path}: {id}: step with no action, decision or loop");
+            }
+        }
+    }
+
+    private static Model Read(string path)
     {
         if (Loader.IsSubroutinePage(path))
         {
             var sp = Loader.LoadSubroutinePage(path);
-            var m = new Model { Machine = sp.Machine, Subroutines = true };
+            var m = new Model { Figure = FigureOf(sp.Source, path), Machine = sp.Machine, Subroutines = true };
             foreach (var sub in sp.Subroutines)
             {
                 // A subroutine reads as an event of its own: its paths become
@@ -95,7 +148,7 @@ public sealed class Model
             return m;
         }
         var page = Loader.LoadPage(path);
-        var model = new Model { Machine = page.Machine, State = page.State };
+        var model = new Model { Figure = FigureOf(page.Source, path), Machine = page.Machine, State = page.State };
         foreach (var d in page.Decisions) model.Decisions[d.Id] = new Decision(d.Id, d.Question, d.Predicate);
         foreach (var t in page.Transitions)
         {
@@ -161,6 +214,16 @@ public static partial class Names
         name = DigitUnderscoreRe().Replace(name, "$1.$2");
         name = ParenVarRe().Replace(name, "$1($2) ");
         return name.Replace("_", " ");
+    }
+
+    /// <summary>The n-th name (from 0) in bijective base 26 from
+    /// <paramref name="first"/>: a..z, aa, ab, ... az, ba, ...</summary>
+    public static string Bijective(int n, char first)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(n);
+        var s = new StringBuilder();
+        for (n++; n > 0; n = (n - 1) / 26) s.Insert(0, (char)(first + (n - 1) % 26));
+        return s.ToString();
     }
 
     public static string FigureTitle(Model model)
