@@ -116,9 +116,9 @@ public static class Cli
                 stderr.WriteLine("  error: symbol definitions: text below the minimum size");
                 rc = 1;
             }
-            // A full run leaves the output folders holding exactly its output,
-            // so pages of a figure that no longer exists go too.
-            Renderer.Prune(outDir, "*.svg", pagesWritten);
+            // A full run removes figure pages it did not write, so pages of a
+            // figure that no longer exists go too; other files are left alone.
+            Renderer.Prune(outDir, "*.svg", pagesWritten, Renderer.FigurePage);
             if (layoutJson is not null) Renderer.Prune(layoutJson, "*.layout.json", layoutsWritten);
         }
         return rc;

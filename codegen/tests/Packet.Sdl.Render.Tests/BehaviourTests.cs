@@ -89,12 +89,14 @@ public sealed class BehaviourTests : IDisposable
         File.WriteAllText(Path.Combine(outDir, "figc9.9a.svg"), "stale");
         File.WriteAllText(Path.Combine(outDir, "figc4.3b.svg"), "stale");
         File.WriteAllText(Path.Combine(outDir, "keep.txt"), "not a page");
+        File.WriteAllText(Path.Combine(outDir, "fig_cover.svg"), "another image in a media folder");
         var (rc, _, _) = Run("-o", outDir);
         rc.Should().Be(0);
         File.Exists(Path.Combine(outDir, "figc9.9a.svg")).Should().BeFalse();
         File.Exists(Path.Combine(outDir, "figc4.3b.svg")).Should().BeFalse();
         File.Exists(Path.Combine(outDir, "keep.txt")).Should().BeTrue();
-        Directory.GetFiles(outDir, "*.svg").Should().HaveCount(23); // 22 pages + Figure C1.1
+        File.Exists(Path.Combine(outDir, "fig_cover.svg")).Should().BeTrue();
+        Directory.GetFiles(outDir, "figc*.svg").Should().HaveCount(23); // 22 pages + Figure C1.1
     }
 
     // -- bad input --

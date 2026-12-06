@@ -70,12 +70,20 @@ public static class Renderer
     /// <summary>Delete files in <paramref name="dir"/> matching <paramref name="pattern"/>
     /// that are not in <paramref name="keep"/>: after a full run, the folder
     /// holds exactly that run's output.</summary>
-    public static void Prune(string dir, string pattern, IReadOnlySet<string> keep)
+    public static void Prune(string dir, string pattern, IReadOnlySet<string> keep, Regex? only = null)
     {
         if (!Directory.Exists(dir)) return;
         foreach (var f in Directory.GetFiles(dir, pattern))
-            if (!keep.Contains(Path.GetFileName(f))) File.Delete(f);
+        {
+            string name = Path.GetFileName(f);
+            if (!keep.Contains(name) && (only is null || only.IsMatch(name))) File.Delete(f);
+        }
     }
+
+    /// <summary>The names this tool gives figure pages (figc4.5a.svg, figc1.1.svg):
+    /// a full run removes only stale files of this form, so the output folder
+    /// can be a document's media folder holding other images.</summary>
+    public static readonly Regex FigurePage = new(@"^figc[0-9]+(\.[0-9]+)+[a-z]*\.svg$");
 
     /// <summary>Point a single-image figure's entry (e.g. Figure C1.1) in a
     /// markdown document at <paramref name="image"/>, keeping its alt text
