@@ -302,6 +302,10 @@ public static class Layout
                 if (claimed.Contains(c))
                 {
                     joins.Add((n, c, lb));
+                    // A join from the bottom keeps room for its first turn,
+                    // so no other line passes just under the symbol.
+                    bool sideExit = (n.Kind is "decision" or "loop") && lb is not null && ok[0].C != c;
+                    if (!sideExit) entries.Add(new(0, n.Bottom, n.Bottom + 12));
                     continue;
                 }
                 var (subEntries, subMembers) = FootPrint(c);
@@ -414,23 +418,354 @@ public static class Layout
             if (n.LoopBack is { } lbBack && seen.Contains(lbBack))
                 p.Edges.Add(new Edge(n, lbBack, null, LoopBackRoute(n, lbBack)));
         }
+        // Joins: of the routes that clear every symbol, the one crossing the
+        // fewest other lines, else the first. A second pass revisits each
+        // choice now that every join has a route.
+        var boundaries = laneX.ToHashSet();
+        int fixedEdges = p.Edges.Count;
+        var pending = new List<(N S, N T, string? Lb, List<List<Pt>> Cands)>();
         foreach (var (s, t, lb) in joins)
         {
             bool side = (s.Kind is "decision" or "loop") && lb is not null
                         && OrderKidsP(s, Sz)[0].C != t;
-            bool routed = false;
-            foreach (var pts in JoinRoutes(s, t, side))
+            bool left = side && s.Kind == "decision" && Cx(t) <= Cx(s) + 0.01;
+            var cands = JoinRoutes(s, t, side, left).Where(pts => Clear(pts, s, t)).ToList();
+            if (cands.Count == 0) cut.Add(t);
+            else pending.Add((s, t, lb, cands));
+        }
+        var pick = new int[pending.Count];
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int j = 0; j < pending.Count; j++)
             {
-                if (Clear(pts, s, t))
+                var (s, t, lb, cands) = pending[j];
+                var others = p.Edges.Take(fixedEdges).ToList();
+                for (int o = 0; o < pending.Count; o++)
+                    if (o != j && (pass > 0 || o < j))
+                        others.Add(new Edge(pending[o].S, pending[o].T, pending[o].Lb, pending[o].Cands[pick[o]]));
+                int best = pass > 0 ? pick[j] : 0;
+                double bestCost = RouteCost(cands[best], t, others, boundaries);
+                for (int c = 0; c < cands.Count; c++)
                 {
-                    p.Edges.Add(new Edge(s, t, lb, pts));
-                    routed = true;
-                    break;
+                    double cost = RouteCost(cands[c], t, others, boundaries);
+                    if (cost < bestCost - 1e-9)
+                    {
+                        best = c;
+                        bestCost = cost;
+                    }
+                }
+                pick[j] = best;
+            }
+        }
+        for (int j = 0; j < pending.Count; j++)
+            p.Edges.Add(new Edge(pending[j].S, pending[j].T, pending[j].Lb, [.. pending[j].Cands[pick[j]]]));
+
+        p.Width = AssignTracks(p, laneX);
+        return cut;
+    }
+
+    // -- gutter tracks --
+
+    /// <summary>Space between neighbouring lines in one gutter.</summary>
+    public const double TrackGap = 12.0;
+
+    /// <summary>Lines closer than this vertically count as side by side.</summary>
+    private const double TrackClear = 12.0;
+
+    /// <summary>The vertical segment of a route that runs down a gutter (a lane
+    /// boundary), or -1.</summary>
+    private static int GutterSeg(List<Pt> pts, HashSet<double> boundaries)
+    {
+        for (int i = 0; i + 1 < pts.Count; i++)
+            if (pts[i].X == pts[i + 1].X && pts[i].Y != pts[i + 1].Y && boundaries.Contains(pts[i].X))
+                return i;
+        return -1;
+    }
+
+    private static List<Pt> ShiftSeg(List<Pt> pts, int seg, double dx)
+    {
+        var q = new List<Pt>(pts);
+        q[seg] = (q[seg].X + dx, q[seg].Y);
+        q[seg + 1] = (q[seg + 1].X + dx, q[seg + 1].Y);
+        return q;
+    }
+
+    /// <summary>Proper crossings between two routes: a horizontal segment of one
+    /// passing through a vertical segment of the other. Lines that meet end to
+    /// side (a join) or run along each other do not count.</summary>
+    public static int Crossings(List<Pt> a, List<Pt> b)
+    {
+        const double e = 0.01;
+        int n = 0;
+        for (int i = 0; i + 1 < a.Count; i++)
+        {
+            for (int j = 0; j + 1 < b.Count; j++)
+            {
+                var (a0, a1, b0, b1) = (a[i], a[i + 1], b[j], b[j + 1]);
+                bool ah = Math.Abs(a0.Y - a1.Y) < e, av = Math.Abs(a0.X - a1.X) < e;
+                bool bh = Math.Abs(b0.Y - b1.Y) < e, bv = Math.Abs(b0.X - b1.X) < e;
+                (Pt, Pt, Pt, Pt)? hv = ah && bv ? (a0, a1, b0, b1) : av && bh ? (b0, b1, a0, a1) : null;
+                if (hv is not { } q) continue;
+                var (h0, h1, v0, v1) = q;
+                double x = v0.X, y = h0.Y;
+                if (x > Math.Min(h0.X, h1.X) + e && x < Math.Max(h0.X, h1.X) - e
+                    && y > Math.Min(v0.Y, v1.Y) + e && y < Math.Max(v0.Y, v1.Y) - e)
+                    n++;
+            }
+        }
+        return n;
+    }
+
+    /// <summary>How many lines a candidate join route crosses. A route sharing a
+    /// gutter with others will get a track of its own, beside them on one side
+    /// or the other, so it is scored on whichever side crosses less.</summary>
+    private static double RouteCost(List<Pt> pts, N t, List<Edge> others, HashSet<double> boundaries)
+    {
+        var es = others.Where(e => e.T != t).ToList();
+        int Count(List<Pt> r) => es.Sum(e => Crossings(r, e.Pts));
+        int g = GutterSeg(pts, boundaries);
+        if (g < 0) return Count(pts);
+        return Math.Min(Count(ShiftSeg(pts, g, 0.5)), Count(ShiftSeg(pts, g, -0.5)));
+    }
+
+    /// <summary>Give every line that runs down a gutter a track of its own, so
+    /// lines to different targets never share one. Lines to the same target
+    /// that overlap share a track (they join there). Overlapping tracks are
+    /// ordered to cross as few lines as possible, so a line from higher up to
+    /// a lower target takes the outer track. Gutters are widened to fit their
+    /// tracks. Returns the piece's new width.</summary>
+    private static double AssignTracks(Piece p, List<double> laneX)
+    {
+        var boundaries = laneX.ToHashSet();
+        var edges = p.Edges;
+        // One item per gutter line: edge, segment, gutter, span.
+        var items = new List<(int E, int Seg, int B, double Y0, double Y1)>();
+        for (int e = 0; e < edges.Count; e++)
+        {
+            int g = GutterSeg(edges[e].Pts, boundaries);
+            if (g < 0) continue;
+            // Every route shape runs down at most one gutter.
+            if (GutterSeg(edges[e].Pts.Skip(g + 1).ToList(), boundaries) >= 0)
+                throw new InvalidOperationException("a route runs down two gutters");
+            var (a, b) = (edges[e].Pts[g], edges[e].Pts[g + 1]);
+            items.Add((e, g, laneX.IndexOf(a.X), Math.Min(a.Y, b.Y), Math.Max(a.Y, b.Y)));
+        }
+        static bool Overlap(double a0, double a1, double b0, double b1, double m) => a0 < b1 + m && b0 < a1 + m;
+
+        // Groups: items in one gutter, to one target, that overlap.
+        var grp = Enumerable.Range(0, items.Count).ToArray();
+        int Find(int i) => grp[i] == i ? i : grp[i] = Find(grp[i]);
+        for (int i = 0; i < items.Count; i++)
+            for (int j = i + 1; j < items.Count; j++)
+                if (items[i].B == items[j].B && edges[items[i].E].T == edges[items[j].E].T
+                    && Overlap(items[i].Y0, items[i].Y1, items[j].Y0, items[j].Y1, 0))
+                    grp[Find(i)] = Find(j);
+        var groups = Enumerable.Range(0, items.Count).GroupBy(Find)
+            .Select(gr => gr.ToList())
+            .Select(m => (B: items[m[0]].B, Y0: m.Min(i => items[i].Y0), Y1: m.Max(i => items[i].Y1), Members: m))
+            .ToList();
+
+        var track = new int[groups.Count];
+        var compN = new int[groups.Count];
+        var gutterN = new int[laneX.Count];
+        foreach (var b in groups.Select(g => g.B).Distinct())
+        {
+            var inB = Enumerable.Range(0, groups.Count).Where(g => groups[g].B == b).ToList();
+            var done = new HashSet<int>();
+            foreach (var start in inB)
+            {
+                if (done.Contains(start)) continue;
+                // A component: groups linked by overlapping spans.
+                var comp = new List<int>();
+                var q = new Queue<int>([start]);
+                done.Add(start);
+                while (q.Count > 0)
+                {
+                    int g = q.Dequeue();
+                    comp.Add(g);
+                    foreach (var h in inB)
+                        if (!done.Contains(h) && Overlap(groups[g].Y0, groups[g].Y1, groups[h].Y0, groups[h].Y1, TrackClear))
+                        {
+                            done.Add(h);
+                            q.Enqueue(h);
+                        }
+                }
+                comp = [.. comp.OrderBy(g => groups[g].Y0).ThenBy(g => groups[g].Y1).ThenBy(g => g)];
+                var order = BestOrder(comp, edges, items, groups.Select(g => (g.Y0, g.Y1, g.Members)).ToList(), laneX[b]);
+                var tr = Tracks(order, groups.Select(g => (g.Y0, g.Y1)).ToList());
+                int n = tr.Values.Max() + 1;
+                foreach (var (g, k) in tr)
+                {
+                    track[g] = k;
+                    compN[g] = n;
+                }
+                gutterN[b] = Math.Max(gutterN[b], n);
+            }
+        }
+
+        // Widen each gutter for its tracks and move everything to suit.
+        var extra = gutterN.Select(n => Math.Max(0, n - 1) * TrackGap).ToArray();
+        double Map(double x)
+        {
+            double s = 0;
+            for (int b = 0; b < laneX.Count; b++)
+            {
+                if (x > laneX[b] + 1e-9) s += extra[b];
+                else if (Math.Abs(x - laneX[b]) <= 1e-9) s += extra[b] / 2;
+            }
+            return x + s;
+        }
+        if (extra.Any(x => x > 0))
+        {
+            foreach (var m in p.Nodes)
+            {
+                m.X = Map(m.X);
+                m.LaneL = Map(m.LaneL);
+                m.LaneR = Map(m.LaneR);
+            }
+            foreach (var e in edges)
+                for (int i = 0; i < e.Pts.Count; i++)
+                    e.Pts[i] = (Map(e.Pts[i].X), e.Pts[i].Y);
+        }
+        for (int g = 0; g < groups.Count; g++)
+        {
+            double x = Map(laneX[groups[g].B]) + (track[g] - (compN[g] - 1) / 2.0) * TrackGap;
+            foreach (var i in groups[g].Members)
+            {
+                var pts = edges[items[i].E].Pts;
+                int s = items[i].Seg;
+                pts[s] = (x, pts[s].Y);
+                pts[s + 1] = (x, pts[s + 1].Y);
+            }
+        }
+        // A branch label left of a decision's left point stays inside the
+        // piece, clear of whatever stands to its left.
+        double pad = 0;
+        foreach (var e in edges)
+        {
+            if (e.S.Kind is not ("decision" or "loop" or "loopt") || string.IsNullOrEmpty(e.Lb) || e.Pts[1].X >= e.Pts[0].X || e.Pts[1].Y != e.Pts[0].Y) continue;
+            pad = Math.Max(pad, 2 - (e.Pts[0].X - 6 - Svg.EstWidth(e.Lb, Text)));
+        }
+        if (pad > 0)
+        {
+            foreach (var m in p.Nodes)
+            {
+                m.X += pad;
+                m.LaneL += pad;
+                m.LaneR += pad;
+            }
+            foreach (var e in edges)
+                for (int i = 0; i < e.Pts.Count; i++)
+                    e.Pts[i] = (e.Pts[i].X + pad, e.Pts[i].Y);
+        }
+        return laneX[^1] + extra.Sum() + pad;
+    }
+
+    /// <summary>Tracks for groups taken left to right in <paramref name="order"/>:
+    /// each goes just right of every earlier group it sits beside.</summary>
+    private static Dictionary<int, int> Tracks(List<int> order, List<(double Y0, double Y1)> spans)
+    {
+        var tr = new Dictionary<int, int>();
+        foreach (var g in order)
+        {
+            int k = 0;
+            foreach (var (h, kh) in tr)
+                if (spans[g].Y0 < spans[h].Y1 + TrackClear && spans[h].Y0 < spans[g].Y1 + TrackClear)
+                    k = Math.Max(k, kh + 1);
+            tr[g] = k;
+        }
+        return tr;
+    }
+
+    /// <summary>The left-to-right order of a gutter's overlapping groups that
+    /// crosses the fewest lines, then uses the fewest tracks; the first such
+    /// order wins ties. Every order is tried for up to six groups, else
+    /// neighbouring swaps improve the first order.</summary>
+    private static List<int> BestOrder(List<int> comp, List<Edge> edges, List<(int E, int Seg, int B, double Y0, double Y1)> items,
+        List<(double Y0, double Y1, List<int> Members)> groups, double gx)
+    {
+        if (comp.Count == 1) return comp;
+        var spans = groups.Select(g => (g.Y0, g.Y1)).ToList();
+        var mine = comp.SelectMany(g => groups[g].Members.Select(i => items[i].E)).ToHashSet();
+        (int, int) Score(List<int> order)
+        {
+            var tr = Tracks(order, spans);
+            var saved = new List<(int E, int Seg, Pt A, Pt B)>();
+            foreach (var g in comp)
+            {
+                foreach (var i in groups[g].Members)
+                {
+                    var pts = edges[items[i].E].Pts;
+                    int s = items[i].Seg;
+                    saved.Add((items[i].E, s, pts[s], pts[s + 1]));
+                    // Small steps keep every other line where it was relative to the tracks.
+                    double x = gx + tr[g] * 0.5;
+                    pts[s] = (x, pts[s].Y);
+                    pts[s + 1] = (x, pts[s + 1].Y);
                 }
             }
-            if (!routed) cut.Add(t);
+            int n = 0;
+            foreach (var e in mine)
+                for (int f = 0; f < edges.Count; f++)
+                    if (f != e && edges[f].T != edges[e].T && (!mine.Contains(f) || f > e))
+                        n += Crossings(edges[e].Pts, edges[f].Pts);
+            foreach (var (e, s, a, b) in saved)
+            {
+                edges[e].Pts[s] = a;
+                edges[e].Pts[s + 1] = b;
+            }
+            return (n, tr.Values.Max() + 1);
         }
-        return cut;
+        var best = comp;
+        var bestScore = Score(comp);
+        if (comp.Count <= 6)
+        {
+            foreach (var perm in Permutations(comp))
+            {
+                var sc = Score(perm);
+                if (sc.CompareTo(bestScore) < 0)
+                {
+                    best = perm;
+                    bestScore = sc;
+                }
+            }
+            return best;
+        }
+        bool better = true;
+        while (better)
+        {
+            better = false;
+            for (int i = 0; i + 1 < best.Count; i++)
+            {
+                var cand = new List<int>(best);
+                (cand[i], cand[i + 1]) = (cand[i + 1], cand[i]);
+                var sc = Score(cand);
+                if (sc.CompareTo(bestScore) < 0)
+                {
+                    best = cand;
+                    bestScore = sc;
+                    better = true;
+                }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Every ordering of <paramref name="xs"/>, in lexicographic order of positions.</summary>
+    private static IEnumerable<List<int>> Permutations(List<int> xs)
+    {
+        if (xs.Count <= 1)
+        {
+            yield return [.. xs];
+            yield break;
+        }
+        for (int i = 0; i < xs.Count; i++)
+        {
+            var rest = new List<int>(xs);
+            rest.RemoveAt(i);
+            foreach (var tail in Permutations(rest))
+                yield return [xs[i], .. tail];
+        }
     }
 
     private static List<Pt> PrimaryRoute(N n, N c, int idx)
@@ -444,12 +779,12 @@ public static class Layout
     /// across and drops onto the target, merging with its incoming line; else
     /// it drops in the gutter. A bottom exit drops to a merge line just above
     /// the target.</summary>
-    private static IEnumerable<List<Pt>> JoinRoutes(N s, N t, bool side)
+    private static IEnumerable<List<Pt>> JoinRoutes(N s, N t, bool side, bool left)
     {
         double my = t.Y - 14;
+        double cy = s.Y + s.H / 2;
         if (side)
         {
-            double cy = s.Y + s.H / 2;
             if (Cx(t) > s.X + s.W && t.Y > cy + 10)
                 yield return [(s.X + s.W, cy), (Cx(t), cy), (Cx(t), t.Y)];
             double gx = s.LaneR;
@@ -461,11 +796,21 @@ public static class Layout
         }
         // Round the obstacles: out to a gutter beside the target, down it, and
         // in along a merge line just above the target.
-        double y0 = side ? (s.Y + s.H / 2) : s.Bottom + 12;
+        double y0 = side ? cy : s.Bottom + 12;
         List<Pt> start = side ? [(s.X + s.W, y0)] : [(Cx(s), s.Bottom), (Cx(s), y0)];
         double csx = Cx(s);
         foreach (var g in new[] { t.LaneL, t.LaneR }.OrderBy(g => Math.Abs(g - csx)))
-            yield return [.. start, (g, y0), (g, my), (Cx(t), my), (Cx(t), t.Y)];
+            if (!side || g > s.X + s.W)
+                yield return [.. start, (g, y0), (g, my), (Cx(t), my), (Cx(t), t.Y)];
+        // A decision may also branch from its left point, when the target is
+        // not to the right: the same routes, mirrored.
+        if (!left) yield break;
+        if (Cx(t) < s.X && t.Y > cy + 10)
+            yield return [(s.X, cy), (Cx(t), cy), (Cx(t), t.Y)];
+        yield return [(s.X, cy), (s.LaneL, cy), (s.LaneL, my), (Cx(t), my), (Cx(t), t.Y)];
+        foreach (var g in new[] { t.LaneL, t.LaneR }.OrderBy(g => Math.Abs(g - csx)))
+            if (g < s.X)
+                yield return [(s.X, cy), (g, cy), (g, my), (Cx(t), my), (Cx(t), t.Y)];
     }
 
     private static List<Pt> TailBackRoute(N test, N first)

@@ -112,6 +112,26 @@ public static class Checks
         return count.Values.Sum();
     }
 
+    /// <summary>Whether two routes have segments lying along each other, or
+    /// closer than half a track apart.</summary>
+    public static bool Overlapping(List<(double X, double Y)> a, List<(double X, double Y)> b)
+    {
+        for (int i = 0; i + 1 < a.Count; i++)
+        {
+            for (int j = 0; j + 1 < b.Count; j++)
+            {
+                var (a0, a1, b0, b1) = (a[i], a[i + 1], b[j], b[j + 1]);
+                if (Math.Abs(a0.X - a1.X) < 0.01 && Math.Abs(b0.X - b1.X) < 0.01 && Math.Abs(a0.X - b0.X) < Layout.TrackGap / 2
+                    && Math.Min(Math.Max(a0.Y, a1.Y), Math.Max(b0.Y, b1.Y)) - Math.Max(Math.Min(a0.Y, a1.Y), Math.Min(b0.Y, b1.Y)) > 1)
+                    return true;
+                if (Math.Abs(a0.Y - a1.Y) < 0.01 && Math.Abs(b0.Y - b1.Y) < 0.01 && Math.Abs(a0.Y - b0.Y) < Layout.TrackGap / 2
+                    && Math.Min(Math.Max(a0.X, a1.X), Math.Max(b0.X, b1.X)) - Math.Max(Math.Min(a0.X, a1.X), Math.Min(b0.X, b1.X)) > 1)
+                    return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>The edges a piece's layout must draw: each kid edge (a loop's
     /// body entry among them) and each loop-back edge, with its label.</summary>
     private static List<(N S, N T, string? Lb)> ExpectedEdges(Piece pc, List<string> errors, int page)
@@ -183,6 +203,13 @@ public static class Checks
                         }
                     }
                 }
+                // Lines to different symbols never run along each other, so
+                // each can be followed to its own target.
+                for (int a = 0; a < pc.Edges.Count; a++)
+                    for (int b = a + 1; b < pc.Edges.Count; b++)
+                        if (pc.Edges[a].T != pc.Edges[b].T && Overlapping(pc.Edges[a].Pts, pc.Edges[b].Pts))
+                            errors.Add($"page {i}: lines from '{Cut(string.Join(" ", pc.Edges[a].S.Lines), 30)}' and " +
+                                       $"'{Cut(string.Join(" ", pc.Edges[b].S.Lines), 30)}' share a track in {pc.Event}");
                 var expected = ExpectedEdges(pc, errors, i);
                 var drawn = pc.Edges.Select(e => (e.S, e.T, e.Lb)).ToList();
                 foreach (var x in expected)

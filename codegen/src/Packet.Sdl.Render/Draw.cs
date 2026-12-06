@@ -107,12 +107,14 @@ public static class Draw
                  (arrow ? " marker-end=\"url(#arrow)\"" : "") + "/>");
     }
 
-    private static void BranchLabel(List<string> @out, List<Pt> pts, string? lb, List<double> sizes)
+    private static void BranchLabel(List<string> @out, List<Pt> pts, string? lb, List<double> sizes,
+        List<(double X, double Y0, double Y1)> verticals)
     {
         if (string.IsNullOrEmpty(lb)) return;
         var (x0, y0) = pts[0];
         var (x1, y1) = pts[1];
         double x, y;
+        string anchor = "start";
         if (Math.Abs(y1 - y0) > Math.Abs(x1 - x0)) // leaves downwards
         {
             x = x0 + 5;
@@ -120,10 +122,27 @@ public static class Draw
         }
         else
         {
-            x = x0 + 6;
+            // Beside the symbol's point, on the side the line leaves, and
+            // past any line running down through it if the stub is long enough.
+            int dir = x1 < x0 ? -1 : 1;
+            anchor = dir < 0 ? "end" : "start";
+            double w = Svg.EstWidth(lb, Text);
+            x = x0 + 6 * dir;
             y = y0 - 5;
+            for (bool moved = true; moved;)
+            {
+                moved = false;
+                double lo = Math.Min(x, x + dir * w) - 2, hi = Math.Max(x, x + dir * w) + 2;
+                foreach (var (vx, vy0, vy1) in verticals)
+                {
+                    if (vx <= lo || vx >= hi || vy1 <= y - Text || vy0 >= y + 2) continue;
+                    double nx = vx + 5 * dir;
+                    if (Math.Abs(nx + dir * w - x0) + 4 > Math.Abs(x1 - x0)) continue; // would leave its stub
+                    x = nx;
+                    moved = true;
+                }
+            }
         }
-        const string anchor = "start";
         @out.Add($"<text x=\"{Fnum(x)}\" y=\"{Fnum(y)}\" font-size=\"{Fnum(Text)}\" text-anchor=\"{anchor}\" " +
                  $"stroke=\"#FFFFFF\" stroke-width=\"3\" paint-order=\"stroke\">{Esc(lb)}</text>");
         sizes.Add(Text);
@@ -146,11 +165,17 @@ public static class Draw
         foreach (var pc in page)
         {
             double ox = pc.Px, oyp = oy0 + pc.Py;
+            var verticals = new List<(double X, double Y0, double Y1)>();
+            foreach (var e in pc.Edges)
+                for (int i = 0; i + 1 < e.Pts.Count; i++)
+                    if (e.Pts[i].X == e.Pts[i + 1].X)
+                        verticals.Add((e.Pts[i].X + ox, Math.Min(e.Pts[i].Y, e.Pts[i + 1].Y) + oyp,
+                                       Math.Max(e.Pts[i].Y, e.Pts[i + 1].Y) + oyp));
             foreach (var e in pc.Edges)
             {
                 var q = e.Pts.Select(p => (p.X + ox, p.Y + oyp)).ToList();
                 Path(@out, q);
-                if (e.S.Kind is "decision" or "loop" or "loopt") BranchLabel(@out, q, e.Lb, sizes);
+                if (e.S.Kind is "decision" or "loop" or "loopt") BranchLabel(@out, q, e.Lb, sizes, verticals);
             }
             foreach (var n in pc.Nodes)
             {

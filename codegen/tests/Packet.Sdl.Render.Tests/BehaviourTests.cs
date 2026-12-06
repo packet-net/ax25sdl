@@ -291,6 +291,52 @@ public sealed class BehaviourTests : IDisposable
     }
 
     [Fact]
+    public void Checks_catch_lines_to_different_symbols_sharing_a_track()
+    {
+        var r = Fresh("link-multiplexer/subroutines");
+        Checks.Check(r).Errors.Should().BeEmpty();
+        var pc = r.Pieces.First(p => p.Event == "Frame_Received");
+        var a = pc.Edges.First(e => e.Lb == "No" && e.S.Lines[0].StartsWith("FCS", StringComparison.Ordinal));
+        var b = pc.Edges.First(e => e.Lb == "No" && e.S.Lines[0].StartsWith("Digipeat", StringComparison.Ordinal));
+        double bx = b.Pts[1].X;
+        for (int i = 0; i < b.Pts.Count; i++)
+            if (b.Pts[i].X == bx) b.Pts[i] = (a.Pts[1].X, b.Pts[i].Y);
+        Checks.Check(r).Errors.Should().Contain(e => e.Contains("share a track", StringComparison.Ordinal));
+    }
+
+    // Frame Received (figure C3.4): "FCS OK? No" goes to the end and "Digipeat
+    // Enabled? No" to "Addressed to Me?". Each gets its own track, the one from
+    // higher up outside the other, and nothing crosses.
+    [Fact]
+    public void Bypasses_to_different_targets_take_separate_nested_tracks()
+    {
+        var pc = Fresh("link-multiplexer/subroutines").Pieces.First(p => p.Event == "Frame_Received");
+        var fcs = pc.Edges.First(e => e.Lb == "No" && e.S.Lines[0].StartsWith("FCS", StringComparison.Ordinal));
+        var dig = pc.Edges.First(e => e.Lb == "No" && e.S.Lines[0].StartsWith("Digipeat", StringComparison.Ordinal));
+        fcs.T.Should().NotBe(dig.T);
+        double fx = fcs.Pts[1].X, dx = dig.Pts[1].X;
+        Math.Abs(fx - dx).Should().BeGreaterThanOrEqualTo(Layout.TrackGap);
+        // Both leave on the same side; the outer one is further from the column.
+        (Math.Sign(fx - fcs.Pts[0].X) == Math.Sign(dx - dig.Pts[0].X)).Should().BeTrue();
+        Math.Abs(fx - fcs.Pts[0].X).Should().BeGreaterThan(Math.Abs(dx - dig.Pts[0].X));
+        for (int i = 0; i < pc.Edges.Count; i++)
+            for (int j = i + 1; j < pc.Edges.Count; j++)
+                if (pc.Edges[i].T != pc.Edges[j].T)
+                    Layout.Crossings(pc.Edges[i].Pts, pc.Edges[j].Pts).Should().Be(0);
+    }
+
+    [Fact]
+    public void Crossings_count_lines_through_lines_but_not_joins()
+    {
+        List<(double X, double Y)> h = [(0, 10), (100, 10)];
+        Layout.Crossings(h, [(50, 0), (50, 20)]).Should().Be(1);
+        Layout.Crossings(h, [(50, 10), (50, 20)]).Should().Be(0); // meets it end on
+        Layout.Crossings(h, [(100, 0), (100, 20)]).Should().Be(0); // at its end
+        Layout.Crossings(h, [(20, 10), (80, 10)]).Should().Be(0); // runs along it
+        Layout.Crossings([(0, 0), (0, 30), (60, 30)], [(30, 0), (30, 40)]).Should().Be(1);
+    }
+
+    [Fact]
     public void Path_counts_are_multiset_differences()
     {
         Checks.Excess(["a", "a", "b"], ["a", "b"]).Should().Be(1);
