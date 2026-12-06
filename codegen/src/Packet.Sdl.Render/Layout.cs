@@ -304,7 +304,7 @@ public static class Layout
                     joins.Add((n, c, lb));
                     // A join from the bottom keeps room for its first turn,
                     // so no other line passes just under the symbol.
-                    bool sideExit = idx > 0 && (n.Kind is "decision" or "loop") && lb is not null;
+                    bool sideExit = (n.Kind is "decision" or "loop") && lb is not null && ok[0].C != c;
                     if (!sideExit) entries.Add(new(0, n.Bottom, n.Bottom + 12));
                     continue;
                 }
@@ -544,6 +544,9 @@ public static class Layout
         {
             int g = GutterSeg(edges[e].Pts, boundaries);
             if (g < 0) continue;
+            // Every route shape runs down at most one gutter.
+            if (GutterSeg(edges[e].Pts.Skip(g + 1).ToList(), boundaries) >= 0)
+                throw new InvalidOperationException("a route runs down two gutters");
             var (a, b) = (edges[e].Pts[g], edges[e].Pts[g + 1]);
             items.Add((e, g, laneX.IndexOf(a.X), Math.Min(a.Y, b.Y), Math.Max(a.Y, b.Y)));
         }

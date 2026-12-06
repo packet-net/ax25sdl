@@ -38,13 +38,13 @@
 <path d="M 83 783.91 L 83 813.91" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <text x="88" y="796.91" font-size="12" text-anchor="start" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">No</text>
 <path d="M 153 740.96 L 412 740.96 L 412 813.91" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
-<text x="159" y="735.96" font-size="12" text-anchor="start" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">Yes</text>
+<text x="171" y="735.96" font-size="12" text-anchor="start" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">Yes</text>
 <path d="M 83 1069.91 L 83 1099.91" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 83 1155.91 L 83 1185.91" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 83 897.91 L 83 927.91" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <text x="88" y="910.91" font-size="12" text-anchor="start" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">No</text>
 <path d="M 153 855.91 L 256 855.91 L 256 927.91" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
-<text x="159" y="850.91" font-size="12" text-anchor="start" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">Yes</text>
+<text x="171" y="850.91" font-size="12" text-anchor="start" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">Yes</text>
 <path d="M 256 1034.34 L 256 1064.34" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 256 1120.34 L 256 1150.34" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
 <path d="M 83 983.91 L 83 1013.91" fill="none" stroke="#000000" stroke-width="1" marker-end="url(#arrow)"/>
