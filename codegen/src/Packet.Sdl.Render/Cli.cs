@@ -3,7 +3,7 @@ namespace Packet.Sdl.Render;
 public static class Cli
 {
     public const string Usage =
-        "usage: Packet.Sdl.Render -o DIR [--spec-sdl DIR] [--doc MD] [--layout-json DIR] [state ...]";
+        "usage: Packet.Sdl.Render -o DIR [--spec-sdl DIR] [--doc MD] [--layout-json DIR] [machine/stem ...]";
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
     {
@@ -63,16 +63,14 @@ public static class Cli
     private static int Render(string specSdl, string outDir, string? doc, string? layoutJson, List<string> stems,
         TextWriter stdout, TextWriter stderr)
     {
-        string ydir = Renderer.YamlDir(specSdl);
         string palette = Path.Combine(specSdl, Renderer.PaletteFile);
-        if (!Directory.Exists(ydir) || !File.Exists(palette))
-            throw new RenderException($"{specSdl}: not a spec-sdl folder (no data-link yaml or palette)");
+        if (!Directory.Exists(Renderer.ErrataDir(specSdl)) || !File.Exists(palette))
+            throw new RenderException($"{specSdl}: not a spec-sdl folder (no v2.2-errata or palette)");
         if (doc is not null && !File.Exists(doc)) throw new RenderException($"{doc}: no such document");
         bool full = stems.Count == 0;
         if (full)
         {
-            stems = Directory.GetFiles(ydir, "*.sdl.yaml").Select(p => Path.GetFileName(p)[..^9])
-                .Order(StringComparer.Ordinal).ToList();
+            stems = Renderer.Stems(specSdl);
         }
         var pal = new Palette(palette);
         var pagesWritten = new HashSet<string>(StringComparer.Ordinal);
@@ -80,20 +78,22 @@ public static class Cli
         int rc = 0;
         foreach (var stem in stems)
         {
-            string yaml = Path.Combine(ydir, $"{stem}.sdl.yaml");
+            string yaml = Renderer.YamlPath(specSdl, stem);
             if (!File.Exists(yaml)) throw new RenderException($"{stem}: no transcription at {yaml}");
             var f = Renderer.RenderState(yaml, pal);
             if (layoutJson is not null)
             {
                 Directory.CreateDirectory(layoutJson);
-                string name = $"{stem}.layout.json";
+                string name = Renderer.LayoutName(stem);
                 File.WriteAllText(Path.Combine(layoutJson, name), f.LayoutJson);
                 layoutsWritten.Add(name);
             }
             Renderer.WritePages(f, outDir);
             foreach (var (name, _) in f.Pages) pagesWritten.Add(name);
             if (doc is not null) Renderer.UpdateDoc(doc, f, outDir);
-            stdout.WriteLine($"{stem}: {f.Pages.Count} pages ({f.Pages[0].Name}..{f.Pages[^1].Name})");
+            stdout.WriteLine(f.Pages.Count == 1
+                ? $"{stem}: 1 page ({f.Pages[0].Name})"
+                : $"{stem}: {f.Pages.Count} pages ({f.Pages[0].Name}..{f.Pages[^1].Name})");
             foreach (var n in f.Notes) stdout.WriteLine($"  note: {n}");
             foreach (var e in f.Errors)
             {

@@ -1,0 +1,835 @@
+{
+ "figure_title": "Simplex Physical Transmitting State",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "PH_EXPEDITED-DATA Request"
+     ],
+     "height": 225.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "PH_EXPEDITED-",
+        "DATA Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Add Frame",
+        "to Priority",
+        "Queue"
+       ],
+       "shape": "Internal Signal Generation",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "4",
+        "Transmitting"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
+      }
+     ],
+     "width": 156.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "PH-SIEZE.Request"
+     ],
+     "height": 220.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "PH-SIEZE.",
+        "Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "PH-SIEZE.",
+        "Confirm"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "4",
+        "Transmitting"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 172.0
+      }
+     ],
+     "width": 156.0,
+     "x": 180.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         142.0
+        ],
+        [
+         78.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "PH-DATA.Request"
+     ],
+     "height": 220.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "PH-DATA.",
+        "Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "HW-DATA",
+        "Request"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "4",
+        "Transmitting"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 172.0
+      }
+     ],
+     "width": 156.0,
+     "x": 360.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "All Other Primitives"
+     ],
+     "height": 225.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "All Other",
+        "Primitives"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Add to",
+        "Normal",
+        "Queue"
+       ],
+       "shape": "Internal Signal Generation",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "4",
+        "Transmitting"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
+      }
+     ],
+     "width": 156.0,
+     "x": 540.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         162.29
+        ],
+        [
+         78.0,
+         192.29
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         248.29
+        ],
+        [
+         78.0,
+         278.29
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         334.29
+        ],
+        [
+         78.0,
+         364.29
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "T106 Expiry"
+     ],
+     "height": 412.29,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "T106 Expiry"
+       ],
+       "shape": "Internal Signal Reception",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 76.29,
+       "kind": "box",
+       "lines": [
+        "Stop T107",
+        "Set Interrupted",
+        "Suspend All Queue",
+        "Processing"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Turn Off",
+        "Transmitter"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 192.29
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Start T106",
+        "(T108?)"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 278.29
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "6 Receiver",
+        "Start"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 364.29
+      }
+     ],
+     "width": 156.0,
+     "x": 720.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         142.0
+        ],
+        [
+         83.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         228.0
+        ],
+        [
+         83.0,
+         258.0
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         342.0
+        ],
+        [
+         83.0,
+         372.0
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 3,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         300.0
+        ],
+        [
+         244.0,
+         300.0
+        ],
+        [
+         244.0,
+         372.0
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 4,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         428.0
+        ],
+        [
+         83.0,
+         458.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         514.0
+        ],
+        [
+         83.0,
+         544.0
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         600.0
+        ],
+        [
+         83.0,
+         630.0
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 8,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         433.22
+        ],
+        [
+         244.0,
+         463.22
+        ]
+       ],
+       "to": 9
+      },
+      {
+       "from": 10,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         56.0
+        ],
+        [
+         244.0,
+         86.0
+        ]
+       ],
+       "to": 11
+      },
+      {
+       "from": 11,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         142.0
+        ],
+        [
+         244.0,
+         158.0
+        ],
+        [
+         83.0,
+         158.0
+        ],
+        [
+         83.0,
+         172.0
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "T107 Expiry",
+      "PH-RELEASE.Request"
+     ],
+     "height": 678.0,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "T107 Expiry"
+       ],
+       "shape": "Internal Signal Reception",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Set Interrupted"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Suspend All Queue",
+        "Processing"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 172.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Priority",
+        "Queue Empty?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 258.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Stop T106"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 372.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Turn Off",
+        "Transmitter"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 458.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Start T106",
+        "(T108?)"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 544.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "6 Receiver",
+        "Start"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 630.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Resume Processing",
+        "Priority Queue",
+        "(Set Digipeating)"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 372.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "5 Digipeating"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 188.0,
+       "y": 463.22
+      },
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "PH-RELEASE.",
+        "Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "Stop T107",
+        "Clear Interrupted"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 86.0
+      }
+     ],
+     "width": 322.0,
+     "x": 900.0,
+     "y": 0.0
+    }
+   ]
+  }
+ ]
+}

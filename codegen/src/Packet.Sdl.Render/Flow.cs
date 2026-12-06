@@ -100,21 +100,26 @@ public static class Flow
         throw new RenderException("unknown step");
     }
 
-    /// <summary>Fold each event's paths into a tree. Returns [(on, head)] in model order.</summary>
+    /// <summary>The event id of a save column, kept apart from transitions' events.</summary>
+    public static string SaveEvent(string on) => "save:" + on;
+
+    /// <summary>Fold each event's paths into a tree, and add each save column as
+    /// its trigger followed by the Save symbol. Returns [(event, head)] in
+    /// column order (model order on a subroutine page).</summary>
     public static List<(string On, N Head)> BuildEvents(Model model)
     {
         var decisions = model.Decisions;
-        var events = new List<(string On, N Head)>();
+        var events = new List<(int Column, string On, N Head)>();
         var byOn = new Dictionary<string, N>();
         foreach (var t in model.Transitions)
         {
             string on = t.On;
             if (!byOn.TryGetValue(on, out var head))
             {
-                string shape = model.Subroutines ? "Subroutine start" : Names.HeadShape(on);
-                head = new N("head", [Names.Display(t.OnLabel ?? on)], shape, key: K("h", on));
+                string shape = model.Subroutines ? "Subroutine start" : Names.HeadShapes[t.OnKind];
+                head = new N("head", [Names.Display(t.OnLabel)], shape, key: K("h", on));
                 byOn[on] = head;
-                events.Add((on, head));
+                events.Add((t.Column, on, head));
             }
             N cur = head;
             string? label = null;
@@ -147,11 +152,18 @@ public static class Flow
             N term = t.Next is null
                 // One return symbol per subroutine: ShareEvents merges these.
                 ? new N("ret", [], "", key: K("r"))
-                : new N("term", [Names.StateLabel(t.Next)], "State", key: K("t", t.Next));
+                : new N("term", [t.NextLabel!], "State", key: K("t", t.Next, t.NextLabel));
             term.NextState = t.Next;
             cur.Kids.Add((label, term));
         }
-        return events;
+        foreach (var c in model.SaveColumns)
+        {
+            string on = SaveEvent(c.On);
+            var head = new N("head", [Names.Display(c.OnLabel)], Names.HeadShapes[c.OnKind], key: K("h", on));
+            head.Kids.Add((null, new N("save", [], Names.SaveShape, key: K("s"))));
+            events.Add((c.Column, on, head));
+        }
+        return [.. events.OrderBy(e => e.Column).Select(e => (e.On, e.Head))];
     }
 
     /// <summary>A loop tested at its end: the body runs, then the test; the

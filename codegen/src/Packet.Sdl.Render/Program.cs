@@ -1,6 +1,7 @@
 using Packet.Sdl.Render;
 
-// Render print pages of an SDL state from its transcription (*.sdl.yaml).
+// Render print pages of each SDL state and subroutine page from its
+// transcription (*.sdl.yaml), for every machine.
 //
 // Began as a port of ax25spec tools/render/render_model.py and is now the
 // reference. The transcription is the model the code generators use: per
@@ -25,7 +26,8 @@ using Packet.Sdl.Render;
 //   4. Checks (any failure exits 1):
 //      - every path through the laid-out symbols, following off-page
 //        connectors, equals a path of the transcription and vice versa
-//        (counted as multisets);
+//        (counted as multisets), and each save column is drawn as its
+//        trigger followed by the Save symbol;
 //      - every edge the layout must draw (each kid edge, a loop's body
 //        entry, each loop-back edge) is drawn once, with its label, and no
 //        loop is split across pieces;
@@ -37,6 +39,6 @@ using Packet.Sdl.Render;
 //      - text is at least MinFontPt on paper and the content fits the page.
 //
 // Usage:
-//   dotnet run --project codegen/src/Packet.Sdl.Render -- -o DIR [state ...]
+//   dotnet run --project codegen/src/Packet.Sdl.Render -- -o DIR [machine/stem ...]
 
 return Cli.Run(args, Console.Out, Console.Error);

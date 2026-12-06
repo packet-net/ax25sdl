@@ -1,0 +1,786 @@
+{
+ "figure_title": "Segmenter Ready State",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         400.0,
+         128.0
+        ],
+        [
+         400.0,
+         200.0
+        ]
+       ],
+       "to": 9
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         284.0
+        ],
+        [
+         83.0,
+         314.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         242.0
+        ],
+        [
+         244.0,
+         242.0
+        ],
+        [
+         244.0,
+         314.0
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         375.22
+        ],
+        [
+         244.0,
+         405.22
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         405.36
+        ],
+        [
+         83.0,
+         435.36
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         491.36
+        ],
+        [
+         83.0,
+         521.36
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 7,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         605.36
+        ],
+        [
+         83.0,
+         635.36
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 7,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         563.36
+        ],
+        [
+         166.0,
+         563.36
+        ],
+        [
+         166.0,
+         423.36
+        ],
+        [
+         83.0,
+         423.36
+        ],
+        [
+         83.0,
+         435.36
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 9,
+       "label": null,
+       "points": [
+        [
+         400.0,
+         256.0
+        ],
+        [
+         400.0,
+         286.0
+        ]
+       ],
+       "to": 10
+      }
+     ],
+     "heads": [
+      "DL-DATA.Request"
+     ],
+     "height": 696.58,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "DL-DATA.",
+        "Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Longer than",
+        "N1 Octets?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Longer than",
+        "(N1* 128)?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 200.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(Y)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 314.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 188.0,
+       "y": 405.22
+      },
+      {
+       "h": 91.36,
+       "kind": "box",
+       "lines": [
+        "Divide into",
+        "Segments",
+        "Insert Segment",
+        "header into each",
+        "segment"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 314.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "DL-DATA.",
+        "Request"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 435.36
+      },
+      {
+       "h": 84.0,
+       "kind": "loopt",
+       "lines": [
+        "All Segments",
+        "Sent?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 521.36
+      },
+      {
+       "h": 61.22,
+       "kind": "term",
+       "lines": [
+        "1",
+        "Reassembling",
+        "Data"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 635.36
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "DL-DATA.",
+        "Request"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 335.0,
+       "y": 200.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 344.0,
+       "y": 286.0
+      }
+     ],
+     "width": 478.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         56.0
+        ],
+        [
+         83.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         170.0
+        ],
+        [
+         83.0,
+         200.0
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 1,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         128.0
+        ],
+        [
+         400.0,
+         128.0
+        ],
+        [
+         400.0,
+         200.0
+        ]
+       ],
+       "to": 9
+      },
+      {
+       "from": 2,
+       "label": "No",
+       "points": [
+        [
+         83.0,
+         284.0
+        ],
+        [
+         83.0,
+         314.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 2,
+       "label": "Yes",
+       "points": [
+        [
+         153.0,
+         242.0
+        ],
+        [
+         244.0,
+         242.0
+        ],
+        [
+         244.0,
+         314.0
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         244.0,
+         375.22
+        ],
+        [
+         244.0,
+         405.22
+        ]
+       ],
+       "to": 4
+      },
+      {
+       "from": 5,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         405.36
+        ],
+        [
+         83.0,
+         435.36
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 6,
+       "label": null,
+       "points": [
+        [
+         83.0,
+         491.36
+        ],
+        [
+         83.0,
+         521.36
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 7,
+       "label": "Yes",
+       "points": [
+        [
+         83.0,
+         605.36
+        ],
+        [
+         83.0,
+         635.36
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 7,
+       "label": "No",
+       "points": [
+        [
+         153.0,
+         563.36
+        ],
+        [
+         166.0,
+         563.36
+        ],
+        [
+         166.0,
+         423.36
+        ],
+        [
+         83.0,
+         423.36
+        ],
+        [
+         83.0,
+         435.36
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 9,
+       "label": null,
+       "points": [
+        [
+         400.0,
+         256.0
+        ],
+        [
+         400.0,
+         286.0
+        ]
+       ],
+       "to": 10
+      }
+     ],
+     "heads": [
+      "DL-UNIT-DATA.Request"
+     ],
+     "height": 696.58,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "DL-UNIT-DATA.",
+        "Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Longer than",
+        "N1 Octets?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Longer than",
+        "(N1* 128)?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 200.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(Y)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 179.0,
+       "y": 314.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 188.0,
+       "y": 405.22
+      },
+      {
+       "h": 91.36,
+       "kind": "box",
+       "lines": [
+        "Divide into",
+        "Segments",
+        "Insert Segment",
+        "header into each",
+        "segment"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 314.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "DL-UNIT-DATA.",
+        "Request"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 18.0,
+       "y": 435.36
+      },
+      {
+       "h": 84.0,
+       "kind": "loopt",
+       "lines": [
+        "All Segments",
+        "Sent?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 13.0,
+       "y": 521.36
+      },
+      {
+       "h": 61.22,
+       "kind": "term",
+       "lines": [
+        "1",
+        "Reassembling",
+        "Unit Data"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 27.0,
+       "y": 635.36
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "DL-UNIT-DATA.",
+        "Request"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 335.0,
+       "y": 200.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 344.0,
+       "y": 286.0
+      }
+     ],
+     "width": 478.0,
+     "x": 502.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "All Other DL Primitives"
+     ],
+     "height": 225.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "All Other DL",
+        "Primitives"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Send",
+        "Unmodified",
+        "Primitive"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
+      }
+     ],
+     "width": 156.0,
+     "x": 1004.0,
+     "y": 0.0
+    }
+   ]
+  }
+ ]
+}

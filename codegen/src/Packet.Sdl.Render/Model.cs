@@ -43,11 +43,22 @@ public sealed class Transition
 {
     public string Id { get; init; } = "";
     public string On { get; init; } = "";
-    public string? OnLabel { get; init; }
+    public string OnLabel { get; init; } = "";
+    /// <summary>The trigger's shape class: signal_upper, signal_lower,
+    /// internal_in, or subroutine for a subroutine's start.</summary>
+    public string OnKind { get; init; } = "";
+    /// <summary>The trigger column under the state symbol (the id's two
+    /// digits); 0 on a subroutine page.</summary>
+    public int Column { get; init; }
     public List<PathStep> Path { get; init; } = [];
     /// <summary>The next state, or null for a subroutine's return.</summary>
     public string? Next { get; init; }
+    /// <summary>The terminal state symbol's text as drawn; null for a return.</summary>
+    public string? NextLabel { get; init; }
 }
+
+/// <summary>A save column as drawn: its trigger, then the Save symbol.</summary>
+public sealed record SaveColumn(int Column, string On, string OnLabel, string OnKind);
 
 /// <summary>Input the renderer cannot draw. The message is one line, for the user.</summary>
 public sealed class RenderException(string message) : Exception(message);
@@ -59,7 +70,10 @@ public sealed class Model
     public string Figure { get; init; } = "";
     public string Machine { get; init; } = "";
     public string State { get; init; } = "";
+    /// <summary>The page's state symbol text as drawn; empty on a subroutine page.</summary>
+    public string StateLabel { get; init; } = "";
     public bool Subroutines { get; init; }
+    public List<SaveColumn> SaveColumns { get; } = [];
     public Dictionary<string, Decision> Decisions { get; } = [];
     public List<Transition> Transitions { get; } = [];
 
@@ -74,8 +88,18 @@ public sealed class Model
         Body = s.Body?.Select(Conv).ToList(),
     };
 
-    private static string FigureOf(SdlSourceYaml? src, string path)
-        => string.IsNullOrEmpty(src?.Figure) ? System.IO.Path.GetFileNameWithoutExtension(path) : src.Figure;
+    private static string Need(string path, string? value, string field)
+        => string.IsNullOrEmpty(value)
+            ? throw new RenderException($"{path}: no {field}; regenerate it with Packet.Sdl.Transcribe")
+            : value;
+
+    private static string Kind(string path, string where, string kind)
+        => Names.HeadShapes.ContainsKey(kind) ? kind
+            : throw new RenderException($"{path}: {where}: unknown on_kind '{kind}'");
+
+    private static string KnownMachine(string path, string machine)
+        => Names.MachineNames.ContainsKey(machine) ? machine
+            : throw new RenderException($"{path}: unknown machine '{machine}'");
 
     public static Model Load(string path)
     {
@@ -127,11 +151,17 @@ public sealed class Model
         if (Loader.IsSubroutinePage(path))
         {
             var sp = Loader.LoadSubroutinePage(path);
-            var m = new Model { Figure = FigureOf(sp.Source, path), Machine = sp.Machine, Subroutines = true };
+            var m = new Model
+            {
+                Figure = Need(path, sp.Source?.Figure, "source.figure"),
+                Machine = KnownMachine(path, sp.Machine),
+                Subroutines = true,
+            };
             foreach (var sub in sp.Subroutines)
             {
                 // A subroutine reads as an event of its own: its paths become
                 // transitions that end in a return (next: null).
+                string label = Need(path, sub.Label, $"label for subroutine {sub.Name}");
                 foreach (var d in sub.Decisions) m.Decisions[d.Id] = new Decision(d.Id, d.Question, d.Predicate);
                 foreach (var p in sub.Paths)
                 {
@@ -139,7 +169,8 @@ public sealed class Model
                     {
                         Id = p.Id,
                         On = sub.Name,
-                        OnLabel = Names.SubroutineLabel(sub.Name),
+                        OnLabel = label,
+                        OnKind = "subroutine",
                         Path = p.Path.Select(Conv).ToList(),
                         Next = null,
                     });
@@ -148,73 +179,78 @@ public sealed class Model
             return m;
         }
         var page = Loader.LoadPage(path);
-        var model = new Model { Figure = FigureOf(page.Source, path), Machine = page.Machine, State = page.State };
+        var model = new Model
+        {
+            Figure = Need(path, page.Source?.Figure, "source.figure"),
+            Machine = KnownMachine(path, page.Machine),
+            State = page.State,
+            StateLabel = Need(path, page.StateLabel, "state_label"),
+        };
         foreach (var d in page.Decisions) model.Decisions[d.Id] = new Decision(d.Id, d.Question, d.Predicate);
         foreach (var t in page.Transitions)
         {
+            if (t.Id.Length < 4 || t.Id[0] != 't' || !char.IsAsciiDigit(t.Id[1]) || !char.IsAsciiDigit(t.Id[2]) || t.Id[3] != '_')
+                throw new RenderException($"{path}: {t.Id}: id does not start with its column (tNN_)");
             model.Transitions.Add(new Transition
             {
                 Id = t.Id,
                 On = t.On,
-                OnLabel = t.OnLabel,
+                OnLabel = Need(path, t.OnLabel, $"on_label in {t.Id}"),
+                OnKind = Kind(path, t.Id, Need(path, t.OnKind, $"on_kind in {t.Id}")),
+                Column = (t.Id[1] - '0') * 10 + (t.Id[2] - '0'),
                 Path = t.Path.Select(Conv).ToList(),
                 Next = t.Next,
+                NextLabel = Need(path, t.NextLabel, $"next_label in {t.Id}"),
             });
+        }
+        if (page.Save is { Count: > 0 } && page.SaveColumns is null)
+            throw new RenderException($"{path}: no save_columns; regenerate it with Packet.Sdl.Transcribe");
+        foreach (var c in page.SaveColumns ?? [])
+        {
+            string where = $"save column {c.Column}";
+            model.SaveColumns.Add(new SaveColumn(c.Column, Need(path, c.On, $"on in {where}"),
+                Need(path, c.OnLabel, $"on_label in {where}"), Kind(path, where, Need(path, c.OnKind, $"on_kind in {where}"))));
         }
         return model;
     }
 }
 
-/// <summary>Display names the figures print that the model does not yet carry.</summary>
+/// <summary>Names and display rules for what the transcription carries.</summary>
 public static partial class Names
 {
-    // Data Link state numbers and names, as the figures print them. The model
-    // should carry these; until it does they live here.
-    public static readonly Dictionary<string, (int Num, string Name)> StateNames = new()
+    /// <summary>Display names of the machines, over the schema's closed set.</summary>
+    public static readonly Dictionary<string, string> MachineNames = new()
     {
-        ["Disconnected"] = (0, "Disconnected"),
-        ["AwaitingConnection"] = (1, "Awaiting Connection"),
-        ["AwaitingRelease"] = (2, "Awaiting Release"),
-        ["Connected"] = (3, "Connected"),
-        ["TimerRecovery"] = (4, "Timer Recovery"),
-        ["AwaitingV22Connection"] = (5, "Awaiting V2.2 Connection"),
+        ["data_link"] = "Data Link",
+        ["link_mux"] = "Link Multiplexer",
+        ["management_data_link"] = "Management Data Link",
+        ["simplex_phy"] = "Simplex Physical",
+        ["duplex_phy"] = "Duplex Physical",
+        ["segmenter"] = "Segmenter",
+        ["reassembler"] = "Reassembler",
     };
 
-    public static readonly Dictionary<string, string> MachineNames = new() { ["data_link"] = "Data Link" };
+    /// <summary>Input symbol per on_kind (Appendix C1.2): notch left for the
+    /// upper layer, notch right for the lower layer, internal reception.</summary>
+    public static readonly Dictionary<string, string> HeadShapes = new()
+    {
+        ["signal_upper"] = "Signal reception from upper layer",
+        ["signal_lower"] = "Signal reception from lower layer",
+        ["internal_in"] = "Internal Signal Reception",
+    };
 
-    [GeneratedRegex(@"\b(DL|LM|PH|MDL)[-_]([A-Z0-9][A-Z0-9-]*) (Request|Indication|Confirm)\b")]
+    public const string SaveShape = "Save a signal until a new state is reached";
+
+    [GeneratedRegex(@"\b(DL|LM|PH|MDL)-([A-Z0-9][A-Z0-9-]*) (Request|Indication|Confirm)\b")]
     private static partial Regex PrimitiveRe();
 
-    [GeneratedRegex(@"(\d)_(\d)")]
-    private static partial Regex DigitUnderscoreRe();
+    [GeneratedRegex(@"^[0-9]+ +")]
+    private static partial Regex StateNumberRe();
 
-    [GeneratedRegex(@"(?<![A-Za-z])([A-Z])_([a-z])_")]
-    private static partial Regex ParenVarRe();
-
-    [GeneratedRegex(@"^T\d+_expiry\z")]
-    private static partial Regex TimerExpiryRe();
-
-    [GeneratedRegex(@"(?<!^)(?=[A-Z])")]
-    private static partial Regex CamelRe();
-
-    /// <summary>Label text as the v2.3 draft writes it: primitives in SDL dot
-    /// notation ("DL-DATA.Request"), and the transcription's v2.2 misspellings
-    /// ("LM_RELEASE", "SIEZE") normalised.</summary>
+    /// <summary>Label text with primitives in the SDL dot notation the v2.3
+    /// draft uses ("DL-DATA.Request"); otherwise verbatim.</summary>
     public static string Display(string text)
-    {
-        text = text.Replace("SIEZE", "SEIZE");
-        return PrimitiveRe().Replace(text, m => $"{m.Groups[1].Value}-{m.Groups[2].Value}.{m.Groups[3].Value}");
-    }
-
-    /// <summary>Display name of a subroutine from its identifier, as the figures
-    /// and the calls to it print it: N_r_Error_Recovery -> "N(r) Error Recovery",
-    /// Set_Version_2_2 -> "Set Version 2.2". The model should carry this.</summary>
-    public static string SubroutineLabel(string name)
-    {
-        name = DigitUnderscoreRe().Replace(name, "$1.$2");
-        name = ParenVarRe().Replace(name, "$1($2) ");
-        return name.Replace("_", " ");
-    }
+        => PrimitiveRe().Replace(text, m => $"{m.Groups[1].Value}-{m.Groups[2].Value}.{m.Groups[3].Value}");
 
     /// <summary>The n-th name (from 0) in bijective base 26 from
     /// <paramref name="first"/>: a..z, aa, ab, ... az, ba, ...</summary>
@@ -226,29 +262,12 @@ public static partial class Names
         return s.ToString();
     }
 
+    /// <summary>"Data Link Timer Recovery State" from the state symbol "4 Timer
+    /// Recovery"; "Data Link Subroutines" on a subroutine page.</summary>
     public static string FigureTitle(Model model)
     {
-        string machine = MachineNames.GetValueOrDefault(model.Machine, model.Machine);
+        string machine = MachineNames[model.Machine];
         if (model.Subroutines) return $"{machine} Subroutines";
-        string name = StateNames.TryGetValue(model.State, out var sn) ? sn.Name : model.State;
-        return $"{machine} {name} State";
-    }
-
-    /// <summary>Input symbol per Appendix C1.2: notch left for higher layers and
-    /// timer expiry, notch right for the lower layer, internal reception for
-    /// a queue pop.</summary>
-    public static string HeadShape(string on)
-    {
-        if (on == "I_frame_pops_off_queue") return "Internal Signal Reception";
-        if (on.StartsWith("DL_", StringComparison.Ordinal) || on.EndsWith("from_upper_layer", StringComparison.Ordinal)
-            || TimerExpiryRe().IsMatch(on))
-            return "Signal reception from upper layer";
-        return "Signal reception from lower layer";
-    }
-
-    public static string StateLabel(string state)
-    {
-        if (StateNames.TryGetValue(state, out var sn)) return $"{sn.Num} {sn.Name}";
-        return CamelRe().Replace(state, " ");
+        return $"{machine} {StateNumberRe().Replace(model.StateLabel, "")} State";
     }
 }

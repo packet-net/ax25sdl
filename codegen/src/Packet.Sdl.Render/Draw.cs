@@ -203,7 +203,7 @@ public static class Draw
             double symCy;
             if (prevEv is null)
             {
-                var st = new N("term", [Names.StateLabel(model.State)], "State")
+                var st = new N("term", [model.StateLabel], "State")
                 {
                     W = BoxW,
                     H = 48.0,

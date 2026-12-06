@@ -1,0 +1,262 @@
+{
+ "figure_title": "Simplex Physical Subroutines",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         192.43
+        ],
+        [
+         78.0,
+         222.43
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         278.43
+        ],
+        [
+         78.0,
+         308.43
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 3,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         364.43
+        ],
+        [
+         78.0,
+         394.43
+        ]
+       ],
+       "to": 4
+      }
+     ],
+     "heads": [
+      "Start Transmitter"
+     ],
+     "height": 446.43,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Start",
+        "Transmitter"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 106.43,
+       "kind": "box",
+       "lines": [
+        "Suspend Priority",
+        "and Normal Queue",
+        "Processing",
+        "Stop All Timer",
+        "Except T100.",
+        "Start T103."
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "PH-BUSY.",
+        "Indication"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 222.43
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "HW-TON",
+        "Request"
+       ],
+       "shape": "Signal generation to lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 308.43
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 52.0,
+       "y": 394.43
+      }
+     ],
+     "width": 156.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         177.36
+        ],
+        [
+         78.0,
+         207.36
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         263.36
+        ],
+        [
+         78.0,
+         293.36
+        ]
+       ],
+       "to": 3
+      }
+     ],
+     "heads": [
+      "Acquisition"
+     ],
+     "height": 345.36,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "Acquisition"
+       ],
+       "shape": "Subroutine start",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 91.36,
+       "kind": "box",
+       "lines": [
+        "Set Repeater Up.",
+        "Stop All Timers.",
+        "Suspend Priority",
+        "and Normal Queue",
+        "Processing"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "PH-BUSY.",
+        "Indication"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 207.36
+      },
+      {
+       "h": 52.0,
+       "kind": "ret",
+       "lines": [],
+       "shape": "",
+       "to": null,
+       "w": 52.0,
+       "x": 52.0,
+       "y": 293.36
+      }
+     ],
+     "width": 156.0,
+     "x": 180.0,
+     "y": 0.0
+    }
+   ]
+  }
+ ]
+}

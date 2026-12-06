@@ -7,6 +7,8 @@ public static class Checks
     private static string Path(string on, IEnumerable<string> steps, string? next)
         => on + "\u0003" + string.Join("\u0004", steps) + "\u0003" + (next ?? "\u0000");
 
+    private const string SaveStep = "save";
+
     private static string LoopStep(string test, IEnumerable<string> body)
         => "l\u001f" + test + "\u001f" + string.Join("\u0002", body);
 
@@ -28,7 +30,10 @@ public static class Checks
             return o;
         }
 
-        return [.. model.Transitions.Select(t => Path(t.On, Steps(t.Path), t.Next)).Order(StringComparer.Ordinal)];
+        // A save column reads as its trigger followed by the Save symbol.
+        return [.. model.Transitions.Select(t => Path(t.On, Steps(t.Path), t.Next))
+            .Concat(model.SaveColumns.Select(c => Path(Flow.SaveEvent(c.On), [SaveStep], null)))
+            .Order(StringComparer.Ordinal)];
     }
 
     /// <summary>Every path through the drawn symbols, following connectors.</summary>
@@ -41,6 +46,11 @@ public static class Checks
             if (n.Kind == "conn_out")
             {
                 Go(n.Ref!, acc, on);
+                return;
+            }
+            if (n.Kind == "save")
+            {
+                found.Add(Path(on, [.. acc, SaveStep], null));
                 return;
             }
             if (n.Kind is "term" or "ret")

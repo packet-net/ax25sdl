@@ -25,7 +25,7 @@ public sealed class BehaviourTests : IDisposable
     [Fact]
     public void Output_folder_is_required()
     {
-        var (rc, _, err) = Run("disconnected");
+        var (rc, _, err) = Run("data-link/disconnected");
         rc.Should().Be(2);
         err.Should().StartWith("-o is required.");
         OneLine(err);
@@ -58,16 +58,62 @@ public sealed class BehaviourTests : IDisposable
     [Fact]
     public void Doc_image_paths_are_relative_to_the_doc_folder()
     {
-        var f = GoldenTests.Render("awaiting_release");
+        var f = GoldenTests.Render("data-link/awaiting_release");
         string docDir = Path.Combine(tmp, "book", "chapter");
         Directory.CreateDirectory(docDir);
         string doc = Path.Combine(docDir, "c4.md");
-        File.WriteAllText(doc, "Intro\r\n\r\n![Figure C4.3 old](x.png)\r\n\r\n**Figure C4.3 old.**\r\n\r\nEnd\r\n");
+        File.WriteAllText(doc, "Intro\r\n\r\n![Figure C4.3 Awaiting Release](x.png)\r\n\r\n**Figure C4.3 Awaiting Release.**\r\n\r\nEnd\r\n");
         Renderer.UpdateDoc(doc, f, Path.Combine(tmp, "out", "pages"));
         File.ReadAllText(doc).Should().Be(
             "Intro\r\n\r\n" +
-            "![Figure C4.3a Data Link Awaiting Release State](../../out/pages/figc4.3a.svg)\r\n\r\n" +
-            "**Figure C4.3a Data Link Awaiting Release State.**\r\n\r\nEnd\r\n");
+            "![Figure C4.3 Awaiting Release](../../out/pages/figc4.3.svg)\r\n\r\n" +
+            "**Figure C4.3 Awaiting Release.**\r\n\r\nEnd\r\n");
+    }
+
+    [Fact]
+    public void Doc_keeps_its_caption_wording_and_writes_the_number_canonically()
+    {
+        var f = GoldenTests.Render("segmenter/ready");
+        string doc = Path.Combine(tmp, "c6.md");
+        File.WriteAllText(doc, "![Figure C-6.1 Segmenter Ready State](media/figc6.1.png)\n\n**Figure C-6.1 Segmenter Ready State.**\n\n");
+        Renderer.UpdateDoc(doc, f, Path.Combine(tmp, "media"));
+        File.ReadAllText(doc).Should().Be(
+            "![Figure C6.1 Segmenter Ready State](media/figc6.1.svg)\n\n**Figure C6.1 Segmenter Ready State.**\n\n");
+    }
+
+    [Fact]
+    public void Doc_entries_for_several_pages_are_lettered_and_continued()
+    {
+        var f = GoldenTests.Render("data-link/disconnected");
+        string doc = Path.Combine(tmp, "c4.md");
+        File.WriteAllText(doc,
+            "![Figure C4.1a Our Wording](m/figc4.1a.jpeg)\n\n**Figure C4.1a Our Wording.**\n\n" +
+            "![Figure C4.1b Our Wording (Continued)](m/figc4.1b.jpeg)\n\n**Figure C4.1b Our Wording. (Continued)**\n\nAfter\n");
+        Renderer.UpdateDoc(doc, f, Path.Combine(tmp, "m"));
+        File.ReadAllText(doc).Should().Be(
+            "![Figure C4.1a Our Wording](m/figc4.1a.svg)\n\n**Figure C4.1a Our Wording.**\n\n" +
+            "![Figure C4.1b Our Wording (Continued)](m/figc4.1b.svg)\n\n**Figure C4.1b Our Wording. (Continued)**\n\nAfter\n");
+    }
+
+    [Theory]
+    [InlineData("figc2a.1.svg", true)]
+    [InlineData("figc2a.s.svg", true)]
+    [InlineData("figc4.5a.svg", true)]
+    [InlineData("figc6.4.svg", true)]
+    [InlineData("figc1.1.svg", true)]
+    [InlineData("figc4.7ab.svg", true)]
+    [InlineData("figure.svg", false)]
+    [InlineData("figc4.svg", false)]
+    [InlineData("logo.svg", false)]
+    [InlineData("figc4.5a.png", false)]
+    public void Pruning_matches_only_figure_pages(string name, bool match)
+        => Renderer.FigurePage.IsMatch(name).Should().Be(match);
+
+    [Fact]
+    public void A_single_page_figure_has_no_letter()
+    {
+        Renderer.PageNames("figc4.3", 1).Should().Equal("figc4.3.svg");
+        Renderer.PageNames("figc4.5", 3).Should().Equal("figc4.5a.svg", "figc4.5b.svg", "figc4.5c.svg");
     }
 
     [Fact]
@@ -75,7 +121,7 @@ public sealed class BehaviourTests : IDisposable
     {
         string doc = Path.Combine(tmp, "empty.md");
         File.WriteAllText(doc, "nothing here\n");
-        var (rc, _, err) = Run("-o", Path.Combine(tmp, "out"), "--doc", doc, "awaiting_release");
+        var (rc, _, err) = Run("-o", Path.Combine(tmp, "out"), "--doc", doc, "data-link/awaiting_release");
         rc.Should().Be(1);
         err.Should().Contain("no entries for Figure C4.3");
         OneLine(err);
@@ -96,7 +142,7 @@ public sealed class BehaviourTests : IDisposable
         File.Exists(Path.Combine(outDir, "figc4.3b.svg")).Should().BeFalse();
         File.Exists(Path.Combine(outDir, "keep.txt")).Should().BeTrue();
         File.Exists(Path.Combine(outDir, "fig_cover.svg")).Should().BeTrue();
-        Directory.GetFiles(outDir, "figc*.svg").Should().HaveCount(23); // 22 pages + Figure C1.1
+        Directory.GetFiles(outDir, "figc*.svg").Should().HaveCount(52); // 51 pages over 35 figures, and Figure C1.1
     }
 
     // -- bad input --
@@ -104,7 +150,7 @@ public sealed class BehaviourTests : IDisposable
     private string SpecWith(string yaml)
     {
         string spec = Path.Combine(tmp, "spec-sdl");
-        string ydir = Renderer.YamlDir(spec);
+        string ydir = Path.Combine(Renderer.ErrataDir(spec), "data-link", "yaml");
         Directory.CreateDirectory(ydir);
         File.Copy(Path.Combine(GoldenTests.SpecSdl, Renderer.PaletteFile), Path.Combine(spec, Renderer.PaletteFile), overwrite: true);
         File.WriteAllText(Path.Combine(ydir, "bad.sdl.yaml"), yaml);
@@ -112,10 +158,10 @@ public sealed class BehaviourTests : IDisposable
     }
 
     private static string Page(string transitions) =>
-        "machine: data_link\nstate: Disconnected\nsource:\n  spec: test\n  figure: figc9.9\ntransitions:\n" + transitions;
+        "machine: data_link\nstate: Disconnected\nstate_label: 0 Disconnected\nsource:\n  spec: test\n  figure: figc9.9\ntransitions:\n" + transitions;
 
     private static string OneTransition(string step, string label = "DL-FOO Request") =>
-        Page($"  - id: t01\n    on: DL_FOO_request\n    on_label: {label}\n    path:\n      - {step}\n    next: Disconnected\n");
+        Page($"  - id: t01_foo\n    on: DL_FOO_request\n    on_label: {label}\n    on_kind: signal_upper\n    path:\n      - {step}\n    next: Disconnected\n    next_label: 0 Disconnected\n");
 
     [Theory]
     [InlineData("missing-stem")]
@@ -123,18 +169,24 @@ public sealed class BehaviourTests : IDisposable
     [InlineData("no-transitions")]
     [InlineData("unknown-kind")]
     [InlineData("cannot-cut")]
+    [InlineData("no-state-label")]
+    [InlineData("unknown-on-kind")]
     public void Bad_input_is_a_one_line_error(string what)
     {
         string outDir = Path.Combine(tmp, "out");
         string[] args = what switch
         {
-            "missing-stem" => ["-o", outDir, "--spec-sdl", SpecWith(OneTransition("{ action: Foo, kind: processing }")), "nosuch"],
+            "missing-stem" => ["-o", outDir, "--spec-sdl", SpecWith(OneTransition("{ action: Foo, kind: processing }")), "data-link/nosuch"],
             "missing-spec" => ["-o", outDir, "--spec-sdl", Path.Combine(tmp, "nowhere")],
-            "no-transitions" => ["-o", outDir, "--spec-sdl", SpecWith(Page("  []\n")), "bad"],
-            "unknown-kind" => ["-o", outDir, "--spec-sdl", SpecWith(OneTransition("{ action: Foo, kind: bogus }")), "bad"],
+            "no-transitions" => ["-o", outDir, "--spec-sdl", SpecWith(Page("  []\n")), "data-link/bad"],
+            "unknown-kind" => ["-o", outDir, "--spec-sdl", SpecWith(OneTransition("{ action: Foo, kind: bogus }")), "data-link/bad"],
+            "no-state-label" => ["-o", outDir, "--spec-sdl",
+                SpecWith(OneTransition("{ action: Foo, kind: processing }").Replace("state_label: 0 Disconnected\n", "", StringComparison.Ordinal)), "data-link/bad"],
+            "unknown-on-kind" => ["-o", outDir, "--spec-sdl",
+                SpecWith(OneTransition("{ action: Foo, kind: processing }").Replace("on_kind: signal_upper", "on_kind: sideways", StringComparison.Ordinal)), "data-link/bad"],
             // A head label too tall for a page, with nothing below it to cut.
             _ => ["-o", outDir, "--spec-sdl",
-                  SpecWith(OneTransition("{ action: Foo, kind: signal_lower }", string.Join(" ", Enumerable.Repeat("Abcdefghijk", 200)))), "bad"],
+                  SpecWith(OneTransition("{ action: Foo, kind: signal_lower }", string.Join(" ", Enumerable.Repeat("Abcdefghijk", 200)))), "data-link/bad"],
         };
         var (rc, _, err) = Run(args);
         rc.Should().Be(1);
@@ -146,6 +198,8 @@ public sealed class BehaviourTests : IDisposable
             "missing-spec" => "not a spec-sdl folder",
             "no-transitions" => "no transitions",
             "unknown-kind" => "unknown step kind 'bogus'",
+            "no-state-label" => "no state_label; regenerate it with Packet.Sdl.Transcribe",
+            "unknown-on-kind" => "unknown on_kind 'sideways'",
             _ => "cut",
         };
         err.Should().Contain(want);
@@ -154,12 +208,12 @@ public sealed class BehaviourTests : IDisposable
     // -- the checks catch a broken layout --
 
     private static Rendering Fresh(string stem)
-        => Renderer.Lay(Path.Combine(Renderer.YamlDir(GoldenTests.SpecSdl), $"{stem}.sdl.yaml"), GoldenTests.Pal.Value);
+        => Renderer.Lay(Renderer.YamlPath(GoldenTests.SpecSdl, stem), GoldenTests.Pal.Value);
 
     [Fact]
     public void Checks_catch_a_missing_edge()
     {
-        var r = Fresh("awaiting_release");
+        var r = Fresh("data-link/awaiting_release");
         Checks.Check(r).Errors.Should().BeEmpty();
         r.Pages[0][0].Edges.RemoveAt(0);
         Checks.Check(r).Errors.Should().Contain(e => e.Contains("is not drawn", StringComparison.Ordinal));
@@ -168,7 +222,7 @@ public sealed class BehaviourTests : IDisposable
     [Fact]
     public void Checks_catch_a_connector_with_no_letter()
     {
-        var r = Fresh("connected");
+        var r = Fresh("data-link/connected");
         r.Pieces.First(p => p.Cont).Letter = null;
         Checks.Check(r).Errors.Should().Contain(e => e.Contains("no page or letter", StringComparison.Ordinal));
     }
@@ -176,7 +230,7 @@ public sealed class BehaviourTests : IDisposable
     [Fact]
     public void Checks_catch_overlapping_pieces()
     {
-        var r = Fresh("disconnected");
+        var r = Fresh("data-link/disconnected");
         var page = r.Pages[0];
         page[1].Px = page[0].Px;
         Checks.Check(r).Errors.Should().Contain(e => e.Contains("pieces overlap", StringComparison.Ordinal));
@@ -185,9 +239,18 @@ public sealed class BehaviourTests : IDisposable
     [Fact]
     public void Checks_catch_a_piece_over_the_header()
     {
-        var r = Fresh("disconnected");
+        var r = Fresh("data-link/disconnected");
         r.Pages[0][0].Py = -100;
         Checks.Check(r).Errors.Should().Contain(e => e.Contains("overlaps the header", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Checks_catch_a_save_column_not_drawn()
+    {
+        var r = Fresh("data-link/awaiting_connection");
+        var head = r.Events.Single(e => e.On.StartsWith("save:", StringComparison.Ordinal)).Head;
+        head.PKids = [];
+        Checks.Check(r).Errors.Should().Contain(e => e.Contains("1 missing", StringComparison.Ordinal));
     }
 
     [Fact]

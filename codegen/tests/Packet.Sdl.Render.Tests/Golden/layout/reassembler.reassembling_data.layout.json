@@ -1,0 +1,565 @@
+{
+ "figure_title": "Reassembler Reassembling Data State",
+ "pages": [
+  {
+   "page": 1,
+   "pieces": [
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         429.91
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         521.27
+        ],
+        [
+         78.0,
+         551.27
+        ]
+       ],
+       "to": 2
+      },
+      {
+       "from": 2,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         612.49
+        ],
+        [
+         78.0,
+         642.49
+        ]
+       ],
+       "to": 3
+      },
+      {
+       "from": 4,
+       "label": null,
+       "points": [
+        [
+         239.0,
+         56.0
+        ],
+        [
+         239.0,
+         86.0
+        ]
+       ],
+       "to": 5
+      },
+      {
+       "from": 5,
+       "label": "Yes",
+       "points": [
+        [
+         239.0,
+         170.0
+        ],
+        [
+         239.0,
+         200.0
+        ]
+       ],
+       "to": 6
+      },
+      {
+       "from": 6,
+       "label": "Yes",
+       "points": [
+        [
+         239.0,
+         284.0
+        ],
+        [
+         239.0,
+         314.0
+        ]
+       ],
+       "to": 7
+      },
+      {
+       "from": 7,
+       "label": "Yes",
+       "points": [
+        [
+         239.0,
+         399.91
+        ],
+        [
+         239.0,
+         429.91
+        ]
+       ],
+       "to": 8
+      },
+      {
+       "from": 8,
+       "label": "Yes",
+       "points": [
+        [
+         239.0,
+         513.91
+        ],
+        [
+         239.0,
+         543.91
+        ]
+       ],
+       "to": 9
+      },
+      {
+       "from": 8,
+       "label": "No",
+       "points": [
+        [
+         309.0,
+         471.91
+        ],
+        [
+         400.0,
+         471.91
+        ],
+        [
+         400.0,
+         543.91
+        ]
+       ],
+       "to": 12
+      },
+      {
+       "from": 9,
+       "label": null,
+       "points": [
+        [
+         239.0,
+         620.2
+        ],
+        [
+         239.0,
+         650.2
+        ]
+       ],
+       "to": 10
+      },
+      {
+       "from": 10,
+       "label": null,
+       "points": [
+        [
+         239.0,
+         706.2
+        ],
+        [
+         239.0,
+         736.2
+        ]
+       ],
+       "to": 11
+      },
+      {
+       "from": 12,
+       "label": null,
+       "points": [
+        [
+         400.0,
+         620.2
+        ],
+        [
+         400.0,
+         650.2
+        ]
+       ],
+       "to": 13
+      },
+      {
+       "from": 7,
+       "label": "No",
+       "points": [
+        [
+         309.0,
+         356.96
+        ],
+        [
+         322.0,
+         356.96
+        ],
+        [
+         322.0,
+         415.91
+        ],
+        [
+         78.0,
+         415.91
+        ],
+        [
+         78.0,
+         429.91
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 6,
+       "label": "No",
+       "points": [
+        [
+         309.0,
+         242.0
+        ],
+        [
+         322.0,
+         242.0
+        ],
+        [
+         322.0,
+         415.91
+        ],
+        [
+         78.0,
+         415.91
+        ],
+        [
+         78.0,
+         429.91
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 5,
+       "label": "No",
+       "points": [
+        [
+         309.0,
+         128.0
+        ],
+        [
+         322.0,
+         128.0
+        ],
+        [
+         322.0,
+         415.91
+        ],
+        [
+         78.0,
+         415.91
+        ],
+        [
+         78.0,
+         429.91
+        ]
+       ],
+       "to": 1
+      }
+     ],
+     "heads": [
+      "TR210 Expiry",
+      "DL-DATA.Indication"
+     ],
+     "height": 784.2,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "TR210 Expiry"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 91.36,
+       "kind": "box",
+       "lines": [
+        "Discard All",
+        "Accumulated",
+        "Segments",
+        "Free all",
+        "Allocated Buffers"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 429.91
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "DL-ERROR.",
+        "Indication",
+        "(Z)"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 551.27
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 642.49
+      },
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "DL-DATA.",
+        "Indication"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 174.0,
+       "y": 0.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Segment PID",
+        "Present?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 169.0,
+       "y": 86.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "Next",
+        "Segment?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 169.0,
+       "y": 200.0
+      },
+      {
+       "h": 85.91,
+       "kind": "decision",
+       "lines": [
+        "Remaining",
+        "Segments ==",
+        "N?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 169.0,
+       "y": 314.0
+      },
+      {
+       "h": 84.0,
+       "kind": "decision",
+       "lines": [
+        "N == 0?"
+       ],
+       "shape": "Test or decision",
+       "to": null,
+       "w": 140.0,
+       "x": 169.0,
+       "y": 429.91
+      },
+      {
+       "h": 76.29,
+       "kind": "box",
+       "lines": [
+        "Stop TR210",
+        "Assemble Last",
+        "Segment to",
+        "Previous"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 174.0,
+       "y": 543.91
+      },
+      {
+       "h": 56.0,
+       "kind": "box",
+       "lines": [
+        "DL-DATA.",
+        "Indication"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 174.0,
+       "y": 650.2
+      },
+      {
+       "h": 48.0,
+       "kind": "term",
+       "lines": [
+        "0 Ready"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 183.0,
+       "y": 736.2
+      },
+      {
+       "h": 76.29,
+       "kind": "box",
+       "lines": [
+        "Restart TR210",
+        "Assemble This",
+        "Segment to",
+        "Previous"
+       ],
+       "shape": "Processing description",
+       "to": null,
+       "w": 130.0,
+       "x": 335.0,
+       "y": 543.91
+      },
+      {
+       "h": 61.22,
+       "kind": "term",
+       "lines": [
+        "1",
+        "Reassembling",
+        "Data"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 344.0,
+       "y": 650.2
+      }
+     ],
+     "width": 478.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         56.0
+        ],
+        [
+         78.0,
+         86.0
+        ]
+       ],
+       "to": 1
+      },
+      {
+       "from": 1,
+       "label": null,
+       "points": [
+        [
+         78.0,
+         147.22
+        ],
+        [
+         78.0,
+         177.22
+        ]
+       ],
+       "to": 2
+      }
+     ],
+     "heads": [
+      "All Other DL Primitives"
+     ],
+     "height": 238.43,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 56.0,
+       "kind": "head",
+       "lines": [
+        "All Other DL",
+        "Primitives"
+       ],
+       "shape": "Signal reception from lower layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 61.22,
+       "kind": "box",
+       "lines": [
+        "Send",
+        "Unmodified",
+        "Primitive"
+       ],
+       "shape": "Signal generation to upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 86.0
+      },
+      {
+       "h": 61.22,
+       "kind": "term",
+       "lines": [
+        "1",
+        "Reassembling",
+        "Data"
+       ],
+       "shape": "State",
+       "to": null,
+       "w": 112.0,
+       "x": 22.0,
+       "y": 177.22
+      }
+     ],
+     "width": 156.0,
+     "x": 502.0,
+     "y": 0.0
+    }
+   ]
+  }
+ ]
+}

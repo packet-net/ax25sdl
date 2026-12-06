@@ -93,13 +93,19 @@ review aid grounded in the drawn figure; the graphml stays canonical.
 
 ## Print pages from the transcriptions (Packet.Sdl.Render)
 
-`codegen/src/Packet.Sdl.Render` draws each Data Link state, and the subroutines, as printed SDL pages (A4 landscape SVG) from the `*.sdl.yaml` transcriptions, with its own layout. It began as a C# port of ax25spec `tools/render/render_model.py` and is now the reference.
+`codegen/src/Packet.Sdl.Render` draws every state and subroutine page of every machine (`spec-sdl/v2.2-errata/*/yaml/*.sdl.yaml`) as printed SDL pages (A4 landscape SVG), with its own layout. It began as a C# port of ax25spec `tools/render/render_model.py` and is now the reference.
 
 ```sh
-dotnet run --project codegen/src/Packet.Sdl.Render -- -o OUT [--layout-json DIR] [--doc MD] [state ...]
+dotnet run --project codegen/src/Packet.Sdl.Render -- -o OUT [--layout-json DIR] [--doc MD] [machine/stem ...]
 ```
 
-`-o` is required. A run over every state removes figure pages (`figc*.svg`) in `OUT` that it did not write and leaves every other file alone, so `OUT` can be a document's media folder. A run over every state also writes `figc1.1.svg`, Figure C1.1 (the SDL symbol definitions), drawn by the same code with an example of each symbol the pages use. `--doc` rewrites a markdown document's figure entries, and points its Figure C1.1 entry at that file, with image paths relative to the document's folder.
+A stem names one transcription, e.g. `data-link/timer_recovery`; its layout dump is `data-link.timer_recovery.layout.json`.
+
+Nothing is guessed: every label and symbol comes from the transcription. The trigger symbol follows `on_kind`, terminals print `next_label`, the page's state symbol prints `state_label`, subroutine starts print their `label`, and each entry of `save_columns` is drawn as its trigger followed by the Save symbol, in column order among the events. Titles are the machine's display name with the state label (less its number) and "State", or "Subroutines". The only table in the renderer is the machine display names. A transcription without these fields is refused; regenerate it with `Packet.Sdl.Transcribe`. Labels are verbatim, typos included, except that primitives are written in dot notation (`DL-DATA.Request`).
+
+A figure that fits on one page is `figc4.3.svg`; longer ones are `figc4.5a.svg`, `figc4.5b.svg`, and so on.
+
+`-o` is required. A run over every transcription removes figure pages in `OUT` that it did not write and leaves every other file alone, so `OUT` can be a document's media folder. It also writes `figc1.1.svg`, Figure C1.1 (the SDL symbol definitions), drawn by the same code with an example of each symbol the pages use. `--doc` rewrites a markdown document's figure entries, keeping the document's own caption wording (taken from the figure's first entry), writing the number canonically (`C6.1`, not `C-6.1`), and adding page letters and " (Continued)" for figures of several pages. It points the Figure C1.1 entry at that file. Image paths are relative to the document's folder.
 
 The tests in `codegen/tests/Packet.Sdl.Render.Tests` compare every page and layout with the goldens in `Golden/`. After a submodule pin bump that changes the transcriptions, regenerate them from the repo root:
 

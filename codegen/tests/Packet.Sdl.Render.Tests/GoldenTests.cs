@@ -38,13 +38,12 @@ public sealed class GoldenTests
         lock (Cache)
         {
             if (!Cache.TryGetValue(stem, out var f))
-                Cache[stem] = f = Renderer.RenderState(Path.Combine(Renderer.YamlDir(SpecSdl), $"{stem}.sdl.yaml"), Pal.Value);
+                Cache[stem] = f = Renderer.RenderState(Renderer.YamlPath(SpecSdl, stem), Pal.Value);
             return f;
         }
     }
 
-    private static List<string> StemList() =>
-        [.. Directory.GetFiles(Renderer.YamlDir(SpecSdl), "*.sdl.yaml").Select(p => Path.GetFileName(p)[..^9]).Order(StringComparer.Ordinal)];
+    private static List<string> StemList() => Renderer.Stems(SpecSdl);
 
     public static TheoryData<string> Stems() => [.. StemList()];
 
@@ -58,8 +57,8 @@ public sealed class GoldenTests
     [Fact]
     public void Every_figure_has_a_golden()
     {
-        StemList().Should().BeEquivalentTo(
-            Directory.GetFiles(Path.Combine(GoldenDir, "layout"), "*.layout.json").Select(p => Path.GetFileName(p)[..^12]));
+        StemList().Select(Renderer.LayoutName).Should().BeEquivalentTo(
+            Directory.GetFiles(Path.Combine(GoldenDir, "layout"), "*.layout.json").Select(Path.GetFileName));
     }
 
     [Theory]
@@ -67,7 +66,7 @@ public sealed class GoldenTests
     public void Layout_matches_the_golden(string stem)
     {
         var f = Render(stem);
-        using var want = JsonDocument.Parse(File.ReadAllText(Path.Combine(GoldenDir, "layout", $"{stem}.layout.json")));
+        using var want = JsonDocument.Parse(File.ReadAllText(Path.Combine(GoldenDir, "layout", Renderer.LayoutName(stem))));
         using var got = JsonDocument.Parse(f.LayoutJson);
         var diffs = new List<string>();
         Compare(want.RootElement, got.RootElement, "$", diffs);
@@ -79,8 +78,10 @@ public sealed class GoldenTests
     public void Svg_pages_are_byte_identical_to_the_golden(string stem)
     {
         var f = Render(stem);
-        var golden = Directory.GetFiles(Path.Combine(GoldenDir, "svg"), f.Fig + "?.svg")
-            .Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();
+        var mine = new System.Text.RegularExpressions.Regex(
+            "^" + System.Text.RegularExpressions.Regex.Escape(f.Fig) + "[a-z]*\\.svg$");
+        var golden = Directory.GetFiles(Path.Combine(GoldenDir, "svg"), "*.svg")
+            .Select(p => Path.GetFileName(p)).Where(n => mine.IsMatch(n)).Order(StringComparer.Ordinal).ToList();
         f.Pages.Select(p => p.Name).Should().Equal(golden);
         foreach (var (name, svg) in f.Pages)
         {

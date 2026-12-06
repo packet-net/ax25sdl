@@ -244,7 +244,7 @@
         "Timer T1",
         "Expiry"
        ],
-       "shape": "Signal reception from upper layer",
+       "shape": "Signal reception from lower layer",
        "to": null,
        "w": 130.0,
        "x": 18.0,

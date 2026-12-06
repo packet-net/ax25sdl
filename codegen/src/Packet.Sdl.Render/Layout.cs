@@ -71,6 +71,9 @@ public static class Layout
         ["Processing description"] = 0.9,
         ["Subroutine call"] = 0.76,
         ["State"] = 0.82,
+        // The internal signal symbols lose a bar on one side and a point on the other.
+        ["Internal Signal Generation"] = 0.62,
+        ["Internal Signal Reception"] = 0.62,
     };
 
     public static double InnerShare(N n) => n.Shape is not null && Inner.TryGetValue(n.Shape, out var v) ? v : 0.72;
@@ -162,8 +165,9 @@ public static class Layout
         }
         else if (n.Kind == "term")
         {
+            // Taller when a long state name wraps to a third line.
             n.W = TermW;
-            n.H = 48.0;
+            n.H = Math.Max(48.0, Wrapped(n).Count * Line + 16);
         }
         else
         {

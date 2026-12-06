@@ -13,6 +13,60 @@
        "points": [
         [
          78.0,
+         61.22
+        ],
+        [
+         78.0,
+         91.22
+        ]
+       ],
+       "to": 1
+      }
+     ],
+     "heads": [
+      "DL-DISCONNECT.Request"
+     ],
+     "height": 147.22,
+     "letter": null,
+     "nodes": [
+      {
+       "h": 61.22,
+       "kind": "head",
+       "lines": [
+        "DL-",
+        "DISCONNECT.",
+        "Request"
+       ],
+       "shape": "Signal reception from upper layer",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 0.0
+      },
+      {
+       "h": 56.0,
+       "kind": "save",
+       "lines": [],
+       "shape": "Save a signal until a new state is reached",
+       "to": null,
+       "w": 130.0,
+       "x": 13.0,
+       "y": 91.22
+      }
+     ],
+     "width": 156.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "cont": false,
+     "edges": [
+      {
+       "from": 0,
+       "label": null,
+       "points": [
+        [
+         78.0,
          56.0
         ],
         [
@@ -41,7 +95,7 @@
      "heads": [
       "DL-CONNECT.Request"
      ],
-     "height": 225.22,
+     "height": 238.43,
      "letter": null,
      "nodes": [
       {
@@ -72,7 +126,7 @@
        "y": 86.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -87,7 +141,7 @@
       }
      ],
      "width": 156.0,
-     "x": 0.0,
+     "x": 180.0,
      "y": 0.0
     },
     {
@@ -127,7 +181,7 @@
      "heads": [
       "DL-UNIT-DATA.Request"
      ],
-     "height": 220.0,
+     "height": 233.22,
      "letter": null,
      "nodes": [
       {
@@ -156,7 +210,7 @@
        "y": 86.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -171,7 +225,7 @@
       }
      ],
      "width": 156.0,
-     "x": 180.0,
+     "x": 360.0,
      "y": 0.0
     },
     {
@@ -245,7 +299,7 @@
      "heads": [
       "DL-DATA.Request"
      ],
-     "height": 334.0,
+     "height": 347.22,
      "letter": null,
      "nodes": [
       {
@@ -275,7 +329,7 @@
        "y": 86.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -302,7 +356,7 @@
        "y": 200.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -317,7 +371,7 @@
       }
      ],
      "width": 304.0,
-     "x": 360.0,
+     "x": 540.0,
      "y": 0.0
     },
     {
@@ -391,16 +445,16 @@
      "heads": [
       "I Frame Pops Off I Frame Queue"
      ],
-     "height": 339.22,
+     "height": 352.43,
      "letter": null,
      "nodes": [
       {
        "h": 61.22,
        "kind": "head",
        "lines": [
-        "I Frame Pops",
-        "Off I Frame",
-        "Queue"
+        "I Frame",
+        "Pops Off I",
+        "Frame Queue"
        ],
        "shape": "Internal Signal Reception",
        "to": null,
@@ -422,7 +476,7 @@
        "y": 91.22
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -449,7 +503,7 @@
        "y": 205.22
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -464,7 +518,7 @@
       }
      ],
      "width": 304.0,
-     "x": 688.0,
+     "x": 868.0,
      "y": 0.0
     },
     {
@@ -489,7 +543,7 @@
      "heads": [
       "All Other Primitives"
      ],
-     "height": 134.0,
+     "height": 147.22,
      "letter": null,
      "nodes": [
       {
@@ -506,7 +560,7 @@
        "y": 0.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -521,7 +575,7 @@
       }
      ],
      "width": 156.0,
-     "x": 1016.0,
+     "x": 1196.0,
      "y": 0.0
     },
     {
@@ -561,7 +615,7 @@
      "heads": [
       "Control Field Error"
      ],
-     "height": 225.22,
+     "height": 238.43,
      "letter": null,
      "nodes": [
       {
@@ -592,7 +646,7 @@
        "y": 86.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -607,7 +661,7 @@
       }
      ],
      "width": 156.0,
-     "x": 1196.0,
+     "x": 1376.0,
      "y": 0.0
     },
     {
@@ -647,7 +701,7 @@
      "heads": [
       "Info Not Permitted In Frame"
      ],
-     "height": 230.43,
+     "height": 243.65,
      "letter": null,
      "nodes": [
       {
@@ -679,7 +733,7 @@
        "y": 91.22
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -694,7 +748,7 @@
       }
      ],
      "width": 156.0,
-     "x": 1376.0,
+     "x": 1556.0,
      "y": 0.0
     },
     {
@@ -734,7 +788,7 @@
      "heads": [
       "U or S Frame Length Error"
      ],
-     "height": 225.22,
+     "height": 238.43,
      "letter": null,
      "nodes": [
       {
@@ -765,7 +819,7 @@
        "y": 86.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -780,8 +834,8 @@
       }
      ],
      "width": 156.0,
-     "x": 1556.0,
-     "y": 0.0
+     "x": 0.0,
+     "y": 460.43
     },
     {
      "cont": false,
@@ -869,7 +923,7 @@
      "heads": [
       "UI"
      ],
-     "height": 420.0,
+     "height": 433.22,
      "letter": null,
      "nodes": [
       {
@@ -909,7 +963,7 @@
        "y": 172.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -935,7 +989,7 @@
        "y": 286.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -950,8 +1004,8 @@
       }
      ],
      "width": 304.0,
-     "x": 0.0,
-     "y": 447.22
+     "x": 180.0,
+     "y": 460.43
     },
     {
      "cont": false,
@@ -1148,8 +1202,8 @@
       }
      ],
      "width": 304.0,
-     "x": 328.0,
-     "y": 447.22
+     "x": 508.0,
+     "y": 460.43
     }
    ]
   },
@@ -1537,7 +1591,7 @@
        "y": 200.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -1716,7 +1770,7 @@
      "heads": [
       "Timer T1 Expiry"
      ],
-     "height": 592.0,
+     "height": 605.22,
      "letter": null,
      "nodes": [
       {
@@ -1726,7 +1780,7 @@
         "Timer T1",
         "Expiry"
        ],
-       "shape": "Signal reception from upper layer",
+       "shape": "Signal reception from lower layer",
        "to": null,
        "w": 130.0,
        "x": 18.0,
@@ -1848,7 +1902,7 @@
        "y": 458.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -2059,7 +2113,7 @@
      "heads": [
       "SABME"
      ],
-     "height": 306.0,
+     "height": 319.22,
      "letter": null,
      "nodes": [
       {
@@ -2099,7 +2153,7 @@
        "y": 172.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -2305,7 +2359,7 @@
      "heads": [
       "DISC"
      ],
-     "height": 306.0,
+     "height": 319.22,
      "letter": null,
      "nodes": [
       {
@@ -2345,7 +2399,7 @@
        "y": 172.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
@@ -2385,7 +2439,7 @@
      "heads": [
       "All Other Primitives"
      ],
-     "height": 134.0,
+     "height": 147.22,
      "letter": null,
      "nodes": [
       {
@@ -2402,7 +2456,7 @@
        "y": 0.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",

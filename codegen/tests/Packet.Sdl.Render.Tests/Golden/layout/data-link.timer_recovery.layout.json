@@ -268,11 +268,11 @@
        "points": [
         [
          244.0,
-         377.13
+         382.34
         ],
         [
          244.0,
-         407.13
+         412.34
         ]
        ],
        "to": 3
@@ -435,9 +435,9 @@
        "h": 61.22,
        "kind": "head",
        "lines": [
-        "I Frame Pops",
-        "Off I Frame",
-        "Queue"
+        "I Frame",
+        "Pops Off I",
+        "Frame Queue"
        ],
        "shape": "Internal Signal Reception",
        "to": null,
@@ -460,11 +460,12 @@
        "y": 91.22
       },
       {
-       "h": 56.0,
+       "h": 61.22,
        "kind": "box",
        "lines": [
-        "Push I Frame",
-        "on I Queue"
+        "Push I",
+        "Frame on I",
+        "Queue"
        ],
        "shape": "Internal Signal Generation",
        "to": null,
@@ -483,7 +484,7 @@
        "to": null,
        "w": 112.0,
        "x": 188.0,
-       "y": 407.13
+       "y": 412.34
       },
       {
        "h": 84.0,
@@ -3298,11 +3299,11 @@
        "y": 691.22
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
-        "V2.2",
+        "2.2",
         "Connection"
        ],
        "shape": "State",
@@ -3586,7 +3587,7 @@
        "h": 56.0,
        "kind": "box",
        "lines": [
-        "LM-RELEASE.",
+        "LM_RELEASE",
         "Request"
        ],
        "shape": "Signal generation to lower layer",
@@ -3888,7 +3889,7 @@
         "Timer T1",
         "Expiry"
        ],
-       "shape": "Signal reception from upper layer",
+       "shape": "Signal reception from lower layer",
        "to": null,
        "w": 130.0,
        "x": 18.0,
@@ -5437,7 +5438,7 @@
        "h": 56.0,
        "kind": "box",
        "lines": [
-        "LM-SEIZE.",
+        "LM-SIEZE.",
         "Request"
        ],
        "shape": "Signal generation to lower layer",
@@ -7005,11 +7006,11 @@
        "y": 691.22
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
-        "V2.2",
+        "2.2",
         "Connection"
        ],
        "shape": "State",
@@ -7263,8 +7264,8 @@
        "kind": "box",
        "lines": [
         "Push Old I",
-        "Frame N(r) on",
-        "Queue"
+        "Frame N(r)",
+        "on Queue"
        ],
        "shape": "Internal Signal Generation",
        "to": null,
@@ -7310,11 +7311,11 @@
        "y": 658.0
       },
       {
-       "h": 48.0,
+       "h": 61.22,
        "kind": "term",
        "lines": [
         "5 Awaiting",
-        "V2.2",
+        "2.2",
         "Connection"
        ],
        "shape": "State",
