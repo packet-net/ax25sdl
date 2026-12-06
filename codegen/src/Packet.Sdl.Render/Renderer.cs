@@ -77,6 +77,20 @@ public static class Renderer
             if (!keep.Contains(Path.GetFileName(f))) File.Delete(f);
     }
 
+    /// <summary>Point a single-image figure's entry (e.g. Figure C1.1) in a
+    /// markdown document at <paramref name="image"/>, keeping its alt text
+    /// and caption. Image paths are relative to the document's folder.</summary>
+    public static void UpdateDocImage(string doc, string label, string image)
+    {
+        string raw = Encoding.UTF8.GetString(File.ReadAllBytes(doc));
+        var m = Regex.Match(raw, $@"(!\[Figure {Regex.Escape(label)} [^\]]*\]\()([^)]*)(\))");
+        if (!m.Success) throw new RenderException($"{doc}: no entry for Figure {label}");
+        string docDir = Path.GetDirectoryName(Path.GetFullPath(doc))!;
+        string href = Path.GetRelativePath(docDir, Path.GetFullPath(image)).Replace(Path.DirectorySeparatorChar, '/');
+        string updated = raw[..m.Groups[2].Index] + href + raw[(m.Groups[2].Index + m.Groups[2].Length)..];
+        if (updated != raw) File.WriteAllBytes(doc, Encoding.UTF8.GetBytes(updated));
+    }
+
     /// <summary>Rewrite one figure's entries in a markdown document: the run of
     /// image-plus-caption entries for, e.g., Figure C4.5 becomes one entry per
     /// generated page. Image paths are relative to the document's folder.

@@ -94,7 +94,7 @@ public sealed class BehaviourTests : IDisposable
         File.Exists(Path.Combine(outDir, "figc9.9a.svg")).Should().BeFalse();
         File.Exists(Path.Combine(outDir, "figc4.3b.svg")).Should().BeFalse();
         File.Exists(Path.Combine(outDir, "keep.txt")).Should().BeTrue();
-        Directory.GetFiles(outDir, "*.svg").Should().HaveCount(22);
+        Directory.GetFiles(outDir, "*.svg").Should().HaveCount(23); // 22 pages + Figure C1.1
     }
 
     // -- bad input --

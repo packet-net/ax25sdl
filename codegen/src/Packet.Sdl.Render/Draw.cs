@@ -46,7 +46,7 @@ public static class Draw
     }
 
     /// <summary>In-page connector: a small circle with the continuation's letter.</summary>
-    private static void Circle(List<string> @out, double cxv, double top, string? label, List<double> sizes)
+    internal static void Circle(List<string> @out, double cxv, double top, string? label, List<double> sizes)
     {
         double cy = top + CircleR;
         @out.Add($"<circle cx=\"{Fnum(cxv)}\" cy=\"{Fnum(cy)}\" r=\"{Fnum(CircleR)}\" fill=\"#FFFFFF\" stroke=\"#000000\"/>");
@@ -58,7 +58,7 @@ public static class Draw
     /// <summary>Python's str() of an optional string.</summary>
     public static string Py(string? s) => s ?? "None";
 
-    private static void Connector(List<string> @out, double cxv, double top, List<string> lines, List<double> sizes)
+    internal static void Connector(List<string> @out, double cxv, double top, List<string> lines, List<double> sizes)
     {
         double w = ConnW, h = ConnH;
         double x0 = cxv - w / 2, x1 = cxv + w / 2, yb = top + h * 0.62;

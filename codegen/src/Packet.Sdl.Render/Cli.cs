@@ -103,6 +103,19 @@ public static class Cli
         }
         if (full)
         {
+            // Figure C1.1, the symbol definitions, comes with a full run.
+            var (legend, minSize) = Legend.Render(pal);
+            string legendName = $"{Legend.Fig}.svg";
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, legendName), legend, new System.Text.UTF8Encoding(false));
+            pagesWritten.Add(legendName);
+            if (doc is not null) Renderer.UpdateDocImage(doc, "C1.1", Path.Combine(outDir, legendName));
+            stdout.WriteLine($"symbols: 1 page ({legendName})");
+            if (minSize * Layout.MmPerUnit / Layout.PtMm < Layout.MinFontPt - 1e-6)
+            {
+                stderr.WriteLine("  error: symbol definitions: text below the minimum size");
+                rc = 1;
+            }
             // A full run leaves the output folders holding exactly its output,
             // so pages of a figure that no longer exists go too.
             Renderer.Prune(outDir, "*.svg", pagesWritten);

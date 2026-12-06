@@ -49,6 +49,13 @@ public sealed class GoldenTests
     public static TheoryData<string> Stems() => [.. StemList()];
 
     [Fact]
+    public void Symbol_definitions_match_golden()
+    {
+        var (svg, _) = Legend.Render(Pal.Value);
+        svg.Should().Be(File.ReadAllText(Path.Combine(GoldenDir, "svg", Legend.Fig + ".svg")));
+    }
+
+    [Fact]
     public void Every_figure_has_a_golden()
     {
         StemList().Should().BeEquivalentTo(

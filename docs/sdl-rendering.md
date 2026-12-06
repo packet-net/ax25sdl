@@ -99,7 +99,7 @@ review aid grounded in the drawn figure; the graphml stays canonical.
 dotnet run --project codegen/src/Packet.Sdl.Render -- -o OUT [--layout-json DIR] [--doc MD] [state ...]
 ```
 
-`-o` is required. A run over every state leaves `OUT` holding exactly that run's pages, so give it a folder of its own. `--doc` rewrites a markdown document's figure entries, with image paths relative to the document's folder.
+`-o` is required. A run over every state leaves `OUT` holding exactly that run's pages, so give it a folder of its own. A run over every state also writes `figc1.1.svg`, Figure C1.1 (the SDL symbol definitions), drawn by the same code with an example of each symbol the pages use. `--doc` rewrites a markdown document's figure entries, and points its Figure C1.1 entry at that file, with image paths relative to the document's folder.
 
 The tests in `codegen/tests/Packet.Sdl.Render.Tests` compare every page and layout with the goldens in `Golden/`. After a submodule pin bump that changes the transcriptions, regenerate them from the repo root:
 
