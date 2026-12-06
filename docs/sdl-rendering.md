@@ -96,7 +96,7 @@ review aid grounded in the drawn figure; the graphml stays canonical.
 `codegen/src/Packet.Sdl.Render` draws every state and subroutine page of every machine (`spec-sdl/v2.2-errata/*/yaml/*.sdl.yaml`) as printed SDL pages (A4 landscape SVG), with its own layout. It began as a C# port of ax25spec `tools/render/render_model.py` and is now the reference.
 
 ```sh
-dotnet run --project codegen/src/Packet.Sdl.Render -- -o OUT [--layout-json DIR] [--doc MD] [machine/stem ...]
+dotnet run --project codegen/src/Packet.Sdl.Render -- -o OUT [--layout-json DIR] [--whole DIR] [--doc MD] [machine/stem ...]
 ```
 
 A stem names one transcription, e.g. `data-link/timer_recovery`; its layout dump is `data-link.timer_recovery.layout.json`.
@@ -107,10 +107,12 @@ A figure that fits on one page is `figc4.3.svg`; longer ones are `figc4.5a.svg`,
 
 `-o` is required. A run over every transcription removes figure pages in `OUT` that it did not write and leaves every other file alone, so `OUT` can be a document's media folder. It also writes `figc1.1.svg`, Figure C1.1 (the SDL symbol definitions), drawn by the same code with an example of each symbol the pages use. `--doc` rewrites a markdown document's figure entries, keeping the document's own caption wording (taken from the figure's first entry), writing the number canonically (`C6.1`, not `C-6.1`), and adding page letters and " (Continued)" for figures of several pages. It points the Figure C1.1 entry at that file. Image paths are relative to the document's folder.
 
-The tests in `codegen/tests/Packet.Sdl.Render.Tests` compare every page and layout with the goldens in `Golden/`. After a submodule pin bump that changes the transcriptions, regenerate them from the repo root:
+`--whole DIR` also writes each figure as one canvas for a web viewer with pan and zoom: `DIR/figc4.5.svg` and `DIR/figc4.5.json`. The layout is the pages' with the limits lifted: no height cuts, every event column in one row under one bus, no off-page connectors (joins that cannot be routed still become lettered circles). The SVG is in layout units, its root carries `data-figure`, and every id it defines is prefixed with the figure id, so several can be inlined in one HTML page. Each event head is wrapped in `<g id="figc4.5-ev-I_received">` (`figc4.7-sub-Establish_Data_Link` on a subroutine page). A terminal links to its state's figure (`#sdl-figc4.4`), and a subroutine call whose text equals a subroutine's label (whitespace and case aside) links to its start (`#sdl-figc4.7-sub-Establish_Data_Link`); links reach only figures in the same run, and an unmatched call is printed as a note. The JSON gives the title, the viewBox and each anchor's box. The whole layout passes the same checks as the pages. A full run removes stale `figc*.svg` and `figc*.json` from `DIR`.
+
+The tests in `codegen/tests/Packet.Sdl.Render.Tests` compare every page, layout and whole-state drawing with the goldens in `Golden/`. After a submodule pin bump that changes the transcriptions, regenerate them from the repo root:
 
 ```sh
-dotnet run --project codegen/src/Packet.Sdl.Render -- -o codegen/tests/Packet.Sdl.Render.Tests/Golden/svg --layout-json codegen/tests/Packet.Sdl.Render.Tests/Golden/layout
+dotnet run --project codegen/src/Packet.Sdl.Render -- -o codegen/tests/Packet.Sdl.Render.Tests/Golden/svg --layout-json codegen/tests/Packet.Sdl.Render.Tests/Golden/layout --whole codegen/tests/Packet.Sdl.Render.Tests/Golden/whole
 ```
 
 Review the change as an SVG diff and commit it with the bump.

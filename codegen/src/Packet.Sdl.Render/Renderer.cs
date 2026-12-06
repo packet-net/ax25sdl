@@ -22,6 +22,53 @@ public sealed record Rendering(
     List<List<Piece>> Pages,
     List<PageResult> Results);
 
+/// <summary>One figure as a single canvas, for a web viewer. Unlinked holds
+/// subroutine calls whose text matches no subroutine's label.</summary>
+public sealed record Whole(string Fig, string Svg, string Json, List<string> Errors, List<string> Unlinked);
+
+/// <summary>Where links from a whole-state drawing go: each (machine, state)
+/// to its figure, and each machine's subroutines by drawn label.</summary>
+public sealed class LinkIndex
+{
+    private readonly Dictionary<(string Machine, string State), (string Fig, string Title)> states = [];
+    private readonly Dictionary<string, List<(string Fig, string Name, string Label)>> subs = [];
+
+    public static LinkIndex Build(IEnumerable<Model> models)
+    {
+        var ix = new LinkIndex();
+        foreach (var m in models)
+        {
+            if (!m.Subroutines)
+            {
+                ix.states.TryAdd((m.Machine, m.State), (m.Figure, Names.FigureTitle(m)));
+                continue;
+            }
+            if (!ix.subs.TryGetValue(m.Machine, out var l)) ix.subs[m.Machine] = l = [];
+            foreach (var t in m.Transitions)
+                if (!l.Any(x => x.Fig == m.Figure && x.Name == t.On))
+                    l.Add((m.Figure, t.On, Names.Display(t.OnLabel)));
+        }
+        return ix;
+    }
+
+    public (string Fig, string Title)? State(string machine, string state)
+        => states.TryGetValue((machine, state), out var v) ? v : null;
+
+    /// <summary>The subroutine a call's text names: equal to its drawn label
+    /// once whitespace is collapsed and case ignored, else null.</summary>
+    public (string Fig, string Name, string Label)? Subroutine(string machine, string call)
+    {
+        if (!subs.TryGetValue(machine, out var l)) return null;
+        string want = Fold(call);
+        foreach (var x in l)
+            if (Fold(x.Label) == want) return x;
+        return null;
+    }
+
+    private static string Fold(string s)
+        => string.Join(" ", s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+}
+
 public static class Renderer
 {
     public const string PaletteFile = "ax25-sdl-all-shapes.graphml";
@@ -72,6 +119,83 @@ public static class Renderer
         var written = r.Results.Select((p, i) => (names[i], p.Svg)).ToList();
         return new Figure(fig, r.Model, written, json, errors, notes);
     }
+
+    /// <summary>An id fragment from a name: anything outside [A-Za-z0-9_-] becomes '_'.</summary>
+    public static string IdPart(string s)
+        => new([.. s.Select(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' ? c : '_')]);
+
+    private static string OneLine(IEnumerable<string> lines)
+        => string.Join(" ", string.Join(" ", lines).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>Lay a figure out as one canvas: no height cuts, every event
+    /// column in one row under one bus, continuations (unroutable joins) on
+    /// the same canvas. Checked as the pages are.</summary>
+    public static Whole RenderWhole(string yamlPath, Palette pal, LinkIndex links)
+    {
+        var model = Model.Load(yamlPath);
+        var (events, pieces, roots) = Layout.BuildState(model, double.PositiveInfinity);
+        var pages = Layout.Paginate(pieces, roots, double.PositiveInfinity, double.PositiveInfinity);
+        string fig = model.Figure;
+        var anchors = new Dictionary<N, string>();
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (on, head) in events)
+        {
+            string id = $"{fig}-{(model.Subroutines ? "sub" : "ev")}-{IdPart(on)}";
+            for (int k = 2; !used.Add(id); k++) id = $"{fig}-{(model.Subroutines ? "sub" : "ev")}-{IdPart(on)}-{k}";
+            anchors[head] = id;
+        }
+        var unlinked = new List<string>();
+        string subShape = Flow.ActionShape["subroutine"];
+        (string, string)? Link(N n)
+        {
+            if (n.Kind == "term" && n.NextState is not null)
+                return links.State(model.Machine, n.NextState) is { } st ? ($"#sdl-{st.Fig}", st.Title) : null;
+            if (n.Kind == "box" && n.Shape == subShape)
+            {
+                string call = OneLine(n.Lines);
+                if (links.Subroutine(model.Machine, call) is { } sub)
+                    return ($"#sdl-{sub.Fig}-sub-{IdPart(sub.Name)}", sub.Label);
+                if (!unlinked.Contains(call)) unlinked.Add(call);
+            }
+            return null;
+        }
+        var whole = new WholeDraw { Fig = fig, Anchors = anchors, Link = Link };
+        var page = Draw.RenderPage(pal, model, pages, 1, roots, whole);
+        var r = new Rendering(model, events, pieces, roots, pages, [page]);
+        var (errors, _) = Checks.Check(r);
+        if (pages.Count != 1) errors.Add($"{pages.Count} pages, not one");
+        errors = [.. errors.Select(e => "whole: " + (e.StartsWith("page 1: ", StringComparison.Ordinal) ? e[8..] : e))];
+
+        var order = events.Select((e, i) => (e.Head, i)).ToDictionary(x => x.Head, x => x.i);
+        var placed = whole.Placed.OrderBy(a => order[a.Head]).ToList();
+        string title = Names.FigureTitle(model);
+        var ci = CultureInfo.InvariantCulture;
+        static string Num(double v) => Svg.Round2(v + 0.0).ToString("R", CultureInfo.InvariantCulture);
+        // Hand-written JSON: fixed key order, one anchor per line.
+        var sb = new StringBuilder();
+        sb.Append("{\n");
+        sb.Append(ci, $"  \"figure\": {Json(fig)},\n");
+        sb.Append(ci, $"  \"title\": {Json(title)},\n");
+        var vb = page.ViewBox!.Value;
+        sb.Append(ci, $"  \"viewBox\": [{Num(vb.X)}, {Num(vb.Y)}, {Num(vb.W)}, {Num(vb.H)}],\n");
+        sb.Append("  \"anchors\": [");
+        for (int i = 0; i < placed.Count; i++)
+        {
+            var a = placed[i];
+            sb.Append(i == 0 ? "\n" : ",\n");
+            sb.Append(ci, $"    {{\"id\": {Json(a.Id)}, \"label\": {Json(OneLine(a.Head.Lines))}, " +
+                          $"\"x\": {Num(a.X)}, \"y\": {Num(a.Y)}, \"w\": {Num(a.W)}, \"h\": {Num(a.H)}}}");
+        }
+        sb.Append(placed.Count > 0 ? "\n  ]\n}\n" : "]\n}\n");
+        return new Whole(fig, page.Svg, sb.ToString(), errors, unlinked);
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions JsonText = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private static string Json(string s) => System.Text.Json.JsonSerializer.Serialize(s, JsonText);
 
     /// <summary>Write a figure's pages, removing pages left over from a longer
     /// earlier run of the same figure.</summary>

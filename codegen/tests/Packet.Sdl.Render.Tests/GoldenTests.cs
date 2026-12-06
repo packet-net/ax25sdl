@@ -8,9 +8,9 @@ namespace Packet.Sdl.Render.Tests;
 // C# port reproduced byte for byte; the C# tool is now the reference.
 //
 // After a submodule pin bump that changes the transcriptions, regenerate them
-// from the repo root (a full run replaces both folders, stale pages removed):
+// from the repo root (a full run replaces all three folders, stale files removed):
 //
-//   dotnet run --project codegen/src/Packet.Sdl.Render -- -o codegen/tests/Packet.Sdl.Render.Tests/Golden/svg --layout-json codegen/tests/Packet.Sdl.Render.Tests/Golden/layout
+//   dotnet run --project codegen/src/Packet.Sdl.Render -- -o codegen/tests/Packet.Sdl.Render.Tests/Golden/svg --layout-json codegen/tests/Packet.Sdl.Render.Tests/Golden/layout --whole codegen/tests/Packet.Sdl.Render.Tests/Golden/whole
 //
 // then review the change as an SVG diff and commit it with the bump.
 
@@ -40,6 +40,22 @@ public sealed class GoldenTests
             if (!Cache.TryGetValue(stem, out var f))
                 Cache[stem] = f = Renderer.RenderState(Renderer.YamlPath(SpecSdl, stem), Pal.Value);
             return f;
+        }
+    }
+
+    /// <summary>Links over every transcription, as a full run makes them.</summary>
+    internal static readonly Lazy<LinkIndex> Links = new(() =>
+        LinkIndex.Build(StemList().Select(s => Model.Load(Renderer.YamlPath(SpecSdl, s)))));
+
+    private static readonly Dictionary<string, Whole> WholeCache = [];
+
+    internal static Whole RenderWhole(string stem)
+    {
+        lock (WholeCache)
+        {
+            if (!WholeCache.TryGetValue(stem, out var w))
+                WholeCache[stem] = w = Renderer.RenderWhole(Renderer.YamlPath(SpecSdl, stem), Pal.Value, Links.Value);
+            return w;
         }
     }
 
@@ -101,6 +117,39 @@ public sealed class GoldenTests
     public void Checks_pass(string stem)
     {
         Render(stem).Errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Every_figure_has_a_whole_golden()
+    {
+        var figs = StemList().Select(s => RenderWhole(s).Fig).ToList();
+        Directory.GetFiles(Path.Combine(GoldenDir, "whole")).Select(Path.GetFileName).Should().BeEquivalentTo(
+            figs.SelectMany(f => new[] { f + ".svg", f + ".json" }));
+    }
+
+    [Theory]
+    [MemberData(nameof(Stems))]
+    public void Whole_is_byte_identical_to_the_golden(string stem)
+    {
+        var w = RenderWhole(stem);
+        foreach (var (ext, got) in new[] { (".svg", w.Svg), (".json", w.Json) })
+        {
+            string want = File.ReadAllText(Path.Combine(GoldenDir, "whole", w.Fig + ext));
+            if (got != want)
+            {
+                int at = 0;
+                while (at < got.Length && at < want.Length && got[at] == want[at]) at++;
+                int line = want[..at].Count(c => c == '\n') + 1;
+                Assert.Fail($"{w.Fig}{ext} differs from line {line}:\n want: {Around(want, at)}\n  got: {Around(got, at)}");
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Stems))]
+    public void Whole_checks_pass(string stem)
+    {
+        RenderWhole(stem).Errors.Should().BeEmpty();
     }
 
     private static string Around(string s, int at)
