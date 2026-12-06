@@ -204,7 +204,7 @@ public static class Layout
         var stack = new Stack<N>();
         // Python's stack is list(reversed(heads)) popped from the end: heads[0] first.
         for (int i = p.Heads.Count - 1; i >= 0; i--) stack.Push(p.Heads[i]);
-        var outOf = new Dictionary<(N, string?), N>();
+        var outOf = new Dictionary<(N, string?, N), N>();
         while (stack.Count > 0)
         {
             var n = stack.Pop();
@@ -215,10 +215,10 @@ public static class Layout
             {
                 if (roots.TryGetValue(c, out var owner) && owner != p)
                 {
-                    if (!outOf.TryGetValue((n, lb), out var stub))
+                    if (!outOf.TryGetValue((n, lb, c), out var stub))
                     {
                         stub = new N("conn_out", [], null) { Ref = c };
-                        outOf[(n, lb)] = stub;
+                        outOf[(n, lb, c)] = stub;
                     }
                     kids.Add((lb, stub));
                 }
@@ -643,6 +643,8 @@ public static class Layout
 
         foreach (var pc in pieces)
             if (!pc.Cont) Emit(pc);
+        // Anything no event leads to still gets a page.
+        foreach (var pc in pieces) Emit(pc);
 
         // Room left after the margins and the bus's off-page connector.
         const double usable = AreaW - 2 * PieceGap - ConnH - 50;

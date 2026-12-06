@@ -55,7 +55,7 @@ public static class Checks
                 while (b != n.LoopEnd)
                 {
                     body.AddRange(b.Steps);
-                    b = b.PKids![0].C;
+                    b = b.Kids[0].C; // the model's chain, whatever page it is on
                 }
                 var acc2 = new List<string>(acc) { LoopStep(n.LoopEnd.LoopTest!, body) };
                 foreach (var (_, c) in n.LoopEnd.PKids!) Go(c, acc2, on);
