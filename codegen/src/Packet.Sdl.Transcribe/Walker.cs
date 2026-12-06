@@ -23,10 +23,17 @@ public static class Walker
             .OrderBy(p => p.Node.X)
             .ToList();
 
+        // Every state symbol's text as drawn, by the state name it resolves to,
+        // so each transition can record its terminal's label.
+        var stateLabels = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var n in graph.Nodes.Where(n => n.ShapeClass == "State").OrderBy(n => n.Y).ThenBy(n => n.X))
+            stateLabels.TryAdd(ParseStateName(n.Label), CollapseLabel(n.Label));
+
         var page = new SdlPage
         {
             Machine = machine,
             State = state,
+            StateLabel = CollapseLabel(entry.Label),
             Source = new PageSource
             {
                 Spec = Packet.Sdl.IR.AnnexC.Spec,
@@ -52,6 +59,8 @@ public static class Walker
             {
                 if (!page.Save.Contains(triggerEvent))
                     page.Save.Add(triggerEvent);
+                page.SaveColumns.Add(new SaveColumn(triggerIndex, triggerEvent,
+                    EventResolver.NormaliseTriggerLabel(triggerNode.Label), TriggerKind(triggerNode)));
                 continue;
             }
 
@@ -76,7 +85,9 @@ public static class Walker
             // colliding group's paths forward and find the first path element
             // that differs; append a sanitised form to the id so consumers
             // can map the id back to a figure-recognisable element.
-            foreach (var t in DisambiguateColliding(perTriggerTransitions, triggerEvent, EventResolver.NormaliseTriggerLabel(triggerNode.Label)))
+            var triggerKind = TriggerKind(triggerNode);
+            foreach (var t in DisambiguateColliding(perTriggerTransitions, triggerEvent,
+                         EventResolver.NormaliseTriggerLabel(triggerNode.Label), triggerKind, stateLabels))
                 page.Transitions.Add(t);
         }
 
@@ -121,7 +132,8 @@ public static class Walker
     /// </summary>
     private static IEnumerable<Transition> DisambiguateColliding(
         List<(string BaseId, string Next, List<PathStep> Path)> raw,
-        string triggerEvent, string triggerLabel)
+        string triggerEvent, string triggerLabel, string triggerKind,
+        Dictionary<string, string> stateLabels)
     {
         // Group by base id, then within each colliding group derive a
         // suffix from the first path element that distinguishes them.
@@ -152,7 +164,11 @@ public static class Walker
                 Id = id,
                 On = triggerEvent,
                 OnLabel = triggerLabel,
+                OnKind = triggerKind,
                 Next = next,
+                NextLabel = next == UndefinedSentinel ? "UNDEFINED ON DIAGRAM"
+                    : stateLabels.TryGetValue(next, out var drawn) ? drawn
+                    : throw new InvalidDataException($"no state symbol drawn for next state '{next}'"),
             };
             t.Path.AddRange(path);
             return t;
@@ -629,6 +645,21 @@ public static class Walker
         }
         return lower;
     }
+
+    /// <summary>A symbol's text with line breaks and runs of spaces collapsed.</summary>
+    internal static string CollapseLabel(string label) =>
+        Regex.Replace(label, @"\s+", " ").Trim();
+
+    /// <summary>The trigger symbol's d5 shape class as the transcription's
+    /// on_kind. Any other shape under the state symbol is an error.</summary>
+    private static string TriggerKind(GraphmlNode trigger) => trigger.ShapeClass.ToLowerInvariant() switch
+    {
+        "signal reception from upper layer" => "signal_upper",
+        "signal reception from lower layer" => "signal_lower",
+        "internal signal reception" => "internal_in",
+        _ => throw new InvalidDataException(
+            $"trigger {trigger.Id} ('{trigger.Label}') has shape '{trigger.ShapeClass}', not a signal reception"),
+    };
 
     private static string ParseStateName(string label)
     {

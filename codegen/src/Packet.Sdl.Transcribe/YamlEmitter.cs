@@ -28,6 +28,7 @@ public static class YamlEmitter
 
         sb.AppendLine(Inv, $"machine: {page.Machine}");
         sb.AppendLine(Inv, $"state: {page.State}");
+        sb.AppendLine(Inv, $"state_label: {YamlQuote(page.StateLabel)}");
         if (page.Coverage != "complete")
             sb.AppendLine(Inv, $"coverage: {page.Coverage}");
 
@@ -48,6 +49,10 @@ public static class YamlEmitter
             sb.AppendLine("save:");
             foreach (var ev in page.Save)
                 sb.AppendLine(Inv, $"  - {ev}");
+            sb.AppendLine();
+            sb.AppendLine("save_columns:");
+            foreach (var c in page.SaveColumns)
+                sb.AppendLine(Inv, $"  - {{ column: {c.Column}, on: {c.On}, on_label: {YamlQuote(c.OnLabel)}, on_kind: {c.OnKind} }}");
         }
 
         if (page.Decisions.Count > 0)
@@ -73,6 +78,7 @@ public static class YamlEmitter
             sb.AppendLine(Inv, $"    on: {t.On}");
             if (!string.IsNullOrEmpty(t.OnLabel))
                 sb.AppendLine(Inv, $"    on_label: {YamlQuote(t.OnLabel)}");
+            sb.AppendLine(Inv, $"    on_kind: {t.OnKind}");
             if (t.Path.Count == 0)
             {
                 sb.AppendLine("    path: []");
@@ -84,6 +90,7 @@ public static class YamlEmitter
                     AppendStep(sb, "      ", step);
             }
             sb.AppendLine(Inv, $"    next: {t.Next}");
+            sb.AppendLine(Inv, $"    next_label: {YamlQuote(t.NextLabel)}");
         }
 
         return sb.ToString();
@@ -115,6 +122,7 @@ public static class YamlEmitter
         {
             sb.AppendLine();
             sb.AppendLine(Inv, $"  - name: {sub.Name}");
+            sb.AppendLine(Inv, $"    label: {YamlQuote(sub.Label)}");
             if (sub.Decisions.Count > 0)
             {
                 sb.AppendLine("    decisions:");
