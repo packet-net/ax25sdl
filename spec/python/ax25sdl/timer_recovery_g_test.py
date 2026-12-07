@@ -1102,7 +1102,7 @@ def test_t22_i_received_yes_yes_yes_no_yes_yes() -> None:
     assert t.actions[5].kind == ActionKind.PROCESSING
     assert t.actions[6].verb == "DL_DATA_indication"
     assert t.actions[6].kind == ActionKind.SIGNAL_UPPER
-    assert t.actions[7].verb == "V(r) := V(r) - 1"
+    assert t.actions[7].verb == "V(r) := V(r) + 1"
     assert t.actions[7].kind == ActionKind.PROCESSING
     assert t.actions[8].verb == "F := 1"
     assert t.actions[8].kind == ActionKind.PROCESSING
@@ -1138,7 +1138,7 @@ def test_t22_i_received_yes_yes_yes_no_yes_no_yes() -> None:
     assert t.actions[5].kind == ActionKind.PROCESSING
     assert t.actions[6].verb == "DL_DATA_indication"
     assert t.actions[6].kind == ActionKind.SIGNAL_UPPER
-    assert t.actions[7].verb == "V(r) := V(r) - 1"
+    assert t.actions[7].verb == "V(r) := V(r) + 1"
     assert t.actions[7].kind == ActionKind.PROCESSING
 
 
@@ -1166,7 +1166,7 @@ def test_t22_i_received_yes_yes_yes_no_yes_no_no() -> None:
     assert t.actions[5].kind == ActionKind.PROCESSING
     assert t.actions[6].verb == "DL_DATA_indication"
     assert t.actions[6].kind == ActionKind.SIGNAL_UPPER
-    assert t.actions[7].verb == "V(r) := V(r) - 1"
+    assert t.actions[7].verb == "V(r) := V(r) + 1"
     assert t.actions[7].kind == ActionKind.PROCESSING
     assert t.actions[8].verb == "set_acknowledge_pending"
     assert t.actions[8].kind == ActionKind.PROCESSING

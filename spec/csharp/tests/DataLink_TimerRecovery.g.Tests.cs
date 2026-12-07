@@ -942,7 +942,7 @@ public class DataLink_TimerRecovery_GeneratedTests
         t.Actions[5].Kind.Should().Be(ActionKind.Processing);
         t.Actions[6].Verb.Should().Be(Ax25ActionVerb.DLDATAIndication);
         t.Actions[6].Kind.Should().Be(ActionKind.SignalUpper);
-        t.Actions[7].Verb.Should().Be(Ax25ActionVerb.VRAssignVR1);
+        t.Actions[7].Verb.Should().Be(Ax25ActionVerb.VRAssignVRPlus1);
         t.Actions[7].Kind.Should().Be(ActionKind.Processing);
         t.Actions[8].Verb.Should().Be(Ax25ActionVerb.FAssign1);
         t.Actions[8].Kind.Should().Be(ActionKind.Processing);
@@ -975,7 +975,7 @@ public class DataLink_TimerRecovery_GeneratedTests
         t.Actions[5].Kind.Should().Be(ActionKind.Processing);
         t.Actions[6].Verb.Should().Be(Ax25ActionVerb.DLDATAIndication);
         t.Actions[6].Kind.Should().Be(ActionKind.SignalUpper);
-        t.Actions[7].Verb.Should().Be(Ax25ActionVerb.VRAssignVR1);
+        t.Actions[7].Verb.Should().Be(Ax25ActionVerb.VRAssignVRPlus1);
         t.Actions[7].Kind.Should().Be(ActionKind.Processing);
     }
 
@@ -1000,7 +1000,7 @@ public class DataLink_TimerRecovery_GeneratedTests
         t.Actions[5].Kind.Should().Be(ActionKind.Processing);
         t.Actions[6].Verb.Should().Be(Ax25ActionVerb.DLDATAIndication);
         t.Actions[6].Kind.Should().Be(ActionKind.SignalUpper);
-        t.Actions[7].Verb.Should().Be(Ax25ActionVerb.VRAssignVR1);
+        t.Actions[7].Verb.Should().Be(Ax25ActionVerb.VRAssignVRPlus1);
         t.Actions[7].Kind.Should().Be(ActionKind.Processing);
         t.Actions[8].Verb.Should().Be(Ax25ActionVerb.SetAcknowledgePending);
         t.Actions[8].Kind.Should().Be(ActionKind.Processing);

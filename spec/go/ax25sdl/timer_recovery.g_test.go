@@ -2683,8 +2683,8 @@ func TestDataLinkTimerRecovery_t22_i_received_yes_yes_yes_no_yes_yes(t *testing.
 	if tx.Actions[6].Kind != SignalUpper {
 		t.Errorf("Actions[6].Kind = %v, want SignalUpper", tx.Actions[6].Kind)
 	}
-	if tx.Actions[7].Verb != "V(r) := V(r) - 1" {
-		t.Errorf("Actions[7].Verb = %q, want %q", tx.Actions[7].Verb, "V(r) := V(r) - 1")
+	if tx.Actions[7].Verb != "V(r) := V(r) + 1" {
+		t.Errorf("Actions[7].Verb = %q, want %q", tx.Actions[7].Verb, "V(r) := V(r) + 1")
 	}
 	if tx.Actions[7].Kind != Processing {
 		t.Errorf("Actions[7].Kind = %v, want Processing", tx.Actions[7].Kind)
@@ -2780,8 +2780,8 @@ func TestDataLinkTimerRecovery_t22_i_received_yes_yes_yes_no_yes_no_yes(t *testi
 	if tx.Actions[6].Kind != SignalUpper {
 		t.Errorf("Actions[6].Kind = %v, want SignalUpper", tx.Actions[6].Kind)
 	}
-	if tx.Actions[7].Verb != "V(r) := V(r) - 1" {
-		t.Errorf("Actions[7].Verb = %q, want %q", tx.Actions[7].Verb, "V(r) := V(r) - 1")
+	if tx.Actions[7].Verb != "V(r) := V(r) + 1" {
+		t.Errorf("Actions[7].Verb = %q, want %q", tx.Actions[7].Verb, "V(r) := V(r) + 1")
 	}
 	if tx.Actions[7].Kind != Processing {
 		t.Errorf("Actions[7].Kind = %v, want Processing", tx.Actions[7].Kind)
@@ -2853,8 +2853,8 @@ func TestDataLinkTimerRecovery_t22_i_received_yes_yes_yes_no_yes_no_no(t *testin
 	if tx.Actions[6].Kind != SignalUpper {
 		t.Errorf("Actions[6].Kind = %v, want SignalUpper", tx.Actions[6].Kind)
 	}
-	if tx.Actions[7].Verb != "V(r) := V(r) - 1" {
-		t.Errorf("Actions[7].Verb = %q, want %q", tx.Actions[7].Verb, "V(r) := V(r) - 1")
+	if tx.Actions[7].Verb != "V(r) := V(r) + 1" {
+		t.Errorf("Actions[7].Verb = %q, want %q", tx.Actions[7].Verb, "V(r) := V(r) + 1")
 	}
 	if tx.Actions[7].Kind != Processing {
 		t.Errorf("Actions[7].Kind = %v, want Processing", tx.Actions[7].Kind)

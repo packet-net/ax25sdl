@@ -138,20 +138,36 @@ public class CalibrationTests(ITestOutputHelper output)
         srejs.Should().BeGreaterThan(8, "the witness path is the runaway: far more SREJs than a window of 4 could ever need");
     }
 
-    // ─── #47: TimerRecovery drain loop decrements V(r) ────────────────
+    // --- #47: TimerRecovery drain loop decremented V(r) (fixed by ax25spec#107) ---
+    //
+    // The three Defect47_* rows run on fixtures/tables-47-reverted (the current
+    // tables with the fix taken out) and must still fire; the Fixed47_* rows run
+    // the same scenarios on the current tables, where #47 no longer shows.
+
+    private static ExplorerOptions Scenario47RcOff(string tables) => new()
+    {
+        TablesDir = tables, FramesAb = 2, FramesBa = 1, K = 4, Srej = true, Budget = 3, Faults = FaultKinds.Drop,
+        Invariants = Invariants.Default & ~Invariants.RejectCoherence,
+    };
+
+    private static ExplorerOptions Scenario47K2(string tables) => new()
+    {
+        TablesDir = tables, FramesAb = 1, FramesBa = 3, K = 2, Srej = true, Budget = 2, Faults = FaultKinds.Drop,
+    };
+
+    private static ExplorerOptions Scenario47RcOn(string tables) => new()
+    {
+        TablesDir = tables, FramesAb = 2, FramesBa = 1, K = 4, Srej = true, Budget = 3, Faults = FaultKinds.Drop,
+    };
 
     [Fact]
-    public void Defect47_Current_Tables_Timer_Recovery_Drain_Re_Delivers_A_Frame()
+    public void Defect47_Reverted_Tables_Timer_Recovery_Drain_Re_Delivers_A_Frame()
     {
-        // Bidirectional so the receiver can be in TimerRecovery with a stored
-        // frame when the missing one lands. Reject coherence is off because
-        // the go-back-N retransmission that a poll answer triggers re-presents
-        // the stored frame and the #42 arm SREJs it first (shorter path).
-        var result = Run(new ExplorerOptions
-        {
-            TablesDir = Fixtures.CurrentDir, FramesAb = 2, FramesBa = 1, K = 4, Srej = true, Budget = 3, Faults = FaultKinds.Drop,
-            Invariants = Invariants.Default & ~Invariants.RejectCoherence,
-        });
+        // d47-rc-off. Bidirectional so the receiver can be in TimerRecovery with
+        // a stored frame when the missing one lands. Reject coherence is off
+        // because the go-back-N retransmission that a poll answer triggers
+        // re-presents the stored frame and the #42 arm SREJs it first (shorter path).
+        var result = Run(Scenario47RcOff(Fixtures.Reverted47Dir));
         result.Outcome.Should().Be(Outcome.Violation);
         result.Violation!.Kind.Should().Be(Invariants.Delivery);
         result.Violation.Station.Should().Be(Station.B);
@@ -162,15 +178,12 @@ public class CalibrationTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Defect47_At_K2_Fires_With_Every_Invariant_On()
+    public void Defect47_Reverted_Tables_At_K2_Fire_With_Every_Invariant_On()
     {
-        // At k = 2 a second out-of-sequence frame is outside the receive window
-        // and discarded, so the #42 arm is unreachable and nothing masks the
-        // drain-loop decrement: the same duplicate delivery, all checks on.
-        var result = Run(new ExplorerOptions
-        {
-            TablesDir = Fixtures.CurrentDir, FramesAb = 1, FramesBa = 3, K = 2, Srej = true, Budget = 2, Faults = FaultKinds.Drop,
-        });
+        // d47-k2. At k = 2 a second out-of-sequence frame is outside the receive
+        // window and discarded, so the #42 arm is unreachable and nothing masks
+        // the drain-loop decrement: the same duplicate delivery, all checks on.
+        var result = Run(Scenario47K2(Fixtures.Reverted47Dir));
         result.Outcome.Should().Be(Outcome.Violation);
         result.Violation!.Kind.Should().Be(Invariants.Delivery);
         result.Violation.Station.Should().Be(Station.A);
@@ -181,16 +194,64 @@ public class CalibrationTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Defect47_With_Reject_Coherence_On_The_Defect42_Arm_Fires_First()
+    public void Defect47_Reverted_Tables_With_Reject_Coherence_On_The_Defect42_Arm_Fires_First()
     {
-        var result = Run(new ExplorerOptions
-        {
-            TablesDir = Fixtures.CurrentDir, FramesAb = 2, FramesBa = 1, K = 4, Srej = true, Budget = 3, Faults = FaultKinds.Drop,
-        });
+        // d47-rc-on
+        var result = Run(Scenario47RcOn(Fixtures.Reverted47Dir));
         result.Outcome.Should().Be(Outcome.Violation);
         result.Violation!.Kind.Should().Be(Invariants.RejectCoherence);
         result.Violation.Message.Should().Contain("already holds I(ns=1)");
         result.CounterexampleLength.Should().BeLessThan(20);
+    }
+
+    [Fact]
+    public void Fixed47_Current_Tables_With_Reject_Coherence_Off_Reach_The_Defect42_Runaway()
+    {
+        // d47-current-rc-off. With the drain incrementing V(r) there is no
+        // duplicate delivery; what the scenario finds instead is #42's runaway
+        // in Connected (as d42-rc-off), which #47 used to cut short.
+        var result = Run(Scenario47RcOff(Fixtures.CurrentDir));
+        result.Outcome.Should().Be(Outcome.Violation);
+        result.Violation!.Kind.Should().Be(Invariants.SequenceSanity);
+        result.Violation.Station.Should().Be(Station.B);
+        result.Violation.Message.Should().Contain("SREJ exception count");
+        result.CounterexampleLength.Should().Be(25);
+    }
+
+    [Fact]
+    public void Fixed47_Current_Tables_At_K2_End_In_H1()
+    {
+        // d47-current-k2. Everything is delivered once; the run ends with A
+        // stranded in TimerRecovery with T1 stopped, #91 (H1), as tr-rej does.
+        var result = Run(Scenario47K2(Fixtures.CurrentDir));
+        result.Outcome.Should().Be(Outcome.Violation);
+        result.Violation!.Kind.Should().Be(Invariants.Deadlock);
+        result.Trace[^1].SummaryA.Should().StartWith("TimerRecovery");
+        result.CounterexampleLength.Should().Be(17);
+    }
+
+    [Fact]
+    public void Fixed47_Current_Tables_At_K2_Are_Clean_With_Timer_Recovery_Counted_As_Quiescent()
+    {
+        // d47-current-k2-trq: the H1 control (as h1-tr-quiescent). With H1 set
+        // aside every check is clean, so nothing on the current tables
+        // re-delivers a drained frame.
+        var result = Run(Scenario47K2(Fixtures.CurrentDir) with { TimerRecoveryIsQuiescent = true });
+        result.Outcome.Should().Be(Outcome.NoViolation);
+        result.FiredTransitions.Should().Contain("TimerRecovery/t22_i_received_yes_yes_yes_no_yes_no_yes", "the drain arm is reached");
+        result.StatesExplored.Should().Be(1411);
+    }
+
+    [Fact]
+    public void Fixed47_Current_Tables_With_Reject_Coherence_On_Still_Fire_Defect42()
+    {
+        // d47-current-rc-on: #42 is still open and fires first, as before.
+        var result = Run(Scenario47RcOn(Fixtures.CurrentDir));
+        result.Outcome.Should().Be(Outcome.Violation);
+        result.Violation!.Kind.Should().Be(Invariants.RejectCoherence);
+        result.Violation.Station.Should().Be(Station.B);
+        result.Violation.Message.Should().Contain("already holds I(ns=1)");
+        result.CounterexampleLength.Should().Be(16);
     }
 
     // ─── #9: acknowledgement progress does not reset RC ───────────────
@@ -2370,20 +2431,21 @@ public class CalibrationTests(ITestOutputHelper output)
     [Fact]
     public void Timer_Recovery_Reaches_Its_SREJ_Exception_Arm_With_The_Checks_Off()
     {
-        // tr-srej-rc-off: with SREJ the #42/#47 checks fire first; with
-        // reject coherence and delivery off the row reaches the arm with an
-        // SREJ outstanding on the way to the #42 runaway, which the SREJ
-        // count bound catches (as d42-rc-off).
+        // tr-srej-rc-off: with SREJ the #42 check fires first; with reject
+        // coherence off the row reaches the arm with an SREJ outstanding on
+        // the way to the #42 runaway, which the SREJ count bound catches (as
+        // d42-rc-off). Delivery was off too until ax25spec#107 fixed #47,
+        // whose duplicate delivery fired first (17 steps).
         var result = Run(new ExplorerOptions
         {
             TablesDir = Fixtures.CurrentDir, FramesAb = 1, FramesBa = 2, Srej = true, Budget = 4, Faults = FaultKinds.Drop,
-            Invariants = Invariants.Default & ~Invariants.RejectCoherence & ~Invariants.Delivery,
+            Invariants = Invariants.Default & ~Invariants.RejectCoherence,
         });
         result.Outcome.Should().Be(Outcome.Violation);
         result.Violation!.Kind.Should().Be(Invariants.SequenceSanity);
         result.Violation.Station.Should().Be(Station.A);
         result.CounterexampleLength.Should().Be(24);
-        result.StatesExplored.Should().Be(2753);
+        result.StatesExplored.Should().Be(2643);
         result.FiredTransitions.Should().Contain("TimerRecovery/t22_i_received_yes_yes_yes_no_no_yes_no_yes_yes");
     }
 

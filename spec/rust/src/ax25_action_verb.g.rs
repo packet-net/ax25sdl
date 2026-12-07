@@ -540,8 +540,6 @@ pub enum Ax25ActionVerb {
     VRAssign0 = 126,
     /// `V(r) := V(r) + 1`
     VRAssignVRPlus1 = 127,
-    /// `V(r) := V(r) - 1`
-    VRAssignVR1 = 128,
     /// `V(s) := 0`
     VSAssign0 = 129,
     /// `V(s) := N(r)`

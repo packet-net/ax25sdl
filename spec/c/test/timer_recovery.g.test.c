@@ -1515,7 +1515,7 @@ static int test_t22_i_received_yes_yes_yes_no_yes_yes(void) {
   ASSERT(t->actions[5].kind == AX25SDL_KIND_PROCESSING, "actions[5].kind");
   ASSERT_STREQ(t->actions[6].verb, "DL_DATA_indication", "actions[6].verb");
   ASSERT(t->actions[6].kind == AX25SDL_KIND_SIGNAL_UPPER, "actions[6].kind");
-  ASSERT_STREQ(t->actions[7].verb, "V(r) := V(r) - 1", "actions[7].verb");
+  ASSERT_STREQ(t->actions[7].verb, "V(r) := V(r) + 1", "actions[7].verb");
   ASSERT(t->actions[7].kind == AX25SDL_KIND_PROCESSING, "actions[7].kind");
   ASSERT_STREQ(t->actions[8].verb, "F := 1", "actions[8].verb");
   ASSERT(t->actions[8].kind == AX25SDL_KIND_PROCESSING, "actions[8].kind");
@@ -1565,7 +1565,7 @@ static int test_t22_i_received_yes_yes_yes_no_yes_no_yes(void) {
   ASSERT(t->actions[5].kind == AX25SDL_KIND_PROCESSING, "actions[5].kind");
   ASSERT_STREQ(t->actions[6].verb, "DL_DATA_indication", "actions[6].verb");
   ASSERT(t->actions[6].kind == AX25SDL_KIND_SIGNAL_UPPER, "actions[6].kind");
-  ASSERT_STREQ(t->actions[7].verb, "V(r) := V(r) - 1", "actions[7].verb");
+  ASSERT_STREQ(t->actions[7].verb, "V(r) := V(r) + 1", "actions[7].verb");
   ASSERT(t->actions[7].kind == AX25SDL_KIND_PROCESSING, "actions[7].kind");
   return 0;
 }
@@ -1606,7 +1606,7 @@ static int test_t22_i_received_yes_yes_yes_no_yes_no_no(void) {
   ASSERT(t->actions[5].kind == AX25SDL_KIND_PROCESSING, "actions[5].kind");
   ASSERT_STREQ(t->actions[6].verb, "DL_DATA_indication", "actions[6].verb");
   ASSERT(t->actions[6].kind == AX25SDL_KIND_SIGNAL_UPPER, "actions[6].kind");
-  ASSERT_STREQ(t->actions[7].verb, "V(r) := V(r) - 1", "actions[7].verb");
+  ASSERT_STREQ(t->actions[7].verb, "V(r) := V(r) + 1", "actions[7].verb");
   ASSERT(t->actions[7].kind == AX25SDL_KIND_PROCESSING, "actions[7].kind");
   ASSERT_STREQ(t->actions[8].verb, "set_acknowledge_pending",
                "actions[8].verb");

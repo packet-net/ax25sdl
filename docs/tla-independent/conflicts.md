@@ -4,6 +4,8 @@
 
 figc4.5 (TimerRecovery, I received in sequence) draws "V(r) <- V(r) - 1" inside the stored-frame drain loop and after it, where figc4.4 draws "+ 1". 4.2.2.4 and 6.4.2.1 say V(r) is incremented on acceptance. Followed the figure: V(r) := (V(r) - 1) mod m. Effect: after delivering a stored frame the loop moves V(r) backwards.
 
+Update (December 2026): this was ax25spec#47, fixed by packethacking/ax25spec#107 and pinned here at ax25spec bbad1a0. figc4.5 now draws "+ 1", so the current tables agree with the prose; the decrement survives only in the calibration fixture `tables-47-reverted`.
+
 ## K2. Set Version 2.0 sets k := 8 with modulo 8
 
 figc4.7b Set Version 2.0: "Modulo <- 8, k <- 8". 6.3.2 gives the v2.0 default Window Size Receive as 7 and 6.7.2.3 says at most seven I frames outstanding for modulo 8. Followed the figure: k := 8. With S8's reading, a station that runs "Set Version 2.0" can then send no I frames at all.

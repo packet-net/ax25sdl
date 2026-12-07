@@ -20,6 +20,9 @@ internal static class Fixtures
     /// <summary>The current tables with ax25spec#169 reverted: Timer Recovery's SABM and SABME arms with V(s) = V(a) skip the reset box (codegen/src/Packet.Sdl.TlaCheck/fixtures/README.md).</summary>
     public static string Reverted169Dir => Path.Combine(RepoRoot.Value, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-169-reverted");
 
+    /// <summary>The current tables with ax25spec#47 reverted: figc4.5's stored-I-frame drain loop decrements V(r) (codegen/src/Packet.Sdl.TlaCheck/fixtures/README.md).</summary>
+    public static string Reverted47Dir => Path.Combine(RepoRoot.Value, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-47-reverted");
+
     /// <summary>The current tables with the flag-only reading of the Set Version boxes restored on figc4.1's SABM and SABME arms (packet-net/ax25sdl#123; codegen/src/Packet.Sdl.TlaCheck/fixtures/README.md).</summary>
     public static string SetVersionFlagOnlyDir => Path.Combine(RepoRoot.Value, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-set-version-flag-only");
 

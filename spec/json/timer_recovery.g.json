@@ -1546,7 +1546,7 @@
           "kind": "signal_upper"
         },
         {
-          "verb": "V(r) := V(r) - 1",
+          "verb": "V(r) := V(r) + 1",
           "kind": "processing"
         },
         {
@@ -1613,7 +1613,7 @@
           "kind": "signal_upper"
         },
         {
-          "verb": "V(r) := V(r) - 1",
+          "verb": "V(r) := V(r) + 1",
           "kind": "processing"
         }
       ],
@@ -1664,7 +1664,7 @@
           "kind": "signal_upper"
         },
         {
-          "verb": "V(r) := V(r) - 1",
+          "verb": "V(r) := V(r) + 1",
           "kind": "processing"
         },
         {

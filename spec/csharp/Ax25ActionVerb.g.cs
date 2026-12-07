@@ -545,8 +545,6 @@ public enum Ax25ActionVerb
     VRAssign0 = 126,
     /// <summary><c>V(r) := V(r) + 1</c></summary>
     VRAssignVRPlus1 = 127,
-    /// <summary><c>V(r) := V(r) - 1</c></summary>
-    VRAssignVR1 = 128,
     /// <summary><c>V(s) := 0</c></summary>
     VSAssign0 = 129,
     /// <summary><c>V(s) := N(r)</c></summary>

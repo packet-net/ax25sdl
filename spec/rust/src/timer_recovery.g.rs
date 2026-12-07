@@ -2025,7 +2025,7 @@ pub static DATA_LINK_TIMER_RECOVERY: StatePage = StatePage {
                     kind: ActionKind::SignalUpper,
                 },
                 ActionStep {
-                    verb: Ax25ActionVerb::VRAssignVR1,
+                    verb: Ax25ActionVerb::VRAssignVRPlus1,
                     kind: ActionKind::Processing,
                 },
                 ActionStep {
@@ -2122,7 +2122,7 @@ pub static DATA_LINK_TIMER_RECOVERY: StatePage = StatePage {
                     kind: ActionKind::SignalUpper,
                 },
                 ActionStep {
-                    verb: Ax25ActionVerb::VRAssignVR1,
+                    verb: Ax25ActionVerb::VRAssignVRPlus1,
                     kind: ActionKind::Processing,
                 },
             ],
@@ -2203,7 +2203,7 @@ pub static DATA_LINK_TIMER_RECOVERY: StatePage = StatePage {
                     kind: ActionKind::SignalUpper,
                 },
                 ActionStep {
-                    verb: Ax25ActionVerb::VRAssignVR1,
+                    verb: Ax25ActionVerb::VRAssignVRPlus1,
                     kind: ActionKind::Processing,
                 },
                 ActionStep {
@@ -5762,7 +5762,7 @@ mod tests {
         assert_eq!(tx.actions[5].kind, ActionKind::Processing);
         assert_eq!(tx.actions[6].verb, Ax25ActionVerb::DLDATAIndication);
         assert_eq!(tx.actions[6].kind, ActionKind::SignalUpper);
-        assert_eq!(tx.actions[7].verb, Ax25ActionVerb::VRAssignVR1);
+        assert_eq!(tx.actions[7].verb, Ax25ActionVerb::VRAssignVRPlus1);
         assert_eq!(tx.actions[7].kind, ActionKind::Processing);
         assert_eq!(tx.actions[8].verb, Ax25ActionVerb::FAssign1);
         assert_eq!(tx.actions[8].kind, ActionKind::Processing);
@@ -5834,7 +5834,7 @@ mod tests {
         assert_eq!(tx.actions[5].kind, ActionKind::Processing);
         assert_eq!(tx.actions[6].verb, Ax25ActionVerb::DLDATAIndication);
         assert_eq!(tx.actions[6].kind, ActionKind::SignalUpper);
-        assert_eq!(tx.actions[7].verb, Ax25ActionVerb::VRAssignVR1);
+        assert_eq!(tx.actions[7].verb, Ax25ActionVerb::VRAssignVRPlus1);
         assert_eq!(tx.actions[7].kind, ActionKind::Processing);
     }
 
@@ -5898,7 +5898,7 @@ mod tests {
         assert_eq!(tx.actions[5].kind, ActionKind::Processing);
         assert_eq!(tx.actions[6].verb, Ax25ActionVerb::DLDATAIndication);
         assert_eq!(tx.actions[6].kind, ActionKind::SignalUpper);
-        assert_eq!(tx.actions[7].verb, Ax25ActionVerb::VRAssignVR1);
+        assert_eq!(tx.actions[7].verb, Ax25ActionVerb::VRAssignVRPlus1);
         assert_eq!(tx.actions[7].kind, ActionKind::Processing);
         assert_eq!(tx.actions[8].verb, Ax25ActionVerb::SetAcknowledgePending);
         assert_eq!(tx.actions[8].kind, ActionKind::Processing);
