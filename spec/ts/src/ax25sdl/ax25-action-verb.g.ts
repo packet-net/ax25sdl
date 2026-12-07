@@ -271,7 +271,6 @@ export const AX25_ACTION_VERBS = [
   "V(a) := N(r)",
   "V(r) := 0",
   "V(r) := V(r) + 1",
-  "V(r) := V(r) - 1",
   "V(s) := 0",
   "V(s) := N(r)",
   "V(s) := V(s) + 1",

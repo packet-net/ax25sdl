@@ -244,6 +244,7 @@ string Dir(TableSetKind t) => t switch
     TableSetKind.DisconnectKeptConnected => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-disconnect-kept-connected"),
     TableSetKind.Reverted169 => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-169-reverted"),
     TableSetKind.SetVersionFlagOnly => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-set-version-flag-only"),
+    TableSetKind.Reverted47 => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-47-reverted"),
     _ => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-livelock"),
 };
 
@@ -703,6 +704,7 @@ static string Tables(TableSetKind t) => t switch
     TableSetKind.DisconnectKeptConnected => "seeded disconnect-kept-connected",
     TableSetKind.Reverted169 => "169-reverted",
     TableSetKind.SetVersionFlagOnly => "set-version-flag-only",
+    TableSetKind.Reverted47 => "47-reverted",
     _ => "seeded livelock",
 };
 

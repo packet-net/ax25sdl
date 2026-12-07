@@ -434,7 +434,7 @@ static const ActionStep
         {.verb = "Retrieve Stored V(r) I Frame",
          .kind = AX25SDL_KIND_PROCESSING},
         {.verb = "DL_DATA_indication", .kind = AX25SDL_KIND_SIGNAL_UPPER},
-        {.verb = "V(r) := V(r) - 1", .kind = AX25SDL_KIND_PROCESSING},
+        {.verb = "V(r) := V(r) + 1", .kind = AX25SDL_KIND_PROCESSING},
         {.verb = "F := 1", .kind = AX25SDL_KIND_PROCESSING},
         {.verb = "N(r) := V(r)", .kind = AX25SDL_KIND_PROCESSING},
         {.verb = "RR", .kind = AX25SDL_KIND_SIGNAL_LOWER},
@@ -462,7 +462,7 @@ static const ActionStep
             {.verb = "Retrieve Stored V(r) I Frame",
              .kind = AX25SDL_KIND_PROCESSING},
             {.verb = "DL_DATA_indication", .kind = AX25SDL_KIND_SIGNAL_UPPER},
-            {.verb = "V(r) := V(r) - 1", .kind = AX25SDL_KIND_PROCESSING},
+            {.verb = "V(r) := V(r) + 1", .kind = AX25SDL_KIND_PROCESSING},
 };
 
 static const LoopRange
@@ -487,7 +487,7 @@ static const ActionStep
             {.verb = "Retrieve Stored V(r) I Frame",
              .kind = AX25SDL_KIND_PROCESSING},
             {.verb = "DL_DATA_indication", .kind = AX25SDL_KIND_SIGNAL_UPPER},
-            {.verb = "V(r) := V(r) - 1", .kind = AX25SDL_KIND_PROCESSING},
+            {.verb = "V(r) := V(r) + 1", .kind = AX25SDL_KIND_PROCESSING},
             {.verb = "set_acknowledge_pending",
              .kind = AX25SDL_KIND_PROCESSING},
             {.verb = "LM_seize_request", .kind = AX25SDL_KIND_SIGNAL_LOWER},

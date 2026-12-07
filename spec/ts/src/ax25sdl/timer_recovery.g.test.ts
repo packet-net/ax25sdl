@@ -992,7 +992,7 @@ describe("DataLinkTimerRecovery", () => {
     expect(t.actions[5].kind).toBe("processing");
     expect(t.actions[6].verb).toBe("DL_DATA_indication");
     expect(t.actions[6].kind).toBe("signal_upper");
-    expect(t.actions[7].verb).toBe("V(r) := V(r) - 1");
+    expect(t.actions[7].verb).toBe("V(r) := V(r) + 1");
     expect(t.actions[7].kind).toBe("processing");
     expect(t.actions[8].verb).toBe("F := 1");
     expect(t.actions[8].kind).toBe("processing");
@@ -1026,7 +1026,7 @@ describe("DataLinkTimerRecovery", () => {
     expect(t.actions[5].kind).toBe("processing");
     expect(t.actions[6].verb).toBe("DL_DATA_indication");
     expect(t.actions[6].kind).toBe("signal_upper");
-    expect(t.actions[7].verb).toBe("V(r) := V(r) - 1");
+    expect(t.actions[7].verb).toBe("V(r) := V(r) + 1");
     expect(t.actions[7].kind).toBe("processing");
   });
 
@@ -1052,7 +1052,7 @@ describe("DataLinkTimerRecovery", () => {
     expect(t.actions[5].kind).toBe("processing");
     expect(t.actions[6].verb).toBe("DL_DATA_indication");
     expect(t.actions[6].kind).toBe("signal_upper");
-    expect(t.actions[7].verb).toBe("V(r) := V(r) - 1");
+    expect(t.actions[7].verb).toBe("V(r) := V(r) + 1");
     expect(t.actions[7].kind).toBe("processing");
     expect(t.actions[8].verb).toBe("set_acknowledge_pending");
     expect(t.actions[8].kind).toBe("processing");

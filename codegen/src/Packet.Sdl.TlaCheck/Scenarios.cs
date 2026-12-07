@@ -74,6 +74,8 @@ public enum TableSetKind
     Reverted169,
     /// <summary>The current tables with the flag-only reading of the Set Version boxes restored on figc4.1 (fixtures/tables-set-version-flag-only): after the box, SABM puts the modulus back to 128 and SABME puts it back to 8 with implicit reject (packet-net/ax25sdl#123).</summary>
     SetVersionFlagOnly,
+    /// <summary>The current tables with ax25spec#47 reverted (fixtures/tables-47-reverted): figc4.5's stored-I-frame drain loop decrements V(r).</summary>
+    Reverted47,
 }
 
 /// <summary>
@@ -156,14 +158,23 @@ public static class Scenarios
             MaxDepth = 60,
         }, Bound("the runaway"), depthBound: true);
 
-        // #47: TimerRecovery drain decrements V(r).
-        Add("d47-rc-off", "#47", TableSetKind.Current, o => o with
+        // #47: TimerRecovery drain decremented V(r); fixed by ax25spec#107
+        // (pinned at bbad1a0). The defect rows run on fixtures/tables-47-reverted
+        // and must still fire; the same scenarios on the current tables follow.
+        ExplorerOptions S47RcOff(ExplorerOptions o) => o with
         {
             FramesAb = 2, FramesBa = 1, K = 4, Srej = true, Budget = 3, Faults = FaultKinds.Drop,
             Invariants = Default & ~Invariants.RejectCoherence,
-        }, Fails(Invariants.Delivery, Station.B, 20));
-        Add("d47-k2", "#47", TableSetKind.Current, o => o with { FramesAb = 1, FramesBa = 3, K = 2, Srej = true, Budget = 2, Faults = FaultKinds.Drop }, Fails(Invariants.Delivery, Station.A, 24));
-        Add("d47-rc-on", "#47/#42", TableSetKind.Current, o => o with { FramesAb = 2, FramesBa = 1, K = 4, Srej = true, Budget = 3, Faults = FaultKinds.Drop }, Fails(Invariants.RejectCoherence, Station.B, 16, "shorter than d47-rc-off's 20"));
+        };
+        ExplorerOptions S47K2(ExplorerOptions o) => o with { FramesAb = 1, FramesBa = 3, K = 2, Srej = true, Budget = 2, Faults = FaultKinds.Drop };
+        ExplorerOptions S47RcOn(ExplorerOptions o) => o with { FramesAb = 2, FramesBa = 1, K = 4, Srej = true, Budget = 3, Faults = FaultKinds.Drop };
+        Add("d47-rc-off", "#47", TableSetKind.Reverted47, S47RcOff, Fails(Invariants.Delivery, Station.B, 20));
+        Add("d47-k2", "#47", TableSetKind.Reverted47, S47K2, Fails(Invariants.Delivery, Station.A, 24));
+        Add("d47-rc-on", "#47/#42", TableSetKind.Reverted47, S47RcOn, Fails(Invariants.RejectCoherence, Station.B, 16, "shorter than d47-rc-off's 20"));
+        Add("d47-current-rc-off", "#47 fixed; #42 (runaway)", TableSetKind.Current, S47RcOff, Fails(Invariants.SequenceSanity, Station.B, 25, "SREJ count"));
+        Add("d47-current-k2", "#47 fixed; #91 (H1)", TableSetKind.Current, S47K2, Fails(Invariants.Deadlock, steps: 17));
+        Add("d47-current-k2-trq", "#47 fixed", TableSetKind.Current, o => S47K2(o) with { TimerRecoveryIsQuiescent = true }, Clean(1411));
+        Add("d47-current-rc-on", "#47 fixed; #42", TableSetKind.Current, S47RcOn, Fails(Invariants.RejectCoherence, Station.B, 16));
 
         // #9: acknowledgement progress does not reset RC.
         Add("d9", "#9", TableSetKind.Current, o => o with
@@ -736,10 +747,12 @@ public static class Scenarios
 
         // From the review of batch 6: rows the first cut recorded as not fired.
         Add("tr-rej", "#91 (H1)", TableSetKind.Current, o => o with { FramesAb = 1, FramesBa = 3, K = 2, Budget = 3, Faults = FaultKinds.Drop }, Fails(Invariants.Deadlock, steps: 17));
-        Add("tr-srej-rc-off", "#42 (runaway), masked by #42/#47 with the checks on", TableSetKind.Current, o => o with
+        // Delivery was off too while #47 was in the tables (it fired first, at
+        // 17 steps); since ax25spec#107 the row is the same with it on.
+        Add("tr-srej-rc-off", "#42 (runaway), masked by #42 with reject coherence on", TableSetKind.Current, o => o with
         {
             FramesAb = 1, FramesBa = 2, Srej = true, Budget = 4, Faults = FaultKinds.Drop,
-            Invariants = Default & ~Invariants.RejectCoherence & ~Invariants.Delivery,
+            Invariants = Default & ~Invariants.RejectCoherence,
         }, Fails(Invariants.SequenceSanity, Station.A, 24));
         Add("dl-error-u", "ax25spec#168", TableSetKind.Current, o => o with
         {

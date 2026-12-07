@@ -517,9 +517,10 @@ public class TranscribeTests
         loop.DecisionId.Should().Be("i_vr_i_frame_stored");
         loop.Branch.Should().Be("Yes");
         loop.TestAtEnd.Should().BeFalse();
-        // figc4.5 draws V(r) := V(r) - 1 here (verification_pending — see #49).
+        // figc4.5 drew V(r) := V(r) - 1 here until ax25spec#47 was fixed
+        // (packethacking/ax25spec#107); it now increments, as figc4.4 does.
         loop.Body.OfType<ActionStep>().Select(a => a.Action).Should()
-            .Equal("Retrieve Stored V(r) I Frame", "DL-DATA Indication", "V(r) := V(r) - 1");
+            .Equal("Retrieve Stored V(r) I Frame", "DL-DATA Indication", "V(r) := V(r) + 1");
     }
 
     [Fact]

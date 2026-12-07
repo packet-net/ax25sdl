@@ -67,7 +67,7 @@ Every action verb, guard atom and event that appears in `tla/Ax25DataLinkTables.
 | processing | `V(a) := N(r)` | 4.2.2.6; 6.4.6; received N(r) (S1) |
 | processing | `V(r) := 0` | 6.3.1; 6.5 |
 | processing | `V(r) := V(r) + 1` | 4.2.2.4; 6.4.2.1 |
-| processing | `V(r) := V(r) - 1` | figc4.5 as drawn (K1) |
+| processing | `V(r) := V(r) - 1` | figc4.5 as drawn (K1); since ax25spec#107 only in `tables-47-reverted` |
 | processing | `V(s) := 0` | 6.3.1; 6.5 |
 | processing | `V(s) := N(r)` | 6.4.7; received N(r) (S1) |
 | processing | `V(s) := V(s) + 1` | 6.4.1; 4.2.2.2 |
