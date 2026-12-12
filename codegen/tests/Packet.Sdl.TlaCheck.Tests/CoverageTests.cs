@@ -84,7 +84,7 @@ public class CoverageTests
     public void Committed_list_names_only_data_link_rows_of_the_current_tables()
     {
         var rows = ListedRows();
-        rows.Should().HaveCount(43);
+        rows.Should().HaveCount(42);
         rows.Should().OnlyContain(r => r.StartsWith("data_link:", StringComparison.Ordinal));
         AllKeys(Coverage.DataLink).Should().Contain(rows);
     }
@@ -96,7 +96,7 @@ public class CoverageTests
         var runs = new[] { RunFiringAllBut(listed) };
         var (ok, text) = Coverage.CheckExpectedUnfired(CurrentDir, Coverage.DataLink, UnfiredList, Coverage.NeverFired(CurrentDir, Coverage.DataLink, runs));
         ok.Should().BeTrue(text);
-        text.Should().StartWith($"Accounting: {AllKeys(Coverage.DataLink).Count - 43} of {AllKeys(Coverage.DataLink).Count} rows fired, 43 not fired");
+        text.Should().StartWith($"Accounting: {AllKeys(Coverage.DataLink).Count - 42} of {AllKeys(Coverage.DataLink).Count} rows fired, 42 not fired");
         text.Should().Contain("; 0 unaccounted.");
     }
 
@@ -173,7 +173,7 @@ public class CoverageTests
         var mdlRow = AllKeys("management_data_link")[0];
         var (ok, text) = CheckWithExtraRow(mdlRow);
         ok.Should().BeTrue(text);
-        text.Should().StartWith($"Accounting: {AllKeys(Coverage.DataLink).Count - 43} of {AllKeys(Coverage.DataLink).Count} rows fired, 43 not fired and each accounted for with a reason in 13 groups");
+        text.Should().StartWith($"Accounting: {AllKeys(Coverage.DataLink).Count - 42} of {AllKeys(Coverage.DataLink).Count} rows fired, 42 not fired and each accounted for with a reason in 12 groups");
         text.Should().NotContain(mdlRow);
     }
 }

@@ -44,7 +44,7 @@ Each station's capabilities are the table atoms the environment chooses, within 
 - `Add Receive p Parameter field to XID Command/Response` (p = N1, k, N2, T1): the field carries the station's own limit, and its receive view becomes that limit.
 - `Accept Transmit p From XID Command` (responder) and `Accept Receive p from XID Response` (initiator) both take the peer's Receive field as this station's transmit value: the responder names the variable it sets, the initiator the field it reads. `Set Transmit p to Default`: the transmit value becomes the default. `Set Receive p to Default`: reading 6.
 - `XID Command`: a command with the pending P (`P := 1` on the request arm) and the fields built; it is kept for `Retransmit XID Command`, which sends it again. `XID Response`: reading 3.
-- `Set Version 2.0 Defaults` (figc5.2's FRMR leg): every view goes to the Set Version 2.0 values, every parameter at its default. Its effect on a live link is PR 3's (#158's FRMR leg); here the leg is reached only with an injected FRMR. `Set Segmentor Off`: nothing (the segmenter is out of scope, ax25sdl#158).
+- `Set Version 2.0 Defaults` (figc5.2's FRMR leg): every view goes to the Set Version 2.0 values, every parameter at its default. In the MDL pair the leg is reached only with an injected FRMR; coupled to the Data Link, a peer that FRMRs the XID reaches it, and what it does to a live link is below ("Coupled to the Data Link"). `Set Segmentor Off`: nothing (the segmenter is out of scope, ax25sdl#158; ax25spec#159, below).
 - `Start TM201`, `Stop TM201`: symbolic, as T1 is on the Data Link; an expiry of a timer that is not running is an error.
 
 ## The absent field (ax25spec#158)
@@ -71,6 +71,65 @@ One row, no byte modelling: the option `OctetSwap` says the two ends read the mu
 
 Each rule has a seeded broken-table fixture that both tools catch (`codegen/src/Packet.Sdl.TlaCheck/fixtures/README.md`), and in TLC removing each clause from `MdlTwoStation.tla` changes the verdict of the rows that rely on it (`docs/tla.md`, "The Management Data Link").
 
+## Coupled to the Data Link (packet-net/ax25sdl#158 PR 3)
+
+`ExplorerOptions.Mdl` (`MdlCoupling`) and the `Coupled` constants of `TwoStation.tla` give each table-driven station a Management Data Link beside its Data Link. The code is `codegen/src/Packet.Sdl.Explorer/Stepper.Mdl.cs` and the section "The Management Data Link, coupled" of `TwoStation.tla`; the rows are the `mdl-dl-*` rows of `Scenarios.cs`, mirrored in `MdlCoupledCalibrationTests.cs`; `docs/tla.md`, "The MDL coupled to the Data Link", lists their verdicts. The MDL readings above stay pinned.
+
+### When the Data Link asks for negotiation
+
+- **After UA, as drawn** (`MdlTiming.AfterUa`, the baseline). figc4.6 draws `MDL-NEGOTIATE Request` (internal out) on its three UA arms that go to Connected (`AwaitingV22Connection/t12_ua_received_yes_yes`, `_yes_no_yes`, `_yes_no_no`), as C5.3 and C4.6b say. The harness hands it to the station's MDL in the same step, after the arm's own effects. A cold `DL-CONNECT Request` never reaches figc4.6 on the current tables (ax25spec#44: figc4.1 routes the SABME initiator to figc4.2, whose UA arms draw no request), so as drawn a cold connect never negotiates (`mdl-dl-after-ua-cold`, clean, the MDL never asked); the after-UA rows use the `awaiting-v22` seed, which enters figc4.6 directly. A v2.0 peer's FRMR to SABME takes the initiator to figc4.2's SABM fallback, which never negotiates either (`mdl-dl-after-ua-v20`).
+- **Before SABME** (`MdlTiming.BeforeSabme`, the 2017 prose: 4.3.3.7 "This AX.25 standard only provides for an XID exchange before the data link is established", 6.3.2 "Parameter negotiation occurs only before the connection is made"; ax25spec#113, #187). A's layer 3 issues `MDL-NEGOTIATE Request` first, and its `DL-CONNECT Request` reaches the Data Link in the step in which the MDL answers it (Confirm or any MDL-ERROR). The prose says the TNC receiving an FRMR "uses a default set of parameters compatible with previous versions" and makes a v2.0 connection; the FRMR leg's `Set Version 2.0 Defaults` sets modulo 8, so Establish Data Link (which tests the modulus) then sends SABM. After an unanswered XID (MDL-ERROR C) the connect proceeds unchanged; LinBPQ fails the connect there instead (list), which these rows do not model: `mdl-dl-before-sabme-v20-ignore-error` shows the MDL-ERROR that would trigger it. figc4.6's `MDL-NEGOTIATE Request` is ignored under this reading, and so is it with `MdlTiming.Idle`.
+
+Neither reading is judged; both are rows.
+
+### Where an XID frame goes (ax25spec#160)
+
+- **Demux, pinned** (`XidRouting.Demux`): an XID frame, and an FRMR that rejects one, go to the receiving station's MDL; every other frame to its Data Link.
+- **As drawn** (`XidRouting.AsDrawn`): figc3.4 Note 1 sends every received frame to the Data Link, which has no XID column. In Connected (figc4.4) there is no arm and no catch-all for XID at all; in Disconnected `all_other_commands` answers it with DM. The check `XidLost` (property 3) reports an XID frame the Data Link took, whatever it did with it: `mdl-dl-160-as-drawn` is XidLost at B in 3 steps; with the check off, `mdl-dl-160-as-drawn-follow` is a MachineError at B (figc4.4 has no arm for it), and `mdl-dl-160-before-sabme` is clean: B answers DM, A's MDL gives up (MDL-ERROR C) and A connects with the values it had.
+
+### Frames
+
+XID frames share each direction's channel with the Data Link's frames, in order, under the same faults. A frame carries its parameter fields as one number in its N(r) slot (`XidCode`), so the channel keeps one frame shape in both tools; no Data Link arm reads N(r) from an XID frame. An FRMR that rejects an XID carries the label `xid`.
+
+What B does with an XID command when its MDL does not answer (`PeerXid`; the list, ax25 msgs 155 to 206): `frmr` (a v2.0 station: XID is a control field it does not know, §2.3.4.3.3.1 of 1984; 6.3.2 "Implementations of AX.25 prior to version 2.2 respond to an XID command frame with a FRMR"), `ignore` (TAPR 1.1.9 and TheNet do not FRMR an XID), `dm` (XRouter answers XID with DM when disconnected). Dire Wolf answers XID only in a link, which `frmr` and `ignore` bracket. With the v2.0 stub as B one of these is required.
+
+### The values the Data Link runs
+
+The MDL's views are values on a scale (above). The coupling turns them into what the Data Link runs. Before each MDL dispatch the station's modulus and reject mode views are taken from its Data Link: they are one value per link and the Data Link holds them (`ManagementDataLinkMachine.SetLinkValues`). After each MDL dispatch, every view that dispatch changed is written into the Data Link:
+
+| Parameter (6.3.2) | MDL view | Data Link | Notes |
+| --- | --- | --- | --- |
+| HDLC Optional Functions, modulus (PI 3) | modulus | modulo | figc4.7b's `mod_128` (Establish Data Link) reads it |
+| HDLC Optional Functions, reject (PI 3) | reject mode | SREJ Enabled | the third mode (ax25spec#157) turns SREJ on: the Data Link has one flag |
+| Window Size Receive, k (PI 8) | transmit k | k | the peer's stated limit: a low limit gives 1, anything else the configured k |
+| Retries, N2 (PI 10) | transmit N2 | N2 | the same mapping |
+| I Field Length Receive, N1 (PI 6) | transmit N1 | not modelled | the Data Link has no N1 (docs/tla-meaning-policies.md, policy 11) |
+| Acknowledge Timer, T1 (PI 9) | transmit T1 | not modelled | T1 is symbolic in both tools |
+| Classes of Procedures (PI 2) | duplex | not read | no Data Link guard reads half duplex (policy 9) |
+
+So the Complete subroutines (the initiator) and the Response subroutines (the responder) set the values the Data Link uses; `Set Version 2.0 Defaults` on figc5.2's FRMR leg sets modulo 8, implicit reject, every parameter at its default, and clears the version 2.2 flag; `Set Segmentor Off` changes nothing (below). The k and N2 mapping keeps the envelopes tiny: only a stated low limit moves them (`mdl-dl-low-k`, A's window 2 to 1; `MdlCoupledCalibrationTests.Negotiation_feeds_the_window_the_Data_Link_runs`).
+
+**Set Version 2.2 after an exchange (ax25spec#113).** The pages' "Set Version 2.2" is read as a call of figc4.7b's subroutine (packet-net/ax25sdl#123, PR #125; docs/tla-meaning-policies.md, policy 9): modulo 128 and selective reject. figc4.1 runs it when the responder accepts a SABME, so under the before-SABME reading it overwrites what the XID just agreed (the 12 November comment on ax25spec#113). `mdl-dl-113` (B cannot do SREJ) is Agreement at A in 4 steps: both links come up, A on the implicit reject it agreed, B on selective reject; with property 6 on, `mdl-dl-113-settings` is SettingsFixed at B in 3 steps, at the SABME. After UA the overwrite comes before the exchange, and `mdl-dl-after-ua-srej-refused` is clean with property 6 on. A reset (SABME on a live link) runs it again; no row resets a negotiated link.
+
+### Checks
+
+The MDL's checks stay on in a coupled row (`MdlCoupling.Checks`, by default `CoupledDefault`): NoMdlError, Termination, KeepUnasked, XidLost, Agreement, ThirdRejectMode when asked, and always MachineError and UndrawnInput (`UndrawnIgnore` reads an undrawn MDL input as ignore and stay). Quiescence also needs both MDLs at rest (Ready, nothing held, every request answered) and no connect waiting on one. TM201 expires under the quiescent-timeout rule, as T1 does, and is a timer for the liveness checks.
+
+- **Agreement** compares what each Data Link runs, not only the views, in three clauses. A refusal path leaves its parameter at the default (as in PR 2). At a Confirm, the views agree as in PR 2 with each station's modulus and reject mode taken from its own Data Link, and each Data Link's k and N2 are the ones its MDL's transmit views give. And over the life of the link: once both stations have completed an exchange (the Confirm, the XID response) and both are up (Connected or Timer Recovery), the two Data Links run the same modulus and reject mode. In these envelopes nothing runs at the responder between its XID response and the initiator's Confirm, so the Confirm clause's Data Link values always equal the views; the link clause is what can fail, and does: `mdl-dl-113`, `mdl-dl-before-sabme-loss` (ax25spec#44: after a lost SABME, figc4.2 retries with SABM, so B comes up at modulo 8 and A stays at 128), `mdl-dl-seeded-link-agree`.
+- **ModulusFixed** (property 5): a station's Data Link modulus never changes while it stays in Connected or Timer Recovery, except on a SABM or SABME that re-establishes the link. Rows: `mdl-dl-frmr-mod128` (the FRMR leg on a live modulo 128 link: ModulusFixed at A in 4 steps), `mdl-dl-modulus-8` (after UA with a peer that cannot do modulo 128: the responder's XID moves its own live link to modulo 8, ModulusFixed at B in 3 steps), `mdl-dl-seeded-modulus`.
+- **SettingsFixed** (property 6): from the Confirm (initiator) or the XID response (responder) until the link ends (the Data Link goes to Disconnected), the Data Link runs the modulus, reject mode, k and N2 the exchange left it with. Informational: the list leaned this way (msgs 197, 199) but has not decided, so it is off by default and on only in rows whose expectation names it (`mdl-dl-113-settings`, `mdl-dl-seeded-settings`, and the control `mdl-dl-after-ua-srej-refused`).
+- **Property 7**, the Data Link unchanged when the MDL is idle: `TlaCheck --mdl-idle` runs every Data Link calibration row with `MdlCoupling.Idle` and compares each with the same row without it (docs/tla.md).
+
+### ax25spec#159: Set Segmentor Off
+
+figc5.2's FRMR leg writes the segmenter flag (`Set Segmentor Off`) and nothing reads it: no Data Link guard, verb or MDL atom names a segmenter (the Segmenter is withheld, ax25spec#135). A model checker cannot see a write nothing reads, so this is a note row and a static check rather than a verdict: `mdl-dl-159-segmentor` runs the leg on a live link with the checks it would trip off (clean, 6 states, the box reached), and `MdlCoupledCalibrationTests.Set_Segmentor_Off_is_written_and_never_read` checks the tables: one box writes it, none reads it.
+
+### The FRMR leg leaves TM201 running (ax25spec#128 point 2)
+
+In a coupled row this is no longer an injected frame: a peer that FRMRs the XID reaches it. After UA, `mdl-dl-frmr-timer` is UndrawnInput at A in 5 steps (TM201 expires in Ready); before SABME, against a v2.0 FRMR peer, `mdl-dl-before-sabme-v20-frmr` is the same, after the SABM fallback has completed. Read as ignore and stay, both complete (`mdl-dl-159-segmentor`, `mdl-dl-before-sabme-v20-frmr-ignored`).
+
 ## Spec leads
 
-None new. The three behaviours an earlier version of this file listed are known: figc5.2's FRMR arms not stopping TM201 is ax25spec#128 point 2 (`mdl-frmr-xid-timer`); an initiator changing its duplex before any answer came from reading Initiate COP's box as setting the operating duplex, which reading 7 replaces, and values left set by Initiate are ax25spec#128 point 3; a refusal falling back to the default is ax25spec#130, and its "silent" part was an artefact of demanding equal values (with the prose's limit rule, `mdl-refuse-n1` is clean).
+PR 3 (the MDL coupled to the Data Link): none filed; the possible leads are listed in PR 3's description for a second reader. What the coupled rows show is known: #44 (`mdl-dl-after-ua-cold`, `mdl-dl-before-sabme-loss`), #48 (`mdl-dl-before-sabme-v20-dm`), #113 (`mdl-dl-113`), #128 point 2 (`mdl-dl-frmr-timer`), #159 and #160.
+
+PR 2: none new. The three behaviours an earlier version of this file listed are known: figc5.2's FRMR arms not stopping TM201 is ax25spec#128 point 2 (`mdl-frmr-xid-timer`); an initiator changing its duplex before any answer came from reading Initiate COP's box as setting the operating duplex, which reading 7 replaces, and values left set by Initiate are ax25spec#128 point 3; a refusal falling back to the default is ax25spec#130, and its "silent" part was an artefact of demanding equal values (with the prose's limit rule, `mdl-refuse-n1` is clean).

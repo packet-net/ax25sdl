@@ -76,6 +76,18 @@ public enum TableSetKind
     SetVersionFlagOnly,
     /// <summary>The current tables with ax25spec#47 reverted (fixtures/tables-47-reverted): figc4.5's stored-I-frame drain loop decrements V(r).</summary>
     Reverted47,
+    /// <summary>fixtures/tables-mdl-xid-arm-deleted (packet-net/ax25sdl#158 PR 2): the MDL's Ready has no XID command arm.</summary>
+    MdlXidArmDeleted,
+    /// <summary>fixtures/tables-mdl-retry-unbounded (PR 2): the MDL's retransmitting TM201 arm no longer counts.</summary>
+    MdlRetryUnbounded,
+    /// <summary>fixtures/tables-mdl-confirm-removed (PR 2): a completed negotiation is never confirmed.</summary>
+    MdlConfirmRemoved,
+    /// <summary>fixtures/tables-mdl-dl-srej-dropped (PR 3): every acknowledging I frame arm of Connected ends with Set Implicit Reject.</summary>
+    MdlDlSrejDropped,
+    /// <summary>fixtures/tables-mdl-dl-k-reset (PR 3): every acknowledging I frame arm of Connected ends with k := 8.</summary>
+    MdlDlKReset,
+    /// <summary>fixtures/tables-mdl-dl-responder-normal (PR 3): OF Negotiation Response selects modulo 8 although both can do 128.</summary>
+    MdlDlResponderNormal,
 }
 
 /// <summary>
@@ -903,6 +915,7 @@ public static class Scenarios
         Add("reconnect-tr-data-ba", "ax25spec#169 fixed (V(s), V(a))", TableSetKind.Current, o => R169(o) with { FramesBa = 1 }, Clean(170));
         Add("reverted-169-ba", "ax25spec#169 reverted", TableSetKind.Reverted169, o => R169(o) with { FramesBa = 1 }, Fails(Invariants.Quiescence));
 
+        AddCoupled(Add);
         return list;
     }
 
@@ -962,5 +975,76 @@ public static class Scenarios
             list.Add(new Scenario(name, "stub grid", TableSetKind.Current, with is null ? o : with(o), null));
         }
         return list;
+    }
+
+    /// <summary>
+    /// The rows with each station's Management Data Link coupled to its Data
+    /// Link (packet-net/ax25sdl#158 PR 3; docs/mdl-lm-policies.md, "Coupled to
+    /// the Data Link"), mirrored in
+    /// codegen/tests/Packet.Sdl.Explorer.Tests/MdlCoupledCalibrationTests.cs.
+    /// After UA uses the awaiting-v22 seed: a cold DL-CONNECT Request never
+    /// reaches figc4.6 (ax25spec#44), so its UA arms, where the figures ask for
+    /// negotiation, are reached only from there.
+    /// </summary>
+    private static void AddCoupled(Action<string, string, TableSetKind, Func<ExplorerOptions, ExplorerOptions>, Expectation, bool> add)
+    {
+        void Add(string name, string defect, TableSetKind t, Func<ExplorerOptions, ExplorerOptions> with, Expectation expect) => add(name, defect, t, with, expect, false);
+        static ExplorerOptions AfterUa(ExplorerOptions o, MdlCoupling? m = null) =>
+            o with { Seed = SeedKind.AwaitingV22Connection, FramesAb = 0, K = 2, Mdl = m ?? new MdlCoupling() };
+        static ExplorerOptions BeforeSabme(ExplorerOptions o, MdlCoupling? m = null) =>
+            o with { Seed = SeedKind.Disconnected, Modulo128A = true, FramesAb = 0, K = 2, Mdl = (m ?? new MdlCoupling()) with { Timing = MdlTiming.BeforeSabme } };
+        var c = new MdlCoupling();
+        var noError = MdlChecks.CoupledDefault & ~MdlChecks.NoMdlError;
+
+        // As drawn: negotiation from figc4.6's UA arms.
+        Add("mdl-dl-after-ua", "baseline", TableSetKind.Current, o => AfterUa(o), Clean(5));
+        Add("mdl-dl-after-ua-loss", "properties 2, 5", TableSetKind.Current, o => AfterUa(o, c with { Checks = noError }) with { Budget = 1 }, Clean(37));
+        Add("mdl-dl-after-ua-loss-error", "property 4", TableSetKind.Current, o => AfterUa(o) with { Budget = 1 }, Fails(Invariants.NoMdlError, Station.A, 5));
+        Add("mdl-dl-after-ua-cold", "#44", TableSetKind.Current, o => AfterUa(o) with { Seed = SeedKind.Disconnected, Modulo128A = true }, Clean(3, "the MDL is never asked"));
+        Add("mdl-dl-after-ua-v20", "v2.0 peer", TableSetKind.Current, o => AfterUa(o, c with { PeerXid = PeerXid.Frmr }) with { Peer = PeerKind.V20Frmr }, Clean(8, "the SABM fallback never negotiates"));
+        Add("mdl-dl-after-ua-srej-refused", "#113 control", TableSetKind.Current, o => AfterUa(o, c with { CapsB = "SREJ_acceptable=f", Checks = MdlChecks.CoupledDefault | MdlChecks.SettingsFixed }), Clean(5));
+        Add("mdl-dl-low-k", "k fed", TableSetKind.Current, o => AfterUa(o, c with { LowLimitAt = "B" }), Clean(5));
+        Add("mdl-dl-modulus-8", "property 5", TableSetKind.Current, o => AfterUa(o, c with { CapsB = "modulo_128_acceptable=f" }), Fails(Invariants.ModulusFixed, Station.B, 3));
+
+        // ax25spec#160: XID frames as figc3.4 routes them, to the Data Link.
+        Add("mdl-dl-160-as-drawn", "#160", TableSetKind.Current, o => AfterUa(o, c with { Routing = XidRouting.AsDrawn }), Fails(Invariants.XidLost, Station.B, 3));
+        Add("mdl-dl-160-as-drawn-follow", "#160", TableSetKind.Current, o => AfterUa(o, c with { Routing = XidRouting.AsDrawn, Checks = MdlChecks.CoupledDefault & ~MdlChecks.XidLost }),
+            Fails(Invariants.MachineError, Station.B, 3, "figc4.4 has no arm or catch-all for XID"));
+        Add("mdl-dl-160-before-sabme", "#160", TableSetKind.Current, o => BeforeSabme(o, c with { Routing = XidRouting.AsDrawn, Checks = noError & ~MdlChecks.XidLost }), Clean(9));
+
+        // The FRMR leg (figc5.2, Set Version 2.0 Defaults) on a live modulo 128 link.
+        Add("mdl-dl-frmr-mod128", "property 5, FRMR leg", TableSetKind.Current, o => AfterUa(o, c with { PeerXid = PeerXid.Frmr, Checks = noError }), Fails(Invariants.ModulusFixed, Station.A, 4));
+        Add("mdl-dl-frmr-mod128-error", "FRMR leg", TableSetKind.Current, o => AfterUa(o, c with { PeerXid = PeerXid.Frmr }), Fails(Invariants.NoMdlError, Station.A, 4));
+        Add("mdl-dl-frmr-timer", "#128 point 2", TableSetKind.Current, o => AfterUa(o, c with { PeerXid = PeerXid.Frmr, Checks = noError & ~MdlChecks.ModulusFixed }), Fails(Invariants.UndrawnInput, Station.A, 5));
+        Add("mdl-dl-159-segmentor", "#159", TableSetKind.Current, o => AfterUa(o, c with { PeerXid = PeerXid.Frmr, Checks = noError & ~MdlChecks.ModulusFixed, UndrawnIgnore = true }),
+            Clean(6, "Set Segmentor Off runs; nothing reads it"));
+
+        // The 2017 prose reading: negotiation before SABME.
+        Add("mdl-dl-before-sabme", "baseline", TableSetKind.Current, o => BeforeSabme(o), Clean(5));
+        Add("mdl-dl-before-sabme-data", "baseline", TableSetKind.Current, o => BeforeSabme(o) with { FramesAb = 1, DataAfterConfirm = true }, Clean(10));
+        Add("mdl-dl-before-sabme-loss", "#44", TableSetKind.Current, o => BeforeSabme(o, c with { Checks = noError }) with { Budget = 1 }, Fails(Invariants.Agreement, Station.A, 6));
+        Add("mdl-dl-113", "#113", TableSetKind.Current, o => BeforeSabme(o, c with { CapsB = "SREJ_acceptable=f" }), Fails(Invariants.Agreement, Station.A, 4));
+        Add("mdl-dl-113-settings", "#113, property 6", TableSetKind.Current, o => BeforeSabme(o, c with { CapsB = "SREJ_acceptable=f", Checks = MdlChecks.CoupledDefault | MdlChecks.SettingsFixed }),
+            Fails(Invariants.SettingsFixed, Station.B, 3));
+        Add("mdl-dl-before-sabme-v20-frmr", "v2.0 FRMR, #128 point 2", TableSetKind.Current, o => BeforeSabme(o, c with { PeerXid = PeerXid.Frmr, Checks = noError }) with { Peer = PeerKind.V20Frmr },
+            Fails(Invariants.UndrawnInput, Station.A, 5));
+        Add("mdl-dl-before-sabme-v20-frmr-ignored", "v2.0 FRMR", TableSetKind.Current, o => BeforeSabme(o, c with { PeerXid = PeerXid.Frmr, Checks = noError, UndrawnIgnore = true }) with { Peer = PeerKind.V20Frmr },
+            Clean(6));
+        Add("mdl-dl-before-sabme-v20-ignore", "v2.0 silent", TableSetKind.Current, o => BeforeSabme(o, c with { PeerXid = PeerXid.Ignore, Checks = noError }) with { Peer = PeerKind.V20Frmr }, Clean(10));
+        Add("mdl-dl-before-sabme-v20-ignore-error", "v2.0 silent", TableSetKind.Current, o => BeforeSabme(o, c with { PeerXid = PeerXid.Ignore }) with { Peer = PeerKind.V20Frmr },
+            Fails(Invariants.NoMdlError, Station.A, 4));
+        Add("mdl-dl-before-sabme-v20-dm", "v2.0 DM, #48", TableSetKind.Current, o => BeforeSabme(o, c with { PeerXid = PeerXid.Dm, Checks = noError }) with { Peer = PeerKind.V20Dm },
+            Fails(Invariants.Deadlock, null, 8));
+
+        // Seeded broken tables: each new rule caught in both tools.
+        Add("mdl-dl-seeded-link-agree", "seeded", TableSetKind.MdlDlSrejDropped, o => BeforeSabme(o) with { FramesAb = 1, DataAfterConfirm = true }, Fails(Invariants.Agreement, Station.B, 7));
+        Add("mdl-dl-seeded-settings", "seeded", TableSetKind.MdlDlKReset, o => BeforeSabme(o, c with { Checks = MdlChecks.CoupledDefault | MdlChecks.SettingsFixed }) with { FramesAb = 1, DataAfterConfirm = true },
+            Fails(Invariants.SettingsFixed, Station.B, 7));
+        Add("mdl-dl-seeded-modulus", "seeded", TableSetKind.MdlDlResponderNormal, o => AfterUa(o), Fails(Invariants.ModulusFixed, Station.B, 3));
+        Add("mdl-dl-seeded-xid-lost", "seeded", TableSetKind.MdlXidArmDeleted, o => AfterUa(o, c with { UndrawnIgnore = true }), Fails(Invariants.XidLost, Station.B, 3));
+        Add("mdl-dl-seeded-xid-undrawn", "seeded", TableSetKind.MdlXidArmDeleted, o => AfterUa(o), Fails(Invariants.UndrawnInput, Station.B, 3));
+        Add("mdl-dl-seeded-confirm", "seeded", TableSetKind.MdlConfirmRemoved, o => AfterUa(o), Fails(Invariants.Deadlock, null, 4, "the MDL never comes to rest"));
+        Add("mdl-dl-seeded-retry", "seeded", TableSetKind.MdlRetryUnbounded, o => BeforeSabme(o, c with { PeerXid = PeerXid.Ignore, Checks = noError }) with { Peer = PeerKind.V20Frmr },
+            Fails(Invariants.Termination, Station.A, 4));
     }
 }

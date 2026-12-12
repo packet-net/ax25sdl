@@ -23,8 +23,15 @@ public enum MdlChecks
     ThirdRejectMode = 32,
     /// <summary>A terminal state that is not at rest (both Ready, nothing in flight, nothing held, every consumed request answered by a Confirm or an MDL-ERROR).</summary>
     Deadlock = 64,
+    /// <summary>Coupled to the Data Link (property 5): a station's Data Link modulus never changes while it stays in Connected or Timer Recovery, except when a SABM or SABME re-establishes the link.</summary>
+    ModulusFixed = 128,
+    /// <summary>Coupled to the Data Link (property 6, informational): from the MDL-NEGOTIATE Confirm (the initiator) or the XID response (the responder) until the link ends, the Data Link runs the modulus, reject mode, k and N2 that exchange left it with. Off by default.</summary>
+    SettingsFixed = 256,
 
     Default = Agreement | Termination | XidLost | NoMdlError | KeepUnasked | Deadlock,
+
+    /// <summary>The checks of a coupled row unless it says otherwise (<see cref="MdlCoupling"/>): the MDL pair's, less Deadlock (the Data Link's deadlock check covers the coupled system), with property 5.</summary>
+    CoupledDefault = Agreement | Termination | XidLost | NoMdlError | KeepUnasked | ModulusFixed,
 }
 
 /// <summary>Channel faults of the MDL pair, each costing one unit of <see cref="MdlOptions.Budget"/>.</summary>

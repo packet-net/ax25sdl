@@ -53,6 +53,8 @@ public enum MoveKind
     CorruptN1,
     /// <summary>Channel fault: the head I frame arrives as a response (<see cref="FrameErrors.IResponse"/>).</summary>
     CorruptIResponse,
+    /// <summary>TM201 expires at the station's coupled MDL (<see cref="ExplorerOptions.Mdl"/>; quiescent-timeout rule, as T1).</summary>
+    Tm201Expiry,
 }
 
 /// <summary>One BFS edge: a move applied to a station (for channel moves, the station the channel flows into).</summary>
@@ -83,6 +85,12 @@ public sealed record StepRecord(
     /// </summary>
     public IReadOnlyList<string> Replayed { get; init; } = Array.Empty<string>();
 
+    /// <summary>The coupled MDL's table rows the step ran (<see cref="ExplorerOptions.Mdl"/>), each as <c>mdl&gt;State/transition</c> or <c>mdl&gt;Subroutine:path</c>.</summary>
+    public IReadOnlyList<string> MdlArms { get; init; } = Array.Empty<string>();
+
+    /// <summary>Data Link transitions a coupled step ran after its own, each as <c>State/transition</c>: the DL-CONNECT Request an MDL answer released (<see cref="MdlTiming.BeforeSabme"/>).</summary>
+    public IReadOnlyList<string> DlArms { get; init; } = Array.Empty<string>();
+
     public string Render()
     {
         var sb = new StringBuilder();
@@ -112,7 +120,7 @@ public sealed record StepOutcome(SystemState Next, StepRecord Record, Violation?
 /// checks the per-step safety invariants. Pure with respect to the input
 /// state: machines are cloned before they are dispatched.
 /// </summary>
-public sealed class Stepper
+public sealed partial class Stepper
 {
     private static readonly HashSet<string> KnownStates = new(StringComparer.Ordinal)
     {
@@ -125,6 +133,7 @@ public sealed class Stepper
     private readonly Dictionary<string, HashSet<string>> _eventsByState = new(StringComparer.Ordinal);
     private readonly string[] _submittedA;
     private readonly string[] _submittedB;
+    private readonly TableSet? _mdlTables;
 
     /// <summary>
     /// The option combinations the stepper refuses, checked without building
@@ -189,6 +198,7 @@ public sealed class Stepper
             throw new ArgumentException("choosing the stations whose T3 expires needs T3 modelled (--t3)", nameof(options));
         if (o.FlowRounds < 0 || o.FlowOffAfterDelivered < 0)
             throw new ArgumentException("flow-control rounds and the delivered-frames threshold must be non-negative", nameof(options));
+        ValidateMdl(o);
     }
 
     public Stepper(ExplorerOptions options, TableSet tables)
@@ -198,6 +208,7 @@ public sealed class Stepper
         Validate(_o);
         foreach (var (state, page) in tables.States)
             _eventsByState[state] = new HashSet<string>(page.Transitions.Select(t => t.On), StringComparer.Ordinal);
+        _mdlTables = _o.Mdl is { } mc ? TableLoader.Load(mc.TablesDir ?? _o.TablesDir, "management_data_link") : null;
         // With DataAfterReconnect a reconnecting station has one more frame,
         // submitted once its reconnect is answered and the link reported up.
         _submittedA = Enumerable.Range(0, _o.FramesAb + (_o.DataAfterReconnect && Reconnects(Station.A) ? 1 : 0)).Select(i => "a" + Inv(i)).ToArray();
@@ -229,9 +240,13 @@ public sealed class Stepper
         var initial = _o.Seed == SeedKind.Connected ? "Connected" : "Disconnected";
         var stub = _o.Peer == PeerKind.Tables ? null : new V20Peer(_o.Peer, Connected: false);
         // With a stub peer the table-driven B is a placeholder that is never dispatched.
-        var state = new SystemState { A = NewMachine(Station.A, initial), B = NewMachine(Station.B, initial), StubPeer = stub };
+        var state = WithMdl(new SystemState { A = NewMachine(Station.A, initial), B = NewMachine(Station.B, initial), StubPeer = stub });
 
-        if (_o.Seed == SeedKind.Disconnected)
+        // Negotiation before SABME: A's layer 3 asks its MDL first; its
+        // DL-CONNECT Request reaches the Data Link once the MDL answers.
+        if (_o.Seed == SeedKind.Disconnected && _o.Mdl is { Timing: MdlTiming.BeforeSabme })
+            state = Require(MdlStep(state with { ConnectWaitA = true }, Station.A, new MdlInput("MDL_NEGOTIATE_request"), "MDL-NEGOTIATE Request (seed)", state.ToA, state.Budget, number: 0));
+        else if (_o.Seed == SeedKind.Disconnected)
             state = Require(Inject(state, Station.A, new EventInput(UpperEvent(state.A, "DL_CONNECT_request")), "DL_CONNECT_request (seed)", state.ToA, state.Budget, clearOwed: false, number: 0));
 
         if (_o.Seed == SeedKind.AwaitingV22Connection)
@@ -299,6 +314,8 @@ public sealed class Stepper
         if (s.ReconnectPendingA || s.ReconnectPendingB) return false;
         // Nor one whose DL_DISCONNECT_request was consumed and not answered.
         if (s.DisconnectPendingA || s.DisconnectPendingB) return false;
+        // With the MDL coupled, both MDLs at rest too.
+        if (!MdlRest(s)) return false;
         if (!ReportsMatch(s)) return false;
         if (!UnitDataAccounted(s)) return false;
         // The reset rule: no rest counts after a reset the injected error
@@ -453,7 +470,10 @@ public sealed class Stepper
 
     /// <summary>One-line summary of a station for the counterexample log (the stub's own summary when it plays B).</summary>
     private static string SummaryOf(SystemState s, Station station) =>
-        station == Station.B && s.StubPeer is not null ? s.StubPeer.Summary() : SystemState.Summary(s.Machine(station));
+        station == Station.B && s.StubPeer is not null ? s.StubPeer.Summary()
+        : SystemState.Summary(s.Machine(station)) + (s.Mdl(station) is { } mdl
+            ? $" | m{s.Machine(station).Modulo.ToString(CultureInfo.InvariantCulture)} {(s.Machine(station).SrejEnabled ? "srej" : "implicit")} k={s.Machine(station).K.ToString(CultureInfo.InvariantCulture)} | MDL {mdl.State} tm201={mdl.Tm201.ToString().ToLowerInvariant()}{(s.MdlPend(station) ? " pending" : "")}{(mdl.HeldInputs.Count > 0 ? " held=" + mdl.HeldInputs.Count.ToString(CultureInfo.InvariantCulture) : "")}"
+            : "");
 
     private bool FlowControls(Station station) => _o.FlowControl switch
     {
@@ -643,6 +663,11 @@ public sealed class Stepper
                     if (m.T3 == TimerStatus.Running && Handles(m, "T3_expiry") && T3Expires(station))
                         moves.Add(new Move(MoveKind.T3Expiry, station));
                 }
+            }
+            // The coupled MDL's TM201, under the same rule.
+            foreach (var station in new[] { Station.A, Station.B })
+            {
+                if (Tm201Ready(s, station)) moves.Add(new Move(MoveKind.Tm201Expiry, station));
             }
         }
 
@@ -1031,6 +1056,7 @@ public sealed class Stepper
                 Next = move.Station == Station.A ? outcome.Next with { HeardGiveUpA = true } : outcome.Next with { HeardGiveUpB = true },
             };
         }
+        if (_o.Mdl is not null) outcome = CoupledChecks(s, move, outcome);
         return outcome;
     }
 
@@ -1053,18 +1079,21 @@ public sealed class Stepper
             case MoveKind.Deliver:
             {
                 var frame = incoming[0];
+                var action = $"receives {frame.Render()} from {peer}";
+                if (RouteToMdl(s, station, frame, action, incoming.Skip(1).ToList(), s.Budget, number) is { } routed) return routed;
                 if (station == Station.B && s.StubPeer is not null)
-                    return InjectStub(s, frame, $"receives {frame.Render()} from {peer}", incoming.Skip(1).ToList(), s.Budget, number);
-                return Inject(s, station, FrameInput(s.Machine(station), frame, station),
-                    $"receives {frame.Render()} from {peer}", incoming.Skip(1).ToList(), s.Budget, clearOwed: false, number, frame.Type);
+                    return InjectStub(s, frame, action, incoming.Skip(1).ToList(), s.Budget, number);
+                return XidToDataLink(frame, station, Inject(s, station, FrameInput(s.Machine(station), frame, station),
+                    action, incoming.Skip(1).ToList(), s.Budget, clearOwed: false, number, frame.Type));
             }
             case MoveKind.Duplicate:
             {
                 var frame = incoming[0];
                 var action = $"receives {frame.Render()} from {peer} (channel fault: DUPLICATE, a copy stays at the head; budget {Inv(s.Budget)} -> {Inv(s.Budget - 1)})";
+                if (RouteToMdl(s, station, frame, action, incoming, s.Budget - 1, number) is { } routed) return routed;
                 if (station == Station.B && s.StubPeer is not null)
                     return InjectStub(s, frame, action, incoming, s.Budget - 1, number);
-                return Inject(s, station, FrameInput(s.Machine(station), frame, station), action, incoming, s.Budget - 1, clearOwed: false, number, frame.Type);
+                return XidToDataLink(frame, station, Inject(s, station, FrameInput(s.Machine(station), frame, station), action, incoming, s.Budget - 1, clearOwed: false, number, frame.Type));
             }
             case MoveKind.FlowOff:
                 return Inject(s, station, new EventInput("DL_FLOW_OFF_request"), "DL_FLOW_OFF_request (layer 3 turns flow off)", incoming, s.Budget, clearOwed: false, number);
@@ -1176,6 +1205,8 @@ public sealed class Stepper
                 return Inject(s, station, new EventInput("T1_expiry"), "T1 expiry (quiescent timeout: nothing in flight)", incoming, s.Budget, clearOwed: false, number);
             case MoveKind.T3Expiry:
                 return Inject(s, station, new EventInput("T3_expiry"), "T3 expiry (idle keepalive: nothing in flight, T1 not running)", incoming, s.Budget, clearOwed: false, number);
+            case MoveKind.Tm201Expiry:
+                return MdlStep(s, station, new MdlInput("TM201_expiry"), "TM201 expiry at the MDL (quiescent timeout: nothing in flight)", incoming, s.Budget, number);
             case MoveKind.BusyOn:
             case MoveKind.BusyOff:
                 return LocalBusy(s, station, move.Kind == MoveKind.BusyOn, number);
@@ -1638,7 +1669,13 @@ public sealed class Stepper
         {
             Replayed = consumed.Where(c => !ReferenceEquals(c.R, result)).Select(c => c.From + "/" + c.R.TransitionId).ToList(),
         };
-        return new StepOutcome(next, record, violation);
+        var outcome = new StepOutcome(next, record, violation);
+        // As drawn (figc4.6), a UA arm that goes to Connected asks the MDL to
+        // negotiate, after the arm's own effects.
+        if (violation is null && result is not null && _o.Mdl is { Timing: MdlTiming.AfterUa } && next.Mdl(station) is not null
+            && result.AllEffects.Any(e => e is InternalEffect { Verb: "MDL-NEGOTIATE Request" }))
+            outcome = Merge(outcome, MdlStep(next, station, new MdlInput("MDL_NEGOTIATE_request"), action, next.Incoming(station), next.Budget, number), null);
+        return outcome;
     }
 
     // ─── Invariants ───────────────────────────────────────────────────

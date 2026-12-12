@@ -20,6 +20,15 @@ usage: dotnet run --project codegen/src/Packet.Sdl.Explorer -- [options]
                          AwaitingV22Connection with its SABME in flight, no data)
   --peer tables|v20-frmr|v20-dm   what plays B (default tables): the hand-written v2.0 stub peer answers
                          SABME with FRMR or with DM F=1, accepts SABM; connect-phase seeds only, no data
+  --mdl-timing idle|after-ua|before-sabme   couple each table-driven station's MDL to its Data Link: never triggered,
+                         from figc4.6's UA arms, or before A's DL-CONNECT Request (docs/mdl-lm-policies.md)
+  --xid-routing demux|as-drawn   with the MDL coupled: XID frames to the MDL (default) or to the Data Link (#160)
+  --peer-xid mdl|frmr|ignore|dm  with the MDL coupled: how B answers an XID command (default its MDL)
+  --mdl-nm201 N, --mdl-low-limit A|B|AB, --mdl-caps-a SPEC, --mdl-caps-b SPEC   the coupled MDL's NM201, low limits
+                         and capabilities ("atom=t|f,...")
+  --mdl-undrawn-ignore   with the MDL coupled: an undrawn MDL input is ignored (ax25spec#133), not reported
+  --mdl-checks LIST      coupled MDL checks on (+name) or off (-name): Agreement, Termination, XidLost, NoMdlError,
+                         KeepUnasked, ThirdRejectMode, ModulusFixed, SettingsFixed
   --peer-declines-sabme  the table-driven B answers SABME with DM but accepts SABM (able_to_establish = false)
   --mod128               seed A at modulo 128 so DL_CONNECT_request sends SABME
   --mod128b              disconnected seed: seed B at modulo 128 (a SABM it accepts must bring it to modulo 8)
@@ -102,6 +111,7 @@ var release = ReleaseBy.None;
 var reconnect = ReconnectBy.None;
 var abandon = ReleaseBy.None;
 var invariants = Invariants.Default;
+MdlCoupling? mdl = null;
 
 try
 {
@@ -295,6 +305,61 @@ try
                     var v => throw new ArgumentException($"unknown seed `{v}` (connected, disconnected, awaiting-v22)"),
                 };
                 break;
+            case "--mdl-timing":
+                mdl = (mdl ?? new MdlCoupling()) with
+                {
+                    Timing = Next(args, ref i) switch
+                    {
+                        "idle" => MdlTiming.Idle,
+                        "after-ua" => MdlTiming.AfterUa,
+                        "before-sabme" => MdlTiming.BeforeSabme,
+                        var v => throw new ArgumentException($"unknown MDL timing `{v}` (idle, after-ua, before-sabme)"),
+                    },
+                };
+                break;
+            case "--xid-routing":
+                mdl = (mdl ?? new MdlCoupling()) with
+                {
+                    Routing = Next(args, ref i) switch
+                    {
+                        "demux" => XidRouting.Demux,
+                        "as-drawn" => XidRouting.AsDrawn,
+                        var v => throw new ArgumentException($"unknown XID routing `{v}` (demux, as-drawn)"),
+                    },
+                };
+                break;
+            case "--peer-xid":
+                mdl = (mdl ?? new MdlCoupling()) with
+                {
+                    PeerXid = Next(args, ref i) switch
+                    {
+                        "mdl" => PeerXid.Mdl,
+                        "frmr" => PeerXid.Frmr,
+                        "ignore" => PeerXid.Ignore,
+                        "dm" => PeerXid.Dm,
+                        var v => throw new ArgumentException($"unknown peer XID answer `{v}` (mdl, frmr, ignore, dm)"),
+                    },
+                };
+                break;
+            case "--mdl-undrawn-ignore": mdl = (mdl ?? new MdlCoupling()) with { UndrawnIgnore = true }; break;
+            case "--mdl-nm201": mdl = (mdl ?? new MdlCoupling()) with { Nm201 = Int(Next(args, ref i)) }; break;
+            case "--mdl-low-limit": mdl = (mdl ?? new MdlCoupling()) with { LowLimitAt = Next(args, ref i) }; break;
+            case "--mdl-caps-a": mdl = (mdl ?? new MdlCoupling()) with { CapsA = Next(args, ref i) }; break;
+            case "--mdl-caps-b": mdl = (mdl ?? new MdlCoupling()) with { CapsB = Next(args, ref i) }; break;
+            case "--mdl-checks":
+            {
+                var c = mdl?.Checks ?? MdlChecks.CoupledDefault;
+                foreach (var part in Next(args, ref i).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var on = !part.StartsWith('-');
+                    var name = part.TrimStart('-', '+');
+                    if (!Enum.TryParse<MdlChecks>(name, ignoreCase: true, out var flag) || flag is MdlChecks.None or MdlChecks.Default or MdlChecks.CoupledDefault)
+                        throw new ArgumentException($"unknown MDL check `{name}`");
+                    c = on ? c | flag : c & ~flag;
+                }
+                mdl = (mdl ?? new MdlCoupling()) with { Checks = c };
+                break;
+            }
             case "--disable":
                 foreach (var name in Next(args, ref i).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
@@ -366,6 +431,7 @@ try
         TimerRecoveryIsQuiescent = trQuiescent,
         MaxDepth = maxDepth,
         MaxStates = maxStates,
+        Mdl = mdl,
     };
 
     var result = Explorer.Run(options);

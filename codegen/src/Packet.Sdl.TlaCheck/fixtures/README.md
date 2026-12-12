@@ -405,3 +405,46 @@ def frmr_other_error(d):
 edit(os.path.join(copy('tables-mdl-frmr-other-error'), 'negotiating.g.json'), frmr_other_error)
 print('ok')
 ```
+
+## The MDL coupled to the Data Link (packet-net/ax25sdl#158 PR 3)
+
+Three copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at 170f004), each with one edit, so that every new rule of the coupled rows that counts something as clean has a row both tools must catch (`Scenarios.cs`, the `mdl-dl-*` rows; `docs/tla.md`, "The MDL coupled to the Data Link"). Every edited row carries a `notes` field starting `SEEDED DEFECT`. The coupled rows also use four of the MDL fixtures above: `tables-mdl-xid-arm-deleted` (XidLost and UndrawnInput with the MDL coupled), `tables-mdl-retry-unbounded` (Termination before SABME, against a peer that ignores XID) and `tables-mdl-confirm-removed` (the coupled rest rule: a Data Link that is up while its MDL never answers is not at rest).
+
+| Fixture | Edit | Scenario (`TlaCheck` row) | What fires, in both tools |
+| --- | --- | --- | --- |
+| `tables-mdl-dl-srej-dropped` | In `connected.g.json`, every I frame arm that acknowledges (those that start with `Check_I_Frame_Acknowledged`) ends with `Set Implicit Reject`. | `mdl-dl-seeded-link-agree`: negotiation before SABME, A sends 1 frame once the link is up (`mdl-dl-before-sabme-data` on the real tables, clean, 10 states) | Agreement at B, 7 steps (the link clause: B left selective reject, A did not) |
+| `tables-mdl-dl-k-reset` | The same arms end with `k := 8`. | `mdl-dl-seeded-settings`: the same with property 6 on (clean on the real tables, 10 states) | SettingsFixed at B, 7 steps |
+| `tables-mdl-dl-responder-normal` | In `optional_functions_subroutines.g.json`, OF Negotiation Response's path `t02_of_negotiation_response_yes_yes_no_yes` (both can do modulo 128 and selective reject) draws `Set Normal` instead of `Set Extended`. | `mdl-dl-seeded-modulus`: negotiation after UA (`mdl-dl-after-ua` on the real tables, clean, 5 states) | ModulusFixed at B, 3 steps |
+
+The script, run from the repository root:
+
+```python
+import json, shutil, os
+F = 'codegen/src/Packet.Sdl.TlaCheck/fixtures/'
+def copy(dst):
+    os.makedirs(dst, exist_ok=True)
+    for f in os.listdir('spec/json'): shutil.copy(os.path.join('spec/json', f), dst)
+def edit(path, fn):
+    d = json.load(open(path)); fn(d)
+    with open(path, 'w') as fh: json.dump(d, fh, indent=2, ensure_ascii=False); fh.write('\n')
+def i_arms_add(verb, why):
+    def fn(d):
+        for t in d['transitions']:
+            if t['on'] == 'I_received' and t['actions'][0]['verb'] == 'Check_I_Frame_Acknowledged':
+                t['actions'].append({'verb': verb, 'kind': 'processing'})
+                t['notes'] = 'SEEDED DEFECT (TlaCheck fixture): ' + why
+    return fn
+copy(F + 'tables-mdl-dl-srej-dropped')
+edit(F + 'tables-mdl-dl-srej-dropped/connected.g.json', i_arms_add('Set Implicit Reject', 'every acknowledging I frame arm ends with Set Implicit Reject.'))
+copy(F + 'tables-mdl-dl-k-reset')
+edit(F + 'tables-mdl-dl-k-reset/connected.g.json', i_arms_add('k := 8', 'every acknowledging I frame arm ends with k := 8.'))
+copy(F + 'tables-mdl-dl-responder-normal')
+def normal(d):
+    for sub in d['subroutines']:
+        if sub['name'] != 'OF_Negotiation_Response': continue
+        for p in sub['paths']:
+            if p['id'] == 't02_of_negotiation_response_yes_yes_no_yes':
+                p['actions'][0]['verb'] = 'Set Normal'
+                p['notes'] = 'SEEDED DEFECT (TlaCheck fixture): the responder selects modulo 8 although both can do modulo 128.'
+edit(F + 'tables-mdl-dl-responder-normal/optional_functions_subroutines.g.json', normal)
+```
