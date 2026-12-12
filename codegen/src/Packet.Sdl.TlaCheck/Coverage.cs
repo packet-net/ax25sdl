@@ -76,9 +76,10 @@ public static class Coverage
     /// <c>unfired.txt</c> records as not fired, each with its group, status and
     /// reason. A listed row that fires, or an unfired row that is not
     /// listed, is reported and fails the run, so the list cannot rot. Rows
-    /// are coverage keys (<see cref="Key"/>); rows of other machines in the
-    /// list are left to those machines' checks, and a row with no known
-    /// machine prefix is refused.
+    /// are coverage keys (<see cref="Key"/>). Every row must name a machine of
+    /// the tables and be a row of that machine's current tables, whichever
+    /// machine this check is for; only rows of <paramref name="machine"/> are
+    /// then checked against the fired set.
     /// </summary>
     public static (bool Ok, string Text) CheckExpectedUnfired(string currentDir, string machine, string listPath, IReadOnlyList<string> neverFired)
     {
@@ -87,6 +88,7 @@ public static class Coverage
         var status = new Dictionary<string, string>(StringComparer.Ordinal);
         var groups = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var listed = new List<string>();
         string? group = null;
         foreach (var raw in File.ReadAllLines(listPath))
         {
@@ -107,11 +109,14 @@ public static class Coverage
             if (colon < 0 || !machines.Contains(line[..colon]))
                 throw new InvalidOperationException($"{listPath}: row `{line}` does not start with a machine of the tables (\"<machine>:State/id\" or \"<machine>:Subroutine:id\", machines: {string.Join(", ", machines.Order(StringComparer.Ordinal))})");
             if (!seen.Add(line)) throw new InvalidOperationException($"{listPath}: row `{line}` listed twice");
-            if (line[..colon] != machine) continue;
-            expected.Add(line, group);
+            listed.Add(line);
+            if (line[..colon] == machine) expected.Add(line, group);
         }
         var inventory = Inventory(currentDir, machine).Select(a => a.Key).ToHashSet(StringComparer.Ordinal);
-        var unknown = expected.Keys.Where(k => !inventory.Contains(k)).ToList();
+        var rowsOf = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal) { [machine] = inventory };
+        HashSet<string> RowsOf(string m) => rowsOf.TryGetValue(m, out var r) ? r
+            : rowsOf[m] = Inventory(currentDir, m).Select(a => a.Key).ToHashSet(StringComparer.Ordinal);
+        var unknown = listed.Where(k => !RowsOf(k[..k.IndexOf(':', StringComparison.Ordinal)]).Contains(k)).ToList();
         var never = neverFired.ToHashSet(StringComparer.Ordinal);
         var firedButListed = expected.Keys.Where(k => inventory.Contains(k) && !never.Contains(k)).ToList();
         var unlisted = neverFired.Where(k => !expected.ContainsKey(k)).ToList();

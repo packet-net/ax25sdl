@@ -120,23 +120,43 @@ public class CoverageTests
         }
     }
 
-    [Fact]
-    public void Rows_of_another_machine_are_left_to_that_machines_check()
+    /// <summary>The accounting with the committed list plus <paramref name="extra"/> appended under a group of its own, when exactly the committed rows are unfired.</summary>
+    private static (bool Ok, string Text) CheckWithExtraRow(string extra)
     {
-        var mdlRow = AllKeys("management_data_link")[0];
-        var listed = ListedRows();
         var path = Path.Combine(Path.GetTempPath(), $"unfired-{Guid.NewGuid():N}.txt");
         try
         {
-            File.WriteAllText(path, File.ReadAllText(UnfiredList) + "\ngroup other: not-yet: another machine\n" + mdlRow + "\n");
-            var runs = new[] { RunFiringAllBut(listed) };
-            var (ok, text) = Coverage.CheckExpectedUnfired(CurrentDir, Coverage.DataLink, path, Coverage.NeverFired(CurrentDir, Coverage.DataLink, runs));
-            ok.Should().BeTrue(text);
-            text.Should().Contain("not fired and each accounted for with a reason in 13 groups");
+            File.WriteAllText(path, File.ReadAllText(UnfiredList) + "\ngroup other: not-yet: another machine\n" + extra + "\n");
+            var runs = new[] { RunFiringAllBut(ListedRows()) };
+            return Coverage.CheckExpectedUnfired(CurrentDir, Coverage.DataLink, path, Coverage.NeverFired(CurrentDir, Coverage.DataLink, runs));
         }
         finally
         {
             File.Delete(path);
         }
+    }
+
+    [Theory]
+    [InlineData("management_data_link:NoSuchState/t99_bogus")]
+    [InlineData("reassembler:NoSuchState/t99_bogus")]
+    [InlineData("link_mux:Idle/t99_bogus")]
+    [InlineData("link_mux:")]
+    public void A_bogus_row_of_another_machine_fails_the_accounting(string bogus)
+    {
+        var (ok, text) = CheckWithExtraRow(bogus);
+        ok.Should().BeFalse();
+        text.Should().Contain("listed but not a row of the current tables: " + bogus);
+    }
+
+    [Fact]
+    public void A_real_row_of_another_machine_is_accepted_but_not_coverage_checked()
+    {
+        // An MDL row no Data Link run can fire: accepted, and neither counted
+        // as fired nor as unfired for the Data Link.
+        var mdlRow = AllKeys("management_data_link")[0];
+        var (ok, text) = CheckWithExtraRow(mdlRow);
+        ok.Should().BeTrue(text);
+        text.Should().StartWith($"Accounting: {AllKeys(Coverage.DataLink).Count - 43} of {AllKeys(Coverage.DataLink).Count} rows fired, 43 not fired and each accounted for with a reason in 13 groups");
+        text.Should().NotContain(mdlRow);
     }
 }
