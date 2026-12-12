@@ -32,3 +32,15 @@ Raw output of the runs that finished the 13 November leftovers and the uncapped 
 ## Partial result: g-ab3-ba3-b1-k4-nosrej-drop@local-busy=both
 
 This cell lost its TLC checkpoint on 5 December 2026: a restart of the host dropped writes that had not reached the disk, and TLC then reported the checkpoint as corrupted. Up to that point its Safety pass had explored about 3.47 billion distinct states (depth 64, about 430 million states still queued) and reported no violation; its Deadlock verdict was not reached in that run, but the explorer finds the family's deadlock at 18 steps. A full rerun from scratch is queued.
+
+## Stopped on 12 December 2026
+
+The grid was stopped on 12 December with three local-busy cells unfinished, by decision: they are the three largest cells in the grid, all explorer-capped, and their queues were still growing after weeks of running. Their Safety passes had explored, with no violation found:
+
+- `g-ab3-ba3-b1-k4-nosrej-drop+dup@local-busy=both`: 5,402,727,275 distinct states (545.7 million still queued).
+- `g-ab3-ba3-b1-k4-nosrej-drop@local-busy=both`: 3.47 billion states in its first run (checkpoint lost on 5 December), then 1,976,802,760 in a rerun.
+- `g-ab3-ba3-b1-k4-nosrej-dup@local-busy=both`: about 3.36 billion states (last checkpoint 10 December).
+
+The explorer's verdict on all three is the family's Deadlock, as for the 45 capped local-busy cells that did finish, where TLC agreed every time.
+
+`local-bwc/`, `local-precision3660/` and `local-proxmox0/` hold the records from the three machines that ran the tail. Final tally: local-busy 381 of 384 finished (336 agree, 45 capped with the same Deadlock verdict in both tools); inj-srej 384 of 384 agree (the 3 srej-command records marked DISAGREE in these files differ only in transitions fired because their Coverage pass was cut, and agree fully once the coverage-only reruns are merged). No disagreement and no finding in any finished cell.
