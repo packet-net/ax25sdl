@@ -185,7 +185,13 @@ Not re-read: #117 (LM-EXPEDITED-DATA Request in Idle and Seize Pending goes thro
 
 ## Spec leads
 
-PR 4 (the Link Multiplexer): see the PR. 
+PR 4 (the Link Multiplexer), possible leads for a second reader (none filed):
+
+1. **figc4.5 sets Acknowledge Pending without asking for a seize.** Its RR and RNR response arms with F = 1 and V(s) not N(r) (`t18_rr_received_yes_yes_no`, `t19_rnr_received_yes_yes_no`: Invoke Retransmission, then Set Acknowledge Pending) are the only arms that set it with no LM-SEIZE Request; every I frame arm that sets it asks for one. The acknowledgement then waits for whatever confirm comes next. With the stub nothing came; with the LM, which confirms every turn (figc3.2's PH-SEIZE Confirm arm and figc3.3's LM-SEIZE arm draw LM-SIEZE Confirm unconditionally), the station's next turn brings one, and figc4.5's LM-SEIZE Confirm arm answers it through Enquiry Response (F = 0). Trace: `busy-a-enq` with the LM, BusyIndication at A in 8 steps (A's I frame is lost, A polls on T1, goes busy, B answers RR F = 1, A sets Acknowledge Pending and takes the poll turn's confirm: RR F = 0 while busy). The RR while busy is ax25spec#171 (its delayed acknowledgement); the setting without a seize, and the LM confirming a turn nobody asked a seize for, were not found in the issues.
+2. **The release race** (`lm-122-as-drawn`, and every row where the LM releases before the Data Link takes its confirm): ax25spec#124's second point, known.
+3. **No Data Link input for LM-RELEASE Request**: part of ax25spec#123, known.
+
+Known and reproduced: #118, #119, #122, #123, #124, #192 item 4 (as-drawn rows), #171 (through the equivalence check).
 
 PR 3 (the MDL coupled to the Data Link): none new. `mdl-dl-modulus-8` (modulo 128 to 8 on a live link) comes from pairing a B that accepts SABME with an MDL that refuses modulo 128, and with `mdl-dl-data-low-k` is #113's frames-in-flight hazard; figc4.4's missing XID arm (`mdl-dl-160-as-drawn-follow`) sharpens #160 (the 2017 figc4.4a draws an unqualified "All Other Primitives" column back to Connected, which the transcription reads as upper-layer only; read literally, Connected would swallow an XID silently); the Retries "(N1)" slip in 6.3.2 is already in #61, #155 and the draft. Also known: #44, #48, #128 point 2, #159.
 

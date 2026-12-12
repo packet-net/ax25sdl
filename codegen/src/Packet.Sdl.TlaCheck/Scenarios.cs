@@ -1079,11 +1079,17 @@ public static class Scenarios
     /// and why. A listed row that no longer differs fails the check, so the
     /// list cannot rot.
     /// </summary>
+    private const string BusyAck =
+        "BusyIndication at A with the LM (clean or a deadlock with the stub): figc4.5's RR and RNR response arms with F = 1 (t18_rr_received_yes_yes_no, "
+        + "t19_rnr_received_yes_yes_no) set Acknowledge Pending with no LM-SEIZE Request; the LM confirms every turn, so the turn of A's own frames gives A an "
+        + "LM-SEIZE Confirm, which A, busy, takes through Enquiry Response (F = 0), and that path sends RR past the own-receiver-busy test: "
+        + "ax25spec#171's delayed acknowledgement, which the stub, confirming only a seize the Data Link asked for, never reached";
+
     public static readonly IReadOnlyDictionary<string, string> LmEquivalenceDifferences = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["busy-a-enq"] = "BusyIndication at A with the LM, clean with the stub: the LM confirms every turn, so A's T1 poll's turn gives A an LM-SEIZE Confirm "
-            + "it did not ask for; figc4.5's RR response arm has set Acknowledge Pending with no LM-SEIZE Request, and A, now busy, takes the confirm through "
-            + "Enquiry Response (F = 0), whose F = 0 path sends RR past the own-receiver-busy test: ax25spec#171's delayed acknowledgement, which the stub never reached",
+        ["busy-a-enq"] = BusyAck,
+        ["busy-a-tr2"] = BusyAck,
+        ["busy-both-trq"] = BusyAck,
     };
 
     /// <summary>
