@@ -22,6 +22,9 @@ its expectation fails, even where the two tools agree.
   --work DIR        model directories (default: <temp>/ax25sdl-tlacheck)
   --only LIST       comma list of scenario names
   --list            print the scenario names and exit
+  --mdl             only the Management Data Link rows (MDL against MDL,
+                    MdlTwoStation.tla; docs/tla.md, "The Management Data
+                    Link"), not the Data Link calibration rows
   --grid            the explorer's 576-cell data-phase grid instead of the calibration suite
   --grid-flow       the same grid with B's layer 3 flow-controlling
   --grid-stub       the explorer's 72-cell v2.0 stub-peer grid (connect phase)
@@ -102,9 +105,11 @@ its expectation fails, even where the two tools agree.
                     COVERAGE read, and explorerOnly and tlcOnly recomputed;
                     the verdicts are kept. Runs nothing else
 
-A full calibration run (no --only, no --grid) also checks the accounting:
-the rows no scenario fires must be exactly those unfired.txt records as
-not fired, each with its status and reason.
+A calibration run (no --grid) also runs the Management Data Link rows after
+the Data Link rows, unless --mdl leaves the Data Link rows out. A full
+calibration run (no --only, no --grid) also checks the accounting, for each
+machine run: the rows no scenario fires must be exactly those unfired.txt
+records as not fired, each with its status and reason.
 
 A grid run deletes each cell's model directory once the cell agrees (or,
 with --lockstep, shows no difference), so the disk holds only the cells in
@@ -149,6 +154,7 @@ var coverageOnly = false;
 string[]? mergeCoverage = null;
 int? checkpointMinutes = null;
 var progress = false;
+var mdlOnly = false;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -160,6 +166,7 @@ for (var i = 0; i < args.Length; i++)
         case "--work": work = Next(); break;
         case "--only": only = new HashSet<string>(Next().Split(','), StringComparer.Ordinal); break;
         case "--list": list = true; break;
+        case "--mdl": mdlOnly = true; break;
         case "--grid": grid = true; break;
         case "--grid-flow": grid = true; gridFlow = true; break;
         case "--grid-stub": gridStub = true; break;
@@ -319,7 +326,18 @@ catch (Exception ex) when (ex is ArgumentException or IOException)
     Console.Error.WriteLine(ex.Message);
     return 1;
 }
-var scenarios = allScenarios.Where((s, i) => (only is null || only.Contains(s.Name)) && (cellFilter is null || cellFilter(i, s.Name))).ToList();
+if (mdlOnly && (gridMode || lockstep || coverageOnly))
+{
+    Console.Error.WriteLine("--mdl runs the MDL calibration rows: not with a grid, --lockstep or --coverage-only");
+    return 1;
+}
+var scenarios = mdlOnly ? new List<Scenario>()
+    : allScenarios.Where((s, i) => (only is null || only.Contains(s.Name)) && (cellFilter is null || cellFilter(i, s.Name))).ToList();
+string MdlDir(MdlTables t) => t == MdlTables.Current
+    ? Path.Combine(root, "spec", "json")
+    : Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", MdlCheck.FixtureName(t));
+var mdlScenarios = gridMode || lockstep || coverageOnly ? new List<MdlScenario>()
+    : MdlCheck.Calibration(MdlDir).Where(s => only is null || only.Contains(s.Name)).ToList();
 if (gridMode)
 {
     if (scenarios.Count == 0)
@@ -337,6 +355,7 @@ if (gridMode)
 if (list)
 {
     foreach (var s in scenarios) Console.WriteLine(gridMode ? $"{cellIndex[s.Name],4} {s.Name}" : $"{s.Name,-22} {s.Defect,-18} {s.Tables,-8} {s.Expect?.Label}");
+    foreach (var s in mdlScenarios) Console.WriteLine($"{s.Name,-22} {s.Defect,-18} {s.Tables,-8} {s.Expect.Label}");
     return 0;
 }
 if (jar is null || !File.Exists(jar))
@@ -436,7 +455,7 @@ Each(idx =>
 });
 
 var sb = new StringBuilder();
-sb.Append("| Scenario | Defect | Tables | Explorer | TLC | Agree | Expected |\n| --- | --- | --- | --- | --- | --- | --- |\n");
+if (!mdlOnly) sb.Append("| Scenario | Defect | Tables | Explorer | TLC | Agree | Expected |\n| --- | --- | --- | --- | --- | --- | --- |\n");
 for (var idx = 0; idx < scenarios.Count; idx++)
 {
     var s = scenarios[idx];
@@ -444,13 +463,16 @@ for (var idx = 0; idx < scenarios.Count; idx++)
     var expected = s.Expect is null ? "" : r.Unexpected is null ? "yes" : "**no**: " + r.Unexpected;
     sb.Append(CultureInfo.InvariantCulture, $"| {s.Name} | {s.Defect} | {Tables(s.Tables)} | {r.Explorer} | {r.Tlc} | {(r.Capped.Length > 0 ? (r.Why.Length > 0 ? "capped; **verdicts differ**: " + r.Why : r.CappedFinding ? "capped, not compared; **TLC found a violation**" : "capped, not compared") + (r.CoverageSkipped ? ", coverage skipped" : "") : r.Agree ? "yes" : "**no**: " + r.Why)} | {expected} |\n");
 }
-Console.WriteLine(sb.ToString());
 var currentRuns = scenarios.Select((s, i) => (s, results[i])).Where(x => x.s.Tables == TableSetKind.Current).Select(x => (x.Item2.ExplorerArms, x.Item2.TlcArms)).ToList();
-Console.WriteLine(Coverage.Report(Dir(TableSetKind.Current), Coverage.DataLink, currentRuns, results.Values.Count(r => r.CoverageSkipped)));
+if (!mdlOnly)
+{
+    Console.WriteLine(sb.ToString());
+    Console.WriteLine(Coverage.Report(Dir(TableSetKind.Current), Coverage.DataLink, currentRuns, results.Values.Count(r => r.CoverageSkipped)));
+}
 // The accounting check (unfired.txt) needs the whole calibration suite: a
 // subset or the grid fires less, so it is skipped then.
 var accounted = true;
-if (only is null && !gridMode)
+if (only is null && !gridMode && !mdlOnly)
 {
     var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), Coverage.DataLink,
         Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), Coverage.DataLink, currentRuns));
@@ -460,7 +482,57 @@ if (only is null && !gridMode)
 var unexpectedRows = results.Values.Count(r => r.Unexpected is not null);
 if (unexpectedRows > 0) Console.WriteLine($"{unexpectedRows} row(s) differ from their expected verdict (the Expected column).");
 if (gridMode) Console.WriteLine(GridRecords.Summary(scenarios.Select((s, i) => (s.Name, results[i])).ToList(), skipped));
-return results.Values.All(r => GridVerdict.Passes(r) && r.Unexpected is null) && accounted ? 0 : 1;
+var mdlOk = mdlScenarios.Count == 0 || RunMdl();
+return results.Values.All(r => GridVerdict.Passes(r) && r.Unexpected is null) && accounted && mdlOk ? 0 : 1;
+
+// ─── The Management Data Link rows ────────────────────────────────────
+
+bool RunMdl()
+{
+    var mdlTlc = new Tlc(jar!, Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", MdlCheck.Harness), tlaDir, meaning, workers, heap,
+        timeout == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(timeout))
+    {
+        Machine = MdlCheck.Machine,
+    };
+    var mdlResults = new ConcurrentDictionary<int, Row>();
+    Parallel.For(0, mdlScenarios.Count, new ParallelOptions { MaxDegreeOfParallelism = parallel }, idx =>
+    {
+        var s = mdlScenarios[idx];
+        Row row;
+        try { row = MdlCheck.Compare(s, mdlTlc, work); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            row = new Row("", $"error: {ex.GetType().Name}: {ex.Message}", false, "the run failed", new HashSet<string>(), new HashSet<string>(), "the run failed", TlcKind: "error");
+        }
+        mdlResults[idx] = row;
+        Console.Error.WriteLine($"{(row.Agree ? "agree   " : "DISAGREE")} {s.Name}: explorer {row.Explorer}; TLC {row.Tlc}{(row.Why.Length > 0 ? " (" + row.Why + ")" : "")}");
+        if (row.Unexpected is { } unexpected) Console.Error.WriteLine($"UNEXPECTED {s.Name}: {unexpected}");
+    });
+    var mb = new StringBuilder();
+    mb.Append("Management Data Link rows (MDL against MDL, MdlTwoStation.tla):\n\n");
+    mb.Append("| Scenario | Defect | Tables | Explorer | TLC | Agree | Expected |\n| --- | --- | --- | --- | --- | --- | --- |\n");
+    for (var idx = 0; idx < mdlScenarios.Count; idx++)
+    {
+        var s = mdlScenarios[idx];
+        var r = mdlResults[idx];
+        mb.Append(CultureInfo.InvariantCulture, $"| {s.Name} | {s.Defect} | {(s.Tables == MdlTables.Current ? "current" : "seeded " + MdlCheck.FixtureName(s.Tables)[7..])} | {r.Explorer} | {r.Tlc} | {(r.Agree ? "yes" : "**no**: " + r.Why)} | {(r.Unexpected is null ? "yes" : "**no**: " + r.Unexpected)} |\n");
+    }
+    Console.WriteLine(mb.ToString());
+    var runs = mdlScenarios.Select((s, i) => (s, mdlResults[i])).Where(x => x.s.Tables == MdlTables.Current).Select(x => (x.Item2.ExplorerArms, x.Item2.TlcArms)).ToList();
+    var current = MdlDir(MdlTables.Current);
+    Console.WriteLine(Coverage.Report(current, MdlCheck.Machine, runs, explorerReportsPaths: true));
+    var mdlAccounted = true;
+    if (only is null)
+    {
+        var (ok, text) = Coverage.CheckExpectedUnfired(current, MdlCheck.Machine,
+            Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(current, MdlCheck.Machine, runs));
+        Console.WriteLine(text);
+        mdlAccounted = ok;
+    }
+    var bad = mdlResults.Values.Count(r => r.Unexpected is not null);
+    if (bad > 0) Console.WriteLine($"{bad} MDL row(s) differ from their expected verdict (the Expected column).");
+    return mdlResults.Values.All(r => r.Agree && r.Unexpected is null) && mdlAccounted;
+}
 
 // ─── One row ──────────────────────────────────────────────────────────
 

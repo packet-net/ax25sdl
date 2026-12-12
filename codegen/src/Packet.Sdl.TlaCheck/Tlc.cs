@@ -115,6 +115,13 @@ public sealed class Tlc
     public int CheckpointMinutes { get; init; }
 
     /// <summary>
+    /// The machine whose harness this runs: the Data Link (TwoStation.tla) by
+    /// default; for the Management Data Link (MdlTwoStation.tla) Prepare also
+    /// renders that machine's tables module from the row's tables.
+    /// </summary>
+    public string Machine { get; init; } = TlaEmitter.DataLink;
+
+    /// <summary>
     /// Leave in the model directory what a resumed run needs: each finished
     /// pass's record (<c>tlc_&lt;Phase&gt;.done</c>) and, for an interrupted
     /// pass, its metadir.
@@ -135,9 +142,11 @@ public sealed class Tlc
         Directory.CreateDirectory(workDir);
         // The tables are rendered afresh from the row's tables. No generated tables module
         // is copied from spec/tla: a committed module may not match a fixture's tables.
-        // Only the Data Link's is rendered, as the harness reads no other machine yet
-        // (packet-net/ax25sdl#158 adds the others when a harness first reads them).
+        // The Data Link's is always rendered; another machine's only for its own harness
+        // (packet-net/ax25sdl#158), as a fixture may carry another machine's older tables.
         File.WriteAllText(Path.Combine(workDir, TlaEmitter.FileName), TlaEmitter.EmitFromJsonDir(tablesDir));
+        if (Machine != TlaEmitter.DataLink)
+            File.WriteAllText(Path.Combine(workDir, TlaEmitter.FileNameFor(Machine)), TlaEmitter.EmitFromJsonDir(tablesDir, Machine));
         foreach (var file in Directory.GetFiles(_tlaDir, "*.tla"))
         {
             var name = Path.GetFileName(file);
@@ -418,9 +427,12 @@ public sealed class Tlc
         return sb.ToString();
     }
 
-    public TlcResult Run(string workDir, ExplorerOptions o, Phase phase, bool depthBound, IReadOnlyCollection<string>? known = null)
+    public TlcResult Run(string workDir, ExplorerOptions o, Phase phase, bool depthBound, IReadOnlyCollection<string>? known = null) =>
+        RunConfig(workDir, Config(o, phase, depthBound, known), phase);
+
+    /// <summary>One TLC pass of <paramref name="phase"/> under a ready configuration (the MDL harness writes its own, <see cref="MdlCheck.Config"/>).</summary>
+    public TlcResult RunConfig(string workDir, string config, Phase phase)
     {
-        var config = Config(o, phase, depthBound, known);
         var identity = PassIdentity(config, phase);
         var plan = Resume && KeepProgress ? Checkpoint.Plan(workDir, phase, identity, _workers) : new PassPlan(PassAction.Fresh);
         if (plan.Why.Length > 0) Console.Error.WriteLine($"resume: {Path.GetFileName(workDir)} {phase} runs from the start: {plan.Why}");

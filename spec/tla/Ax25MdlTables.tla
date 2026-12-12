@@ -9,8 +9,8 @@
 (* the transitions in file order; per subroutine, its paths. A guard is a  *)
 (* sequence of Is(atom) / Not(atom) conjuncts; an action is a box of one   *)
 (* shape class naming its verb; a loop is a region of the action chain.    *)
-(* No meaning module reads these tables yet: packet-net/ax25sdl#158        *)
-(* brings this machine into the checkers. See docs/tla.md.                 *)
+(* Ax25MdlSemantics.tla says what the verbs and atoms mean and runs the    *)
+(* tables as the MDL interpreter does. See docs/tla.md.                    *)
 (***************************************************************************)
 EXTENDS TLC
 
