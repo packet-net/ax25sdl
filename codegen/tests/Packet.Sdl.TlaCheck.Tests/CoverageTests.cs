@@ -64,6 +64,23 @@ public class CoverageTests
     }
 
     [Fact]
+    public void The_MDL_accounting_holds_when_every_MDL_row_fires_and_fails_when_one_does_not()
+    {
+        // packet-net/ax25sdl#158 PR 2: every MDL row fires, so unfired.txt lists none.
+        const string mdl = MdlCheck.Machine;
+        var all = AllKeys(mdl);
+        all.Should().HaveCount(66);
+        IReadOnlySet<string> Recorded(IEnumerable<string> keys) => keys.Select(k => k[(mdl.Length + 1)..]).ToHashSet(StringComparer.Ordinal);
+        var everything = Coverage.NeverFired(CurrentDir, mdl, [(Recorded(all), None)]);
+        everything.Should().BeEmpty();
+        Coverage.CheckExpectedUnfired(CurrentDir, mdl, UnfiredList, everything).Ok.Should().BeTrue();
+        var allBut = Coverage.NeverFired(CurrentDir, mdl, [(Recorded(all.Skip(1)), None)]);
+        var (ok, text) = Coverage.CheckExpectedUnfired(CurrentDir, mdl, UnfiredList, allBut);
+        ok.Should().BeFalse();
+        text.Should().Contain("never fired and not listed: " + all[0]);
+    }
+
+    [Fact]
     public void Committed_list_names_only_data_link_rows_of_the_current_tables()
     {
         var rows = ListedRows();

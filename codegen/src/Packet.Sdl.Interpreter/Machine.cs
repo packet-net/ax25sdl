@@ -537,7 +537,7 @@ public sealed class DataLinkMachine : TableMachine<EventInput>
             "info_field_length_le_N1_and_content_is_octet_aligned" => true,
 
             "RC_eq_NM201" => throw new InvalidOperationException(
-                "atom RC_eq_NM201 belongs to the management_data_link machine, which this interpreter does not model yet"),
+                "atom RC_eq_NM201 belongs to the management_data_link machine (ManagementDataLinkMachine), not the Data Link"),
 
             _ => throw new InvalidOperationException($"guard atom `{atom}` has no binding in the reference interpreter"),
         };

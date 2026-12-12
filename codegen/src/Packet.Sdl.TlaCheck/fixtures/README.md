@@ -281,3 +281,85 @@ def drain_decrements(d):
             t['notes'] = 'SEEDED DEFECT (TlaCheck fixture): ax25spec#47 reverted, the stored-I-frame drain loop decrements V(r) again.'
 copy('spec/json', F + '/tables-47-reverted'); edit(F + '/tables-47-reverted/timer_recovery.g.json', drain_decrements)
 ```
+
+## Management Data Link fixtures (packet-net/ax25sdl#158 PR 2)
+
+Six copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at b1ebde5), each with one Management Data Link arm broken, so that every rule of the MDL pair that counts something as clean has a row both tools must catch (`MdlCheck.cs`; `docs/tla.md`, "The Management Data Link"). Every edited row carries a `notes` field starting `SEEDED DEFECT`, except in `tables-mdl-xid-arm-deleted`, whose edit deletes rows.
+
+| Fixture | Edit | Scenario (`TlaCheck` row) | What fires, in both tools |
+| --- | --- | --- | --- |
+| `tables-mdl-agree-broken` | In `n1_negotiation_subroutines.g.json`, Complete N1 Notification's accepting path `t01_complete_n1_notification_yes_yes` sets the default (`Set Receive N1 to Default`) instead of accepting the response. | `mdl-seeded-agree`: A negotiates once, clean channel (`mdl-base` on the real tables, clean, 4 states) | Agreement at A, 3 steps |
+| `tables-mdl-retry-unbounded` | In `negotiating.g.json`, `t02_tm201_expiry_no` loses `RC := RC + 1`: the retries never reach NM201. | `mdl-seeded-retry`: two drops, NM201 = 1, property 4 off (`mdl-loss`, clean, 14 states) | Termination at A, 5 steps |
+| `tables-mdl-xid-arm-deleted` | In `ready.g.json`, both XID command arms (`t02_xid_command_received_yes` and `_no`) are deleted. | `mdl-seeded-xid-lost`: `mdl-base` with the ignore option; `mdl-seeded-xid-undrawn`: without it (both clean on the real tables, 4 states) | XidLost at B, 2 steps; UndrawnInput at B, 2 steps |
+| `tables-mdl-spurious-error` | In `ready.g.json`, `t02_xid_command_received_yes` also reports `MDL_ERROR_indicate_A` after its response. | `mdl-seeded-error` (`mdl-base`) | NoMdlError at B, 2 steps |
+| `tables-mdl-unasked-change` | In `optional_functions_subroutines.g.json`, OF Negotiation Response's no-field path `t07_of_negotiation_response_no` sets modulo 128 (`Set Extended`). | `mdl-seeded-unasked`: both at Set Version 2.0 values, A requests neither COP nor OF (`mdl-158-keep`, clean, 4 states) | KeepUnasked at B, 2 steps |
+| `tables-mdl-timer-unstarted` | In `ready.g.json`, `t01_mdl_negotiate_request` loses `Start TM201`: a lost XID command is never retried. | `mdl-seeded-deadlock`: one drop, property 4 off (clean on the real tables, 10 states) | Deadlock, 2 steps |
+
+They are made by this script, run from the repository root as `python3 -I script.py .`:
+
+```python
+import json, shutil, os, sys
+root = sys.argv[1]
+SRC = os.path.join(root, 'spec', 'json')
+FIX = os.path.join(root, 'codegen', 'src', 'Packet.Sdl.TlaCheck', 'fixtures')
+NOTE = 'SEEDED DEFECT (TlaCheck MDL fixture): '
+def copy(name):
+    dst = os.path.join(FIX, name)
+    if os.path.exists(dst): shutil.rmtree(dst)
+    shutil.copytree(SRC, dst)
+    return dst
+def edit(path, fn):
+    d = json.load(open(path)); fn(d)
+    with open(path, 'w') as fh: json.dump(d, fh, indent=2, ensure_ascii=False); fh.write('\n')
+def path_of(d, name, pid):
+    for s in d['subroutines']:
+        if s['name'] == name:
+            for p in s['paths']:
+                if p['id'] == pid: return p
+    raise KeyError(pid)
+def trans(d, tid):
+    for t in d['transitions']:
+        if t['id'] == tid: return t
+    raise KeyError(tid)
+
+# Agreement: the initiator's accepting N1 path sets its transmit N1 to the default instead.
+def agree(d):
+    p = path_of(d, 'Complete_N1_Notification', 't01_complete_n1_notification_yes_yes')
+    p['actions'] = [{'verb': 'Set Receive N1 to Default', 'kind': 'processing'}]
+    p['notes'] = NOTE + 'the accepting path sets the default instead of accepting the response.'
+edit(os.path.join(copy('tables-mdl-agree-broken'), 'n1_negotiation_subroutines.g.json'), agree)
+
+# Termination: the retransmitting TM201 arm no longer counts.
+def retry(d):
+    t = trans(d, 't02_tm201_expiry_no')
+    t['actions'] = [a for a in t['actions'] if a['verb'] != 'RC := RC + 1']
+    t['notes'] = NOTE + 'RC := RC + 1 removed, so NM201 is never reached.'
+edit(os.path.join(copy('tables-mdl-retry-unbounded'), 'negotiating.g.json'), retry)
+
+# XID frame lost: Ready has no XID command arm.
+def xid(d):
+    d['transitions'] = [t for t in d['transitions'] if t['on'] != 'XID_command_received']
+edit(os.path.join(copy('tables-mdl-xid-arm-deleted'), 'ready.g.json'), xid)
+
+# MDL-ERROR on a clean exchange: Ready's answering arm also reports error A.
+def spurious(d):
+    t = trans(d, 't02_xid_command_received_yes')
+    t['actions'].append({'verb': 'MDL_ERROR_indicate_A', 'kind': 'signal_upper'})
+    t['notes'] = NOTE + 'the answering arm also reports MDL-ERROR (A).'
+edit(os.path.join(copy('tables-mdl-spurious-error'), 'ready.g.json'), spurious)
+
+# Keep unasked: OF Negotiation Response's no-field path sets modulo 128.
+def unasked(d):
+    p = path_of(d, 'OF_Negotiation_Response', 't07_of_negotiation_response_no')
+    p['actions'] = [{'verb': 'Set Extended', 'kind': 'processing'}]
+    p['notes'] = NOTE + 'an absent Optional Functions field sets modulo 128.'
+edit(os.path.join(copy('tables-mdl-unasked-change'), 'optional_functions_subroutines.g.json'), unasked)
+
+# Deadlock: MDL-NEGOTIATE Request in Ready does not start TM201.
+def unstarted(d):
+    t = trans(d, 't01_mdl_negotiate_request')
+    t['actions'] = [a for a in t['actions'] if a['verb'] != 'Start TM201']
+    t['notes'] = NOTE + 'Start TM201 removed, so a lost XID command is never retried.'
+edit(os.path.join(copy('tables-mdl-timer-unstarted'), 'ready.g.json'), unstarted)
+print('ok')
+```
