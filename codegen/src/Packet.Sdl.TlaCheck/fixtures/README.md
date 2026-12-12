@@ -408,12 +408,13 @@ print('ok')
 
 ## The MDL coupled to the Data Link (packet-net/ax25sdl#158 PR 3)
 
-Three copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at 170f004), each with one edit, so that every new rule of the coupled rows that counts something as clean has a row both tools must catch (`Scenarios.cs`, the `mdl-dl-*` rows; `docs/tla.md`, "The MDL coupled to the Data Link"). Every edited row carries a `notes` field starting `SEEDED DEFECT`. The coupled rows also use four of the MDL fixtures above: `tables-mdl-xid-arm-deleted` (XidLost and UndrawnInput with the MDL coupled), `tables-mdl-retry-unbounded` (Termination before SABME, against a peer that ignores XID) and `tables-mdl-confirm-removed` (the coupled rest rule: a Data Link that is up while its MDL never answers is not at rest).
+Four copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at 170f004), each with one edit (the fourth from review), so that every new rule of the coupled rows that counts something as clean has a row both tools must catch (`Scenarios.cs`, the `mdl-dl-*` rows; `docs/tla.md`, "The MDL coupled to the Data Link"). Every edited row carries a `notes` field starting `SEEDED DEFECT`. The coupled rows also use four of the MDL fixtures above: `tables-mdl-xid-arm-deleted` (XidLost and UndrawnInput with the MDL coupled), `tables-mdl-retry-unbounded` (Termination before SABME, against a peer that ignores XID) and `tables-mdl-confirm-removed` (the coupled rest rule: a Data Link that is up while its MDL never answers is not at rest).
 
 | Fixture | Edit | Scenario (`TlaCheck` row) | What fires, in both tools |
 | --- | --- | --- | --- |
 | `tables-mdl-dl-srej-dropped` | In `connected.g.json`, every I frame arm that acknowledges (those that start with `Check_I_Frame_Acknowledged`) ends with `Set Implicit Reject`. | `mdl-dl-seeded-link-agree`: negotiation before SABME, A sends 1 frame once the link is up (`mdl-dl-before-sabme-data` on the real tables, clean, 10 states) | Agreement at B, 7 steps (the link clause: B left selective reject, A did not) |
-| `tables-mdl-dl-k-reset` | The same arms end with `k := 8`. | `mdl-dl-seeded-settings`: the same with property 6 on (clean on the real tables, 10 states) | SettingsFixed at B, 7 steps |
+| `tables-mdl-dl-k-reset` | The same arms end with `k := 8`. | `mdl-dl-seeded-settings`: the same with property 6 on and Agreement off (k := 8 also breaks B's stated limit; clean on the real tables, 10 states) | SettingsFixed at B, 7 steps |
+| `tables-mdl-dl-t3-k8` | In `connected.g.json`, `t13_t3_expiry` ends with `k := 8`. | `mdl-dl-seeded-t3-k8`: after UA, B states a low limit, T3 on (`mdl-dl-t3-low-k` on the real tables, clean, 12 states) | Agreement at A, 5 steps (k above the peer's stated limit) |
 | `tables-mdl-dl-responder-normal` | In `optional_functions_subroutines.g.json`, OF Negotiation Response's path `t02_of_negotiation_response_yes_yes_no_yes` (both can do modulo 128 and selective reject) draws `Set Normal` instead of `Set Extended`. | `mdl-dl-seeded-modulus`: negotiation after UA (`mdl-dl-after-ua` on the real tables, clean, 5 states) | ModulusFixed at B, 3 steps |
 
 The script, run from the repository root:
@@ -447,4 +448,11 @@ def normal(d):
                 p['actions'][0]['verb'] = 'Set Normal'
                 p['notes'] = 'SEEDED DEFECT (TlaCheck fixture): the responder selects modulo 8 although both can do modulo 128.'
 edit(F + 'tables-mdl-dl-responder-normal/optional_functions_subroutines.g.json', normal)
+def t3k8(d):
+    for t in d['transitions']:
+        if t['id'] == 't13_t3_expiry':
+            t['actions'].append({'verb': 'k := 8', 'kind': 'processing'})
+            t['notes'] = 'SEEDED DEFECT (TlaCheck fixture): T3 expiry puts the window back to 8, above a limit the peer stated.'
+copy(F + 'tables-mdl-dl-t3-k8')
+edit(F + 'tables-mdl-dl-t3-k8/connected.g.json', t3k8)
 ```
