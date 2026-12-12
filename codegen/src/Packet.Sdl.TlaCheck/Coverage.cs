@@ -5,29 +5,47 @@ using System.Text.Json;
 namespace Packet.Sdl.TlaCheck;
 
 /// <summary>
-/// Arm coverage: which rows of the current tables the compared runs ever
-/// fired. A transition is "State/id", a subroutine path "Subroutine:id"
-/// (the keys both tools record). An arm no scenario fires is an arm neither
-/// checker says anything about.
+/// Arm coverage: which rows of one machine's current tables the compared runs
+/// ever fired. Both tools record a transition as "State/id" and a subroutine
+/// path as "Subroutine:id"; coverage keys carry the machine in front,
+/// "machine:State/id" and "machine:Subroutine:id" (for instance
+/// <c>data_link:Connected/t02_dl_data_request</c>), so rows of different
+/// machines with the same state name (the Management Data Link, the
+/// Reassembler and the Simplex physical layer all have <c>Ready</c>) cannot
+/// collide. An arm no scenario fires is an arm neither checker says anything
+/// about.
 /// </summary>
 public static class Coverage
 {
+    /// <summary>The machine the calibration suite runs.</summary>
+    public const string DataLink = "data_link";
+
     private sealed record Arm(string Key, string Where, string Input);
 
-    private static List<Arm> Inventory(string jsonDir)
+    /// <summary>The coverage key of <paramref name="row"/> (a key as the tools record it) in <paramref name="machine"/>.</summary>
+    public static string Key(string machine, string row) => machine + ":" + row;
+
+    /// <summary>A key with its machine prefix removed, as the tools record it.</summary>
+    private static string Row(string machine, string key) => key[(machine.Length + 1)..];
+
+    /// <summary>The runs' fired keys, which the tools record without a machine, as coverage keys of <paramref name="machine"/>.</summary>
+    private static HashSet<string> Fired(string machine, IEnumerable<string> rows) =>
+        rows.Select(r => Key(machine, r)).ToHashSet(StringComparer.Ordinal);
+
+    private static List<Arm> Inventory(string jsonDir, string machine)
     {
         var arms = new List<Arm>();
         using var index = JsonDocument.Parse(File.ReadAllText(Path.Combine(jsonDir, "index.json")));
         foreach (var entry in index.RootElement.GetProperty("pages").EnumerateArray())
         {
-            if (entry.GetProperty("machine").GetString() != "data_link") continue;
+            if (entry.GetProperty("machine").GetString() != machine) continue;
             using var page = JsonDocument.Parse(File.ReadAllText(Path.Combine(jsonDir, entry.GetProperty("file").GetString()!)));
             var root = page.RootElement;
             if (root.GetProperty("kind").GetString() == "state")
             {
                 var st = root.GetProperty("state").GetString()!;
                 foreach (var t in root.GetProperty("transitions").EnumerateArray())
-                    arms.Add(new Arm(st + "/" + t.GetProperty("id").GetString(), st, t.GetProperty("on").GetString()!));
+                    arms.Add(new Arm(Key(machine, st + "/" + t.GetProperty("id").GetString()), st, t.GetProperty("on").GetString()!));
             }
             else
             {
@@ -35,35 +53,40 @@ public static class Coverage
                 {
                     var name = sub.GetProperty("name").GetString()!;
                     foreach (var p in sub.GetProperty("paths").EnumerateArray())
-                        arms.Add(new Arm(name + ":" + p.GetProperty("id").GetString(), "subroutine " + name, ""));
+                        arms.Add(new Arm(Key(machine, name + ":" + p.GetProperty("id").GetString()), "subroutine " + name, ""));
                 }
             }
         }
         return arms;
     }
 
-    /// <summary>The rows (transition and subroutine-path keys) neither tool fired across the runs.</summary>
-    public static IReadOnlyList<string> NeverFired(string currentDir, IReadOnlyList<(IReadOnlySet<string> Explorer, IReadOnlySet<string> Tlc)> runs)
+    /// <summary>The coverage keys of <paramref name="machine"/>'s rows neither tool fired across the runs.</summary>
+    public static IReadOnlyList<string> NeverFired(string currentDir, string machine, IReadOnlyList<(IReadOnlySet<string> Explorer, IReadOnlySet<string> Tlc)> runs)
     {
-        var ex = runs.SelectMany(r => r.Explorer).ToHashSet(StringComparer.Ordinal);
-        var tlc = runs.SelectMany(r => r.Tlc).ToHashSet(StringComparer.Ordinal);
-        return Inventory(currentDir).Where(a => !ex.Contains(a.Key) && !tlc.Contains(a.Key)).Select(a => a.Key).ToList();
+        var ex = Fired(machine, runs.SelectMany(r => r.Explorer));
+        var tlc = Fired(machine, runs.SelectMany(r => r.Tlc));
+        return Inventory(currentDir, machine).Where(a => !ex.Contains(a.Key) && !tlc.Contains(a.Key)).Select(a => a.Key).ToList();
     }
 
-    /// <summary>All row keys of the current tables.</summary>
-    public static int RowCount(string currentDir) => Inventory(currentDir).Count;
+    /// <summary>The number of <paramref name="machine"/>'s rows in the current tables.</summary>
+    public static int RowCount(string currentDir, string machine) => Inventory(currentDir, machine).Count;
 
     /// <summary>
     /// The accounting check: the rows never fired must be exactly the rows
     /// <c>unfired.txt</c> records as not fired, each with its group, status and
     /// reason. A listed row that fires, or an unfired row that is not
-    /// listed, is reported and fails the run, so the list cannot rot.
+    /// listed, is reported and fails the run, so the list cannot rot. Rows
+    /// are coverage keys (<see cref="Key"/>); rows of other machines in the
+    /// list are left to those machines' checks, and a row with no known
+    /// machine prefix is refused.
     /// </summary>
-    public static (bool Ok, string Text) CheckExpectedUnfired(string currentDir, string listPath, IReadOnlyList<string> neverFired)
+    public static (bool Ok, string Text) CheckExpectedUnfired(string currentDir, string machine, string listPath, IReadOnlyList<string> neverFired)
     {
+        var machines = KnownMachines(currentDir);
         var expected = new Dictionary<string, string>(StringComparer.Ordinal);
         var status = new Dictionary<string, string>(StringComparer.Ordinal);
         var groups = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         string? group = null;
         foreach (var raw in File.ReadAllLines(listPath))
         {
@@ -80,9 +103,14 @@ public static class Coverage
                 continue;
             }
             if (group is null) throw new InvalidOperationException($"{listPath}: row `{line}` before any group line");
-            if (!expected.TryAdd(line, group)) throw new InvalidOperationException($"{listPath}: row `{line}` listed twice");
+            var colon = line.IndexOf(':', StringComparison.Ordinal);
+            if (colon < 0 || !machines.Contains(line[..colon]))
+                throw new InvalidOperationException($"{listPath}: row `{line}` does not start with a machine of the tables (\"<machine>:State/id\" or \"<machine>:Subroutine:id\", machines: {string.Join(", ", machines.Order(StringComparer.Ordinal))})");
+            if (!seen.Add(line)) throw new InvalidOperationException($"{listPath}: row `{line}` listed twice");
+            if (line[..colon] != machine) continue;
+            expected.Add(line, group);
         }
-        var inventory = Inventory(currentDir).Select(a => a.Key).ToHashSet(StringComparer.Ordinal);
+        var inventory = Inventory(currentDir, machine).Select(a => a.Key).ToHashSet(StringComparer.Ordinal);
         var unknown = expected.Keys.Where(k => !inventory.Contains(k)).ToList();
         var never = neverFired.ToHashSet(StringComparer.Ordinal);
         var firedButListed = expected.Keys.Where(k => inventory.Contains(k) && !never.Contains(k)).ToList();
@@ -90,6 +118,7 @@ public static class Coverage
         var sb = new StringBuilder();
         var total = inventory.Count;
         int Count(string st) => expected.Count(kv => status[kv.Value] == st && never.Contains(kv.Key));
+        groups = groups.Where(g => expected.ContainsValue(g)).ToList();
         sb.Append(CultureInfo.InvariantCulture, $"Accounting: {total - never.Count} of {total} rows fired, {never.Count - unlisted.Count} not fired and each accounted for with a reason in {groups.Count} groups ({Path.GetFileName(listPath)}): {Count("spec")} unreachable in the specification as transcribed, {Count("harness")} not reachable in this harness, {Count("not-yet")} not yet reached; {unlisted.Count} unaccounted.\n");
         foreach (var k in unknown) sb.Append("  listed but not a row of the current tables: ").Append(k).Append('\n');
         foreach (var k in firedButListed) sb.Append("  listed as not fired but fired: ").Append(k).Append(" (group ").Append(expected[k]).Append(")\n");
@@ -97,13 +126,21 @@ public static class Coverage
         return (unknown.Count == 0 && firedButListed.Count == 0 && unlisted.Count == 0, sb.ToString());
     }
 
-    public static string Report(string currentDir, IReadOnlyList<(IReadOnlySet<string> Explorer, IReadOnlySet<string> Tlc)> runs, int coverageSkipped = 0)
+    /// <summary>The machine ids the tables' index names.</summary>
+    private static HashSet<string> KnownMachines(string jsonDir)
     {
-        var arms = Inventory(currentDir);
-        var transitions = arms.Where(a => a.Key.Contains('/', StringComparison.Ordinal)).ToList();
-        var paths = arms.Where(a => !a.Key.Contains('/', StringComparison.Ordinal)).ToList();
-        var ex = runs.SelectMany(r => r.Explorer).ToHashSet(StringComparer.Ordinal);
-        var tlc = runs.SelectMany(r => r.Tlc).ToHashSet(StringComparer.Ordinal);
+        using var index = JsonDocument.Parse(File.ReadAllText(Path.Combine(jsonDir, "index.json")));
+        return index.RootElement.GetProperty("pages").EnumerateArray()
+            .Select(e => e.GetProperty("machine").GetString()!).ToHashSet(StringComparer.Ordinal);
+    }
+
+    public static string Report(string currentDir, string machine, IReadOnlyList<(IReadOnlySet<string> Explorer, IReadOnlySet<string> Tlc)> runs, int coverageSkipped = 0)
+    {
+        var arms = Inventory(currentDir, machine);
+        var transitions = arms.Where(a => Row(machine, a.Key).Contains('/', StringComparison.Ordinal)).ToList();
+        var paths = arms.Where(a => !Row(machine, a.Key).Contains('/', StringComparison.Ordinal)).ToList();
+        var ex = Fired(machine, runs.SelectMany(r => r.Explorer));
+        var tlc = Fired(machine, runs.SelectMany(r => r.Tlc));
         int Count(IEnumerable<Arm> set, HashSet<string> fired) => set.Count(a => fired.Contains(a.Key));
         string Pct(int n, int d) => d == 0 ? "0" : (100.0 * n / d).ToString("0", CultureInfo.InvariantCulture);
 
@@ -123,7 +160,7 @@ public static class Coverage
             sb.Append("  ").Append(g.Key).Append('\n');
             foreach (var byInput in g.GroupBy(a => a.Input))
                 sb.Append("    ").Append(byInput.Key.Length == 0 ? "(paths)" : byInput.Key).Append(": ")
-                  .Append(string.Join(", ", byInput.Select(a => a.Key[(a.Key.IndexOfAny(['/', ':']) + 1)..]))).Append('\n');
+                  .Append(string.Join(", ", byInput.Select(a => Row(machine, a.Key)).Select(r => r[(r.IndexOfAny(['/', ':']) + 1)..]))).Append('\n');
         }
         return sb.ToString();
     }

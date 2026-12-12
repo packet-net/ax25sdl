@@ -738,13 +738,19 @@ internal static class Program
         // TLA+ (docs/tla.md): rendered from the JSON tables, the bytes the
         // reference interpreter and the explorer execute, so it runs after the
         // JSON backend has written them (or reads a committed/fixture copy).
-        // Only the generated module is written; Ax25Semantics.tla beside it is
-        // hand-written.
+        // Only the generated modules are written, one per machine in
+        // TlaEmitter.Machines; Ax25Semantics.tla beside them is hand-written.
+        // The Data Link is always rendered; the other machines only when the
+        // tables have them (a fixture copy may hold the Data Link alone).
         if (plan.EmitTla)
         {
-            var tlaPath = Path.Combine(plan.TlaOut, TlaEmitter.FileName);
-            WriteIfChanged(tlaPath, TlaEmitter.EmitFromJsonDir(plan.TlaTables));
-            Console.WriteLine($"  ok  {plan.TlaTables}  ->  {tlaPath}");
+            foreach (var (machine, _) in TlaEmitter.Machines)
+            {
+                if (machine != TlaEmitter.DataLink && !TlaEmitter.HasMachine(plan.TlaTables, machine)) continue;
+                var tlaPath = Path.Combine(plan.TlaOut, TlaEmitter.FileNameFor(machine));
+                WriteIfChanged(tlaPath, TlaEmitter.EmitFromJsonDir(plan.TlaTables, machine));
+                Console.WriteLine($"  ok  {plan.TlaTables}  ->  {tlaPath}");
+            }
         }
 
         var which = string.Join(" + ", new[] {
@@ -1498,7 +1504,7 @@ internal sealed class CodegenOptions
     public string PythonOut { get; set; } = "";
 
     // ─── TLA+ ──────────────────────────────────────────────────────────
-    [Option("tla", Default = false, HelpText = "Emit the TLA+ tables module (defaults to spec/tla), rendered from the JSON tables.")]
+    [Option("tla", Default = false, HelpText = "Emit the TLA+ tables modules, one per machine (defaults to spec/tla), rendered from the JSON tables.")]
     public bool Tla { get; set; }
 
     [Option("tla-out", Default = "", HelpText = "TLA+ output directory. Implies --tla. Defaults to spec/tla.")]
