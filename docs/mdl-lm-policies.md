@@ -130,4 +130,6 @@ In a coupled row this is no longer an injected frame: a peer that FRMRs the XID 
 
 ## Spec leads
 
-None new. The three behaviours an earlier version of this file listed are known: figc5.2's FRMR arms not stopping TM201 is ax25spec#128 point 2 (`mdl-frmr-xid-timer`); an initiator changing its duplex before any answer came from reading Initiate COP's box as setting the operating duplex, which reading 7 replaces, and values left set by Initiate are ax25spec#128 point 3; a refusal falling back to the default is ax25spec#130, and its "silent" part was an artefact of demanding equal values (with the prose's limit rule, `mdl-refuse-n1` is clean).
+PR 3 (the MDL coupled to the Data Link): none filed; the possible leads are listed in PR 3's description for a second reader. What the coupled rows show is known: #44 (`mdl-dl-after-ua-cold`, `mdl-dl-before-sabme-loss`), #48 (`mdl-dl-before-sabme-v20-dm`), #113 (`mdl-dl-113`), #128 point 2 (`mdl-dl-frmr-timer`), #159 and #160.
+
+PR 2: none new. The three behaviours an earlier version of this file listed are known: figc5.2's FRMR arms not stopping TM201 is ax25spec#128 point 2 (`mdl-frmr-xid-timer`); an initiator changing its duplex before any answer came from reading Initiate COP's box as setting the operating duplex, which reading 7 replaces, and values left set by Initiate are ax25spec#128 point 3; a refusal falling back to the default is ax25spec#130, and its "silent" part was an artefact of demanding equal values (with the prose's limit rule, `mdl-refuse-n1` is clean).
