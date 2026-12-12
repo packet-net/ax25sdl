@@ -60,9 +60,6 @@ data_link:TimerRecovery/t26_all_other_primitives__from_upper_layer
 data_link:AwaitingRelease/t01_dl_disconnect_request
 data_link:AwaitingRelease/t06_all_other_primitives__from_upper_layer
 
-group seed-only: harness: runs in every cold-connect seed, but seed steps are not counted as fired; missing: counting seed steps
-data_link:Disconnected/t03_dl_connect_request
-
 group data-in-timer-recovery: harness: layer 3 holding data counts as work pending, so T1 never fires (and nothing enters Timer Recovery) while a submission is due; missing: data offered after recovery has begun
 data_link:TimerRecovery/t02_dl_data_request
 

@@ -134,9 +134,13 @@ public static class Explorer
                 var outcome = stepper.Apply(state, move, node.Depth + 1);
                 edges++;
                 if (outcome.Record.Transition is { } tid && !tid.StartsWith("v20:", StringComparison.Ordinal) && !tid.StartsWith("pinned:", StringComparison.Ordinal)
+                    && !tid.StartsWith(Stepper.MdlArmPrefix, StringComparison.Ordinal) && !tid.StartsWith("peer-xid:", StringComparison.Ordinal)
                     && tid != DataLinkMachine.SaveTransitionId)
                     fired.Add(state.Machine(move.Station).State + "/" + tid);
                 foreach (var replayed in outcome.Record.Replayed) fired.Add(replayed);
+                // The coupled MDL's rows, and Data Link rows a coupled step ran after its own.
+                fired.UnionWith(outcome.Record.MdlArms);
+                fired.UnionWith(outcome.Record.DlArms);
                 if (outcome.Violation is not null)
                 {
                     var path = PathTo(nodes, idx);
@@ -265,7 +269,7 @@ public static class Explorer
                 foreach (var (target, kind) in e)
                 {
                     if (IsLivenessFault(kind)) continue;
-                    if (excludeT1 && kind is MoveKind.T1Expiry or MoveKind.T3Expiry) continue;
+                    if (excludeT1 && kind is MoveKind.T1Expiry or MoveKind.T3Expiry or MoveKind.Tm201Expiry) continue;
                     if (target != i) { stuck = false; break; }
                 }
             }
@@ -295,7 +299,7 @@ public static class Explorer
             foreach (var (target, kind) in e)
             {
                 if (IsLivenessFault(kind)) continue;
-                if (excludeT1 && kind is MoveKind.T1Expiry or MoveKind.T3Expiry) continue;
+                if (excludeT1 && kind is MoveKind.T1Expiry or MoveKind.T3Expiry or MoveKind.Tm201Expiry) continue;
                 reverse[target].Add(i);
             }
         }

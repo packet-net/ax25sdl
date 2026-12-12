@@ -51,7 +51,21 @@ CONSTANTS
     StepChecks,        \* the per-step invariants switched on (see below)
     TimerRecoveryQuiescent, \* triage aid: count TimerRecovery as quiescent
     RejMayEqualVs,     \* receiver-side reject coherence accepts REJ N(r) = V(s)
-    MaxDepth           \* depth bound, used only through the WithinDepth constraint
+    MaxDepth,          \* depth bound, used only through the WithinDepth constraint
+    \* The Management Data Link coupled to each table-driven station's Data
+    \* Link (packet-net/ax25sdl#158 PR 3; ExplorerOptions.Mdl, MdlCoupling).
+    Coupled,           \* the MDL is present (FALSE: every row before PR 3)
+    MdlTiming,         \* "idle" (never triggered), "after-ua" (figc4.6's UA arms) or "before-sabme" (A negotiates, then connects)
+    XidRouting,        \* "demux" (XID frames to the MDL) or "as-drawn" (to the Data Link, ax25spec#160)
+    PeerXid,           \* how B answers an XID command: "mdl", "frmr", "ignore" or "dm"
+    NM201,             \* the MDL's retry limit
+    MdlLowAt,          \* stations that state N1, k, N2 and T1 limits below the default
+    MdlCapOnA,         \* capability atoms station A has TRUE where its default is FALSE
+    MdlCapOffA,        \* capability atoms station A has FALSE where its default is TRUE
+    MdlCapOnB,
+    MdlCapOffB,
+    MdlChecks,         \* the MDL checks switched on (MdlChecks names)
+    MdlUndrawnIgnore   \* ax25spec#133: an undrawn MDL input is ignored instead of reported
 
 VARIABLES
     sys,   \* the composed system state (the explorer's SystemState)
@@ -89,6 +103,7 @@ InjLabel(s, n) == (IF s = "A" THEN "xa" ELSE "xb") \o ToString(n)
 InjLabels == {"xa0", "xa1", "xb0", "xb1"}
 
 StubB == Peer # "tables"
+Table(s) == ~(s = "B" /\ StubB)
 DataStates == {"Connected", "TimerRecovery"}
 \* A live or waiting link: established, or being set up.
 LinkStates == {"AwaitingConnection", "AwaitingV22Connection", "Connected", "TimerRecovery"}
@@ -361,7 +376,7 @@ Replay(a) ==
 \* An input the state saves is held instead (tid "save"); after the
 \* transition, held inputs the new state does not save are replayed
 \* (Replay), and their effects follow the transition's own.
-InjectAs(S, s, e, p, newIn, newBudget, clearOwed) ==
+InjectCore(S, s, e, p, newIn, newBudget, clearOwed) ==
     LET pre == S.m[s]
         v0 == IF e.ev = "" THEN Viol("MachineError", s, "station " \o s \o " in state " \o pre.st \o " has no arm (direct or catch-all) for the received frame")
               ELSE IF "RejectCoherence" \in StepChecks /\ e.ev \in {"REJ_received", "SREJ_received"} /\ pre.st \in DataStates
@@ -452,7 +467,6 @@ InjectAs(S, s, e, p, newIn, newBudget, clearOwed) ==
          tid |-> IF ok THEN c.tid ELSE "",
          arms |-> IF ok THEN rp.arms ELSE {}]
 
-Inject(S, s, e, newIn, newBudget, clearOwed) == InjectAs(S, s, e, "", newIn, newBudget, clearOwed)
 
 (***************************************************************************)
 (* The v2.0 stub peer as station B (V20Peer.cs, pinned semantic 10)        *)
@@ -485,6 +499,234 @@ StubReceive(S, f, newIn, newBudget) ==
          arms |-> {}]
 
 (***************************************************************************)
+(* The Management Data Link, coupled (Stepper.Mdl.cs)                      *)
+(***************************************************************************)
+
+\* The MDL readings are the pinned ones (docs/mdl-lm-policies.md).
+OneCounter == TRUE
+RetransmitStays == TRUE
+ResponseEchoesP == TRUE
+BindEvident == TRUE
+AbsentDefaults == FALSE
+ReceiveDefaultIsTransmit == TRUE
+
+MDL == INSTANCE Ax25MdlSemantics
+
+MdlErrorPrims == {"MDL_ERROR_indicate_A", "MDL_ERROR_indicate_B", "MDL_ERROR_indicate_C", "MDL_ERROR_indicate_D", "MDL_ERROR_indicate_E"}
+MdlArm(a) == "mdl>" \o a
+
+\* figc5.2's FRMR arm that rejects an XID: Set Segmentor Off, Set Version 2.0
+\* Defaults, MDL-ERROR (E).
+FrmrLegId == "t05_frmr_response_received_yes"
+
+\* A station's capabilities: every field requested and every value
+\* acceptable except the third reject mode, with the row's overrides.
+MdlCaps(s) ==
+    LET on == IF s = "A" THEN MdlCapOnA ELSE MdlCapOnB
+        off == IF s = "A" THEN MdlCapOffA ELSE MdlCapOffB
+    IN  [a \in MDL!CapAtoms |-> IF a \in on THEN TRUE ELSE IF a \in off THEN FALSE ELSE a # "SREJ_or_REJ_acceptable"]
+
+\* The link's reject mode as the MDL names it, from a Data Link's SREJ flag
+\* (ManagementDataLinkMachine.SetLinkValues): the third mode is kept while
+\* SREJ is on.
+RejOf(srej, rej) == IF ~srej THEN "implicit" ELSE IF rej = "srej/rej" THEN "srej/rej" ELSE "srej"
+
+\* Before each dispatch the MDL takes the link's modulus and reject mode from
+\* its Data Link.
+Synced(mm, dl) == [mm EXCEPT !.v.mod = dl.mod, !.v.rej = RejOf(dl.srej, @)]
+
+\* The window and retry limit a Data Link runs for an MDL transmit view.
+KOf(v) == IF v = MDL!LowValue THEN 1 ELSE K
+N2Of(v) == IF v = MDL!LowValue THEN 1 ELSE N2
+
+\* What SettingsFixed compares; <<>> is none.
+Settings(m) == <<m.mod, m.srej, m.k, m.n2>>
+
+\* An XID frame on the Data Link's channel carries its fields as one number in
+\* N(r) (XidCode.cs).
+CopCode(c) == CASE c = "half" -> 1 [] c = "full" -> 2 [] OTHER -> 0
+OfCode(o) == IF ~o.p THEN 0 ELSE 1 + MDL!B2I(o.m) + 2 * MDL!B2I(o.sr) + 4 * MDL!B2I(o.s)
+XidCode(f) == CopCode(f.cop) + 3 * OfCode(f.of) + 27 * f.n1 + 162 * f.k + 972 * f.n2 + 5832 * f.t1
+XidDecode(n) ==
+    LET o == (n \div 3) % 9
+    IN  [cop |-> CASE n % 3 = 1 -> "half" [] n % 3 = 2 -> "full" [] OTHER -> "",
+         of |-> IF o = 0 THEN MDL!NoOf
+                ELSE [p |-> TRUE, m |-> (o - 1) % 2 = 1, sr |-> ((o - 1) \div 2) % 2 = 1, s |-> ((o - 1) \div 4) % 2 = 1],
+         n1 |-> (n \div 27) % 6, k |-> (n \div 162) % 6, n2 |-> (n \div 972) % 6, t1 |-> n \div 5832]
+
+\* The Data Link frame that carries an MDL frame (XidCode.ToFrame).
+ToDlFrame(fr) ==
+    IF fr.type = "FRMR" THEN Frm("FRMR", FALSE, fr.pf, None, None, IF fr.rej THEN "xid" ELSE "")
+    ELSE Frm("XID", fr.cmd, fr.pf, XidCode(fr.f), None, "")
+
+RECURSIVE MdlFrames(_)
+MdlFrames(fx) == IF fx = <<>> THEN <<>> ELSE (IF Head(fx).kind = "frame" THEN <<ToDlFrame(Head(fx).frame)>> ELSE <<>>) \o MdlFrames(Tail(fx))
+MdlRetx(fx) == Cardinality({i \in 1..Len(fx) : fx[i].kind = "frame" /\ fx[i].re})
+MdlFirstError(fx) ==
+    LET errs == {i \in 1..Len(fx) : fx[i].kind = "up" /\ fx[i].prim \in MdlErrorPrims}
+    IN  IF errs = {} THEN "" ELSE fx[CHOOSE i \in errs : \A j \in errs : i <= j].prim
+MdlConfirms(fx) == \E i \in 1..Len(fx) : fx[i].kind = "up" /\ fx[i].prim = "MDL_NEGOTIATE_confirm"
+MdlAnswers(fx) == \E i \in 1..Len(fx) : fx[i].kind = "up" /\ fx[i].prim \in MdlErrorPrims \cup {"MDL_NEGOTIATE_confirm"}
+SendsResponse(fx) == \E i \in 1..Len(fx) : fx[i].kind = "frame" /\ ~fx[i].frame.cmd
+MdlParams == {"N1", "k", "N2", "T1"}
+MdlTx(v, p) == CASE p = "N1" -> v.txn1 [] p = "k" -> v.txk [] p = "N2" -> v.txn2 [] OTHER -> v.txt1
+MdlRx(v, p) == CASE p = "N1" -> v.rxn1 [] p = "k" -> v.rxk [] p = "N2" -> v.rxn2 [] OTHER -> v.rxt1
+
+\* MdlExplorer.Disagreement and MdlExplorer.Unasked.
+MdlDisagreement(x, y) ==
+    CASE x.dup # y.dup -> "duplex differs"
+      [] x.mod # y.mod -> "modulus differs"
+      [] x.rej # y.rej -> "reject mode differs"
+      [] \E p \in MdlParams : MdlTx(x, p) > MdlRx(y, p) \/ MdlTx(y, p) > MdlRx(x, p) -> "a parameter exceeds the limit the other end stated"
+      [] OTHER -> ""
+MdlUnasked(f, b, a) ==
+    CASE f.cop = "" /\ a.dup # b.dup -> "duplex"
+      [] ~f.of.p /\ (a.mod # b.mod \/ a.rej # b.rej) -> "modulus or reject mode"
+      [] f.n1 = 0 /\ (a.txn1 # b.txn1 \/ a.rxn1 # b.rxn1) -> "N1"
+      [] f.k = 0 /\ (a.txk # b.txk \/ a.rxk # b.rxk) -> "k"
+      [] f.n2 = 0 /\ (a.txn2 # b.txn2 \/ a.rxn2 # b.rxn2) -> "N2"
+      [] f.t1 = 0 /\ (a.txt1 # b.txt1 \/ a.rxt1 # b.rxt1) -> "T1"
+      [] OTHER -> ""
+
+\* Agreement over what each Data Link runs (Stepper.CoupledDisagreement):
+\* the views with each station's modulus and reject mode from its own Data
+\* Link, and each Data Link's k and N2 those its MDL's transmit views give.
+CoupledDisagreement(S, s) ==
+    LET p == Other(s)
+        Run(v, dl) == [v EXCEPT !.mod = dl.mod, !.rej = RejOf(dl.srej, v.rej)]
+        x == Run(S.mdl[s].v, S.m[s])
+        y == Run(S.mdl[p].v, S.m[p])
+        d == MdlDisagreement(x, y)
+        KN(st) == S.m[st].k # KOf(S.mdl[st].v.txk) \/ S.m[st].n2 # N2Of(S.mdl[st].v.txn2)
+    IN  IF StubB /\ p = "B" THEN ""
+        ELSE IF d # "" THEN d
+        ELSE IF KN(s) THEN s \o "'s Data Link runs a k or N2 its MDL did not agree"
+        ELSE IF KN(p) THEN p \o "'s Data Link runs a k or N2 its MDL did not agree"
+        ELSE ""
+
+MR(S, v, tid, arms, moved, ans) == [sys |-> S, viol |-> v, tid |-> tid, arms |-> arms, moved |-> moved, ans |-> ans]
+
+MdlOn(c) == c \in MdlChecks
+
+\* One input at station s's MDL (Stepper.MdlProcess): saved, undrawn, or one
+\* transition, its values applied to the Data Link, and its checks in order.
+MdlCore(S, s, e) ==
+    LET mm == S.mdl[s]
+        dl == S.m[s]
+    IN  IF MDL!SavedIn(mm.st, e.ev) THEN MR([S EXCEPT !.mheld[s] = Append(@, e)], NoViol, "save", {}, FALSE, FALSE)
+        ELSE IF ~MDL!Handles(mm.st, e.ev) THEN
+            IF ~MdlUndrawnIgnore THEN MR(S, Viol("UndrawnInput", s, "undrawn input: MDL " \o mm.st \o " has no arm for " \o e.ev), "undrawn", {}, FALSE, FALSE)
+            ELSE LET ig == MDL!Ignore(mm, e)
+                 IN  IF ig.err # "" THEN MR(S, Viol("MachineError", s, ig.err), "undrawn-ignored", {}, FALSE, FALSE)
+                     ELSE MR([S EXCEPT !.mdl[s] = MDL!Persist(ig)],
+                             IF MdlOn("XidLost") /\ e.ev \in {"XID_command_received", "XID_response_received"}
+                             THEN Viol("XidLost", s, "XID frame lost: MDL " \o mm.st \o " has no arm for " \o e.ev) ELSE NoViol,
+                             "undrawn-ignored", {}, FALSE, FALSE)
+        ELSE LET m0 == Synced(mm, dl)
+                 c == MDL!Dispatch(m0, e)
+             IN  IF c.err # "" THEN MR(S, Viol("MachineError", s, "MDL at station " \o s \o ": " \o c.err), "", {}, FALSE, FALSE)
+                 ELSE LET m1 == MDL!Persist(c)
+                          b == m0.v
+                          a == m1.v
+                          dl1 == [dl EXCEPT !.mod = IF a.mod # b.mod THEN a.mod ELSE @,
+                                            !.srej = IF a.rej # b.rej THEN a.rej # "implicit" ELSE @,
+                                            !.k = IF a.txk # b.txk THEN KOf(a.txk) ELSE @,
+                                            !.n2 = IF a.txn2 # b.txn2 THEN N2Of(a.txn2) ELSE @,
+                                            !.v22 = IF mm.st = "Negotiating" /\ c.tid = FrmrLegId THEN FALSE ELSE @]
+                          opens == e.ev = "MDL_NEGOTIATE_request"
+                          tries == (IF opens THEN 0 ELSE S.mtries[s]) + MdlRetx(c.fx)
+                          exp == (IF opens THEN 0 ELSE S.mexp[s]) + (IF e.ev = "TM201_expiry" THEN 1 ELSE 0)
+                          ans == MdlAnswers(c.fx)
+                          conf == MdlConfirms(c.fx)
+                          Sx == [S EXCEPT !.mdl[s] = m1, !.m[s] = dl1, !.ch[Other(s)] = @ \o MdlFrames(c.fx),
+                                          !.mtries[s] = tries, !.mexp[s] = exp, !.mpend[s] = opens \/ (~ans /\ @),
+                                          !.agreed[s] = IF conf \/ SendsResponse(c.fx) THEN Settings(dl1) ELSE @]
+                          err == MdlFirstError(c.fx)
+                          un == IF e.hasf /\ e.ev \in {"XID_command_received", "XID_response_received"} THEN MdlUnasked(e.f, b, a) ELSE ""
+                          dis == IF conf THEN CoupledDisagreement(Sx, s) ELSE ""
+                          v == CASE MdlOn("NoMdlError") /\ err # "" -> Viol("NoMdlError", s, err \o " on " \o e.ev)
+                                 [] MdlOn("Termination") /\ tries > NM201 -> Viol("Termination", s, ToString(tries) \o " retransmissions in one Negotiating episode")
+                                 [] MdlOn("Termination") /\ exp > NM201 + 1 -> Viol("Termination", s, ToString(exp) \o " TM201 expiries in one Negotiating episode")
+                                 [] MdlOn("Agreement") /\ \E p \in c.refused : MdlTx(a, p) # MDL!DefaultValue -> Viol("Agreement", s, "a refused parameter is not at its default")
+                                 [] MdlOn("Agreement") /\ dis # "" -> Viol("Agreement", s, "MDL-NEGOTIATE Confirm, but " \o dis)
+                                 [] MdlOn("KeepUnasked") /\ un # "" -> Viol("KeepUnasked", s, un \o " changed on " \o e.ev)
+                                 [] MdlOn("ThirdRejectMode") /\ a.rej = "srej/rej" /\ b.rej # "srej/rej" -> Viol("ThirdRejectMode", s, "selective reject-reject selected")
+                                 [] OTHER -> NoViol
+                      IN  MR(Sx, v, c.tid, {MdlArm(x) : x \in c.arms}, TRUE, ans)
+
+\* After a transition, each held input the new state does not save is
+\* consumed next, as a fresh one, until the state saves every one still held.
+RECURSIVE MdlRelease(_, _, _)
+MdlRelease(r, s, n) ==
+    LET i == MDL!ReleaseIndex(r.sys.mdl[s].st, r.sys.mheld[s])
+    IN  IF n = 0 \/ i = 0 \/ r.viol # NoViol THEN r
+        ELSE LET p == MdlCore([r.sys EXCEPT !.mheld[s] = MDL!Unheld(@, i)], s, r.sys.mheld[s][i])
+             IN  MdlRelease(MR(p.sys, p.viol, r.tid, r.arms \cup p.arms, TRUE, r.ans \/ p.ans), s, n - 1)
+
+\* One input at station s's MDL with newIn its incoming channel (Stepper.MdlStep);
+\* under before-sabme an answer to A's request then hands A's DL-CONNECT
+\* Request to its Data Link.
+MdlStep(S, s, e, newIn, newBudget) ==
+    LET Sin == [S EXCEPT !.ch[s] = newIn, !.budget = newBudget]
+        r0 == MdlCore(Sin, s, e)
+        r == IF r0.viol # NoViol \/ ~r0.moved THEN r0 ELSE MdlRelease(r0, s, Len(r0.sys.mheld[s]) + 1)
+        tid == IF r.tid = "" THEN "" ELSE MdlArm(r.tid)
+    IN  IF r.viol = NoViol /\ s = "A" /\ r.sys.cwait /\ r.ans
+        THEN LET W == [r.sys EXCEPT !.cwait = FALSE]
+                 c == InjectCore(W, "A", Event(UpperEvent(W.m["A"], "DL_CONNECT_request")), "", W.ch["A"], W.budget, FALSE)
+             IN  [sys |-> c.sys, viol |-> c.viol, tid |-> tid, arms |-> r.arms \cup c.arms]
+        ELSE [sys |-> r.sys, viol |-> r.viol, tid |-> tid, arms |-> r.arms]
+
+\* B answers an XID frame itself (PeerXid): FRMR rejecting it, DM F = 1, or
+\* nothing; a response draws nothing (Stepper.PeerAnswer).
+PeerAnswer(S, f, newIn, newBudget) ==
+    LET ans == IF ~f.cmd THEN <<>>
+               ELSE CASE PeerXid = "frmr" -> <<Frm("FRMR", FALSE, f.pf, None, None, "xid")>>
+                      [] PeerXid = "dm" -> <<Frm("DM", FALSE, TRUE, None, None, "")>>
+                      [] OTHER -> <<>>
+    IN  [sys |-> [S EXCEPT !.ch["B"] = newIn, !.ch["A"] = @ \o ans, !.budget = newBudget],
+         viol |-> NoViol,
+         tid |-> "peer-xid:" \o (IF ~f.cmd THEN "response_ignored" ELSE CASE PeerXid = "frmr" -> "frmr" [] PeerXid = "dm" -> "dm_f1" [] OTHER -> "ignored"),
+         arms |-> {}]
+
+\* The Data Link rows that issue MDL-NEGOTIATE Request (figc4.6's UA arms).
+NegotiateArms ==
+    UNION { UNION { { st \o "/" \o Pages[st][ev][i].id :
+                      i \in {j \in 1..Len(Pages[st][ev]) :
+                             \E x \in 1..Len(Pages[st][ev][j].actions) : Pages[st][ev][j].actions[x].verb = "MDL-NEGOTIATE Request"} }
+                    : ev \in DOMAIN Pages[st] }
+            : st \in DOMAIN Pages }
+
+\* A Data Link dispatch (InjectCore); as drawn (after-ua), a UA arm that goes
+\* to Connected then asks the MDL to negotiate, after the arm's own effects.
+InjectAs(S, s, e, p, newIn, newBudget, clearOwed) ==
+    LET r == InjectCore(S, s, e, p, newIn, newBudget, clearOwed)
+    IN  IF r.viol = NoViol /\ Coupled /\ MdlTiming = "after-ua" /\ Table(s) /\ r.arms \cap NegotiateArms # {}
+        THEN LET q == MdlStep(r.sys, s, MDL!Ev("MDL_NEGOTIATE_request"), r.sys.ch[s], r.sys.budget)
+             IN  [sys |-> q.sys, viol |-> q.viol, tid |-> r.tid, arms |-> r.arms \cup q.arms]
+        ELSE r
+
+Inject(S, s, e, newIn, newBudget, clearOwed) == InjectAs(S, s, e, "", newIn, newBudget, clearOwed)
+
+\* As drawn (ax25spec#160): an XID frame handed to the Data Link never reaches
+\* the MDL, whatever the Data Link does with it.
+XidToDl(f, s, r) ==
+    IF Coupled /\ f.type = "XID" /\ MdlOn("XidLost")
+    THEN [r EXCEPT !.viol = Viol("XidLost", s, "XID frame lost: station " \o s \o "'s Data Link took it")]
+    ELSE r
+
+\* A frame received at s (Stepper.RouteToMdl, then the stub or the Data Link).
+Receive(S, s, f, newIn, newBudget) ==
+    IF Coupled /\ f.type = "XID" /\ s = "B" /\ PeerXid # "mdl" THEN PeerAnswer(S, f, newIn, newBudget)
+    ELSE IF ~Table(s) THEN StubReceive(S, f, newIn, newBudget)
+    ELSE IF Coupled /\ XidRouting = "demux" /\ f.type = "XID"
+         THEN MdlStep(S, s, [ev |-> IF f.cmd THEN "XID_command_received" ELSE "XID_response_received",
+                             pf |-> IF f.pf THEN 1 ELSE 0, hasf |-> TRUE, f |-> XidDecode(f.nr), rej |-> -1], newIn, newBudget)
+    ELSE IF Coupled /\ XidRouting = "demux" /\ f.type = "FRMR" /\ f.data = "xid"
+         THEN MdlStep(S, s, [ev |-> "FRMR_response_received", pf |-> IF f.pf THEN 1 ELSE 0, hasf |-> TRUE, f |-> MDL!NoFields, rej |-> 1], newIn, newBudget)
+    ELSE XidToDl(f, s, Inject(S, s, FrameInput(S.m[s], f, s), newIn, newBudget, FALSE))
+
+(***************************************************************************)
 (* Seed (Stepper.Seed)                                                     *)
 (***************************************************************************)
 
@@ -512,11 +754,20 @@ S0 ==
      uis |-> [s \in Stations |-> FALSE], uid |-> [s \in Stations |-> FALSE],
      rs |-> [s \in Stations |-> 0], told |-> [s \in Stations |-> 0], inj |-> [s \in Stations |-> 0],
      held |-> [s \in Stations |-> <<>>], ab |-> [s \in Stations |-> FALSE], dp |-> [s \in Stations |-> FALSE],
-     stub |-> [kind |-> Peer, up |-> FALSE]]
+     stub |-> [kind |-> Peer, up |-> FALSE],
+     \* The coupled MDL (Stepper.WithMdl): Ready, its views from the seeded
+     \* Data Link. Constant without a coupling.
+     mdl |-> [s \in Stations |-> Synced(MDL!NewStation(MDL!OwnValue(s, s \in MdlLowAt), MdlCaps(s), MDL!V22), SeedMachine(s))],
+     mheld |-> [s \in Stations |-> <<>>], mtries |-> [s \in Stations |-> 0], mexp |-> [s \in Stations |-> 0],
+     mpend |-> [s \in Stations |-> FALSE], cwait |-> FALSE, agreed |-> [s \in Stations |-> <<>>]]
 
 Seeded(r) == IF r.viol = NoViol THEN r.sys ELSE Assert(FALSE, "seeding failed: " \o r.viol.msg)
 
 S1 ==
+    \* Negotiation before SABME: A's layer 3 asks its MDL first.
+    IF Seed = "disconnected" /\ Coupled /\ MdlTiming = "before-sabme"
+    THEN Seeded(MdlStep([S0 EXCEPT !.cwait = TRUE], "A", MDL!Ev("MDL_NEGOTIATE_request"), S0.ch["A"], S0.budget))
+    ELSE
     CASE Seed = "disconnected" -> Seeded(Inject(S0, "A", Event(UpperEvent(S0.m["A"], "DL_CONNECT_request")), <<>>, 0, FALSE))
       [] Seed = "awaiting-v22" -> [S0 EXCEPT !.m["A"] = AwaitingV22A, !.ch["B"] = <<Frm("SABME", TRUE, TRUE, None, None, "")>>]
       [] OTHER -> S0
@@ -611,7 +862,32 @@ ResetLoss(S) ==
 (* Moves (Stepper.EnabledMoves / Apply)                                    *)
 (***************************************************************************)
 
-Take(r, move, s, f) ==
+\* After every step with the MDL coupled (Stepper.CoupledChecks): a link
+\* that ends forgets what its last exchange left it running; then
+\* ModulusFixed (property 5), Agreement over the life of the link, and
+\* SettingsFixed (property 6), each at A then B.
+CoupledChecks(r, move, s, f) ==
+    LET sts == IF StubB THEN {"A"} ELSE Stations
+        S2 == [r.sys EXCEPT !.agreed = [x \in Stations |->
+                  IF x \in sts /\ r.sys.agreed[x] # <<>> /\ sys.m[x].st # "Disconnected" /\ r.sys.m[x].st = "Disconnected" THEN <<>> ELSE r.sys.agreed[x]]]
+        MF(x) == /\ x \in sts /\ sys.m[x].st \in DataStates /\ S2.m[x].st \in DataStates /\ sys.m[x].mod # S2.m[x].mod
+                 /\ ~(x = s /\ move \in {"deliver", "duplicate"} /\ f.type \in {"SABM", "SABME"})
+        LA == /\ S2.agreed["A"] # <<>> /\ S2.agreed["B"] # <<>>
+              /\ S2.m["A"].st \in DataStates /\ S2.m["B"].st \in DataStates
+              /\ (S2.m["A"].mod # S2.m["B"].mod \/ S2.m["A"].srej # S2.m["B"].srej)
+        SF(x) == x \in sts /\ S2.agreed[x] # <<>> /\ Settings(S2.m[x]) # S2.agreed[x]
+        v == CASE r.viol # NoViol -> r.viol
+               [] MdlOn("ModulusFixed") /\ MF("A") -> Viol("ModulusFixed", "A", "station A's modulus changed while its link stayed up")
+               [] MdlOn("ModulusFixed") /\ MF("B") -> Viol("ModulusFixed", "B", "station B's modulus changed while its link stayed up")
+               [] MdlOn("Agreement") /\ LA -> Viol("Agreement", s, "both links are up after an exchange, but they run different moduli or reject modes")
+               [] MdlOn("SettingsFixed") /\ SF("A") -> Viol("SettingsFixed", "A", "station A's Data Link no longer runs what its last exchange left it with")
+               [] MdlOn("SettingsFixed") /\ SF("B") -> Viol("SettingsFixed", "B", "station B's Data Link no longer runs what its last exchange left it with")
+               [] OTHER -> NoViol
+    IN  IF ~Coupled THEN r ELSE [r EXCEPT !.sys = S2, !.viol = v]
+
+Take(r0, move, s, f) ==
+    LET r == CoupledChecks(r0, move, s, f)
+    IN
     /\ sys' = r.sys
     /\ viol' = r.viol
     \* tick flips on every move, so no move is ever a stuttering step: a move
@@ -624,8 +900,6 @@ Take(r, move, s, f) ==
                  lossy |-> IF GiveUpLoss(r.sys) THEN "yes" ELSE IF ResetLoss(r.sys) THEN "reset" ELSE ""]
 
 TakeChannel(S2, move, s, f) == Take([sys |-> S2, viol |-> NoViol, tid |-> "", arms |-> {}], move, s, f)
-
-Table(s) == ~(s = "B" /\ StubB)
 
 \* A pop is a move only when it changes something: a window-full or peer-busy
 \* pop pushes the frame straight back, a self-loop.
@@ -818,6 +1092,7 @@ CanT3(s) ==
     /\ viol = NoViol /\ T3Moves /\ Table(s) /\ Quiet(sys)
     /\ sys.m["A"].t1 # "running" /\ (StubB \/ sys.m["B"].t1 # "running")
     /\ sys.m[s].t3 = "running" /\ Handles(sys.m[s].st, "T3_expiry") /\ s \in T3At
+CanTm201(s) == viol = NoViol /\ Coupled /\ Table(s) /\ Quiet(sys) /\ sys.mdl[s].tm = "running"
 CanBusyOn(s) == viol = NoViol /\ BusyOnReady(sys, s)
 CanBusyOff(s) == viol = NoViol /\ BusyOffReady(sys, s)
 CanUnitData(s) == viol = NoViol /\ UnitDataReady(sys, s)
@@ -842,8 +1117,7 @@ UiDone(r, s, f) == IF UnitDataAt # {} /\ f.type = "UI" THEN [r EXCEPT !.sys.uid[
 Deliver(s) ==
     /\ CanDeliver(s)
     /\ LET f == Head(sys.ch[s])
-       IN  Take(UiDone(HeardBusy(Heard(IF Table(s) THEN Inject(sys, s, FrameInput(sys.m[s], f, s), Tail(sys.ch[s]), sys.budget, FALSE)
-                      ELSE StubReceive(sys, f, Tail(sys.ch[s]), sys.budget), s), s, f), s, f), "deliver", s, f)
+       IN  Take(UiDone(HeardBusy(Heard(Receive(sys, s, f, Tail(sys.ch[s]), sys.budget), s), s, f), s, f), "deliver", s, f)
 
 Drop(s) ==
     /\ viol = NoViol
@@ -859,8 +1133,7 @@ Dup(s) ==
     /\ viol = NoViol
     /\ sys.ch[s] # <<>> /\ sys.budget > 0 /\ "dup" \in Faults
     /\ LET f == Head(sys.ch[s])
-       IN  Take(UiDone(HeardBusy(Heard(IF Table(s) THEN Inject(sys, s, FrameInput(sys.m[s], f, s), sys.ch[s], sys.budget - 1, FALSE)
-                      ELSE StubReceive(sys, f, sys.ch[s], sys.budget - 1), s), s, f), s, f), "duplicate", s, f)
+       IN  Take(UiDone(HeardBusy(Heard(Receive(sys, s, f, sys.ch[s], sys.budget - 1), s), s, f), s, f), "duplicate", s, f)
 
 Reorder(s) ==
     /\ viol = NoViol
@@ -983,6 +1256,11 @@ InjectMove(s) ==
     /\ viol = NoViol /\ InjectReady(sys, s)
     /\ Take(InjectFrame(sys, s), "inject", s, NoFrm)
 
+\* TM201 expires at a coupled MDL under the quiescent-timeout rule, as T1.
+Tm201(s) ==
+    /\ CanTm201(s)
+    /\ Take(MdlStep(sys, s, MDL!Ev("TM201_expiry"), sys.ch[s], sys.budget), "TM201-expiry", s, NoFrm)
+
 (***************************************************************************)
 (* Quiescence                                                              *)
 (***************************************************************************)
@@ -1002,6 +1280,9 @@ Quiescent ==
     /\ ~sys.pend["A"] /\ ~sys.pend["B"]
     \* Nor one whose DL_DISCONNECT_request was consumed and not answered.
     /\ ~sys.dp["A"] /\ ~sys.dp["B"]
+    \* With the MDL coupled, both MDLs at rest too (Stepper.MdlRest).
+    /\ \A s \in Stations : ~Table(s) \/ (sys.mdl[s].st = "Ready" /\ sys.mheld[s] = <<>> /\ ~sys.mpend[s])
+    /\ ~sys.cwait
     \* The reset rule: no rest after a reset the injected error does not justify.
     /\ ~(FrameErrors # {} /\ \E s \in Stations : sys.rs[s] = 2)
     /\ ReportsMatch(sys)
@@ -1031,6 +1312,7 @@ Next ==
        \/ Pop("B") \/ Seize("B") \/ FlowOn("B") \/ FlowOff("B") \/ SubmitData("B") \/ Release("B") \/ Reconnect("B") \/ Abandon("B") \/ BusyOn("B") \/ BusyOff("B") \/ UnitData("B") \/ InjectMove("B")
     \/ T1("A") \/ T1("B")
     \/ T3("A") \/ T3("B")
+    \/ Tm201("A") \/ Tm201("B")
     \/ Rest
 
 Spec == Init /\ [][Next]_vars
@@ -1095,9 +1377,9 @@ ProgressKinds == {"deliver", "pop", "seize-confirm", "flow-on", "flow-off", "sub
 CanProgress == \E s \in Stations : CanDeliver(s) \/ CanPop(s) \/ CanSeize(s) \/ CanFlowOn(s) \/ CanFlowOff(s) \/ CanSubmit(s) \/ CanRelease(s) \/ CanReconnect(s) \/ CanAbandon(s) \/ CanBusyOn(s) \/ CanBusyOff(s) \/ CanUnitData(s)
 
 \* The timers: T1, and T3 with T3Moves.
-CanProgressOrT1 == CanProgress \/ \E s \in Stations : CanT1(s) \/ CanT3(s)
+CanProgressOrT1 == CanProgress \/ \E s \in Stations : CanT1(s) \/ CanT3(s) \/ CanTm201(s)
 TookProgress == last'.move \in ProgressKinds
-TookProgressOrT1 == last'.move \in ProgressKinds \cup {"T1-expiry", "T3-expiry"}
+TookProgressOrT1 == last'.move \in ProgressKinds \cup {"T1-expiry", "T3-expiry", "TM201-expiry"}
 
 \* The explorer's Quiescence: T1 expiries count as progress.
 QuiescenceLive == (<>[]CanProgressOrT1 => []<><<TookProgressOrT1>>_vars) => []<>Quiescent

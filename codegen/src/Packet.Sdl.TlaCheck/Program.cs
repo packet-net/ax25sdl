@@ -25,6 +25,12 @@ its expectation fails, even where the two tools agree.
   --mdl             only the Management Data Link rows (MDL against MDL,
                     MdlTwoStation.tla; docs/tla.md, "The Management Data
                     Link"), not the Data Link calibration rows
+  --mdl-idle        property 7 of packet-net/ax25sdl#158: every Data Link
+                    calibration row without an MDL runs with the MDL coupled
+                    and never triggered, and its explorer verdict, length,
+                    transitions, rows fired and state count must equal those
+                    of the same row without the MDL (TLC is compared with the
+                    explorer as usual). Not with --mdl, a grid or --lockstep
   --grid            the explorer's 576-cell data-phase grid instead of the calibration suite
   --grid-flow       the same grid with B's layer 3 flow-controlling
   --grid-stub       the explorer's 72-cell v2.0 stub-peer grid (connect phase)
@@ -155,6 +161,7 @@ string[]? mergeCoverage = null;
 int? checkpointMinutes = null;
 var progress = false;
 var mdlOnly = false;
+var mdlIdle = false;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -167,6 +174,7 @@ for (var i = 0; i < args.Length; i++)
         case "--only": only = new HashSet<string>(Next().Split(','), StringComparer.Ordinal); break;
         case "--list": list = true; break;
         case "--mdl": mdlOnly = true; break;
+        case "--mdl-idle": mdlIdle = true; break;
         case "--grid": grid = true; break;
         case "--grid-flow": grid = true; gridFlow = true; break;
         case "--grid-stub": gridStub = true; break;
@@ -252,6 +260,11 @@ string Dir(TableSetKind t) => t switch
     TableSetKind.Reverted169 => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-169-reverted"),
     TableSetKind.SetVersionFlagOnly => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-set-version-flag-only"),
     TableSetKind.Reverted47 => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-47-reverted"),
+    TableSetKind.MdlXidArmDeleted => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-xid-arm-deleted"),
+    TableSetKind.MdlRetryUnbounded => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-retry-unbounded"),
+    TableSetKind.MdlDlSrejDropped => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-dl-srej-dropped"),
+    TableSetKind.MdlDlKReset => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-dl-k-reset"),
+    TableSetKind.MdlDlResponderNormal => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-dl-responder-normal"),
     _ => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-livelock"),
 };
 
@@ -326,6 +339,11 @@ catch (Exception ex) when (ex is ArgumentException or IOException)
     Console.Error.WriteLine(ex.Message);
     return 1;
 }
+if (mdlIdle && (mdlOnly || gridMode || lockstep || coverageOnly))
+{
+    Console.Error.WriteLine("--mdl-idle reruns the Data Link calibration rows: not with --mdl, a grid, --lockstep or --coverage-only");
+    return 1;
+}
 if (mdlOnly && (gridMode || lockstep || coverageOnly))
 {
     Console.Error.WriteLine("--mdl runs the MDL calibration rows: not with a grid, --lockstep or --coverage-only");
@@ -333,10 +351,17 @@ if (mdlOnly && (gridMode || lockstep || coverageOnly))
 }
 var scenarios = mdlOnly ? new List<Scenario>()
     : allScenarios.Where((s, i) => (only is null || only.Contains(s.Name)) && (cellFilter is null || cellFilter(i, s.Name))).ToList();
+// Property 7: the rows without an MDL, with it present and idle. A row whose
+// tables carry no MDL (an older fixture) takes the MDL tables from spec/json.
+if (mdlIdle)
+    scenarios = scenarios.Where(s => s.Options.Mdl is null)
+        .Select(s => s with { Options = s.Options with { Mdl = MdlCoupling.Idle with { TablesDir = Tlc.HasMdlTables(s.Options.TablesDir) ? null : Dir(TableSetKind.Current) } } })
+        .ToList();
+var idleDiffs = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
 string MdlDir(MdlTables t) => t == MdlTables.Current
     ? Path.Combine(root, "spec", "json")
     : Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", MdlCheck.FixtureName(t));
-var mdlScenarios = gridMode || lockstep || coverageOnly ? new List<MdlScenario>()
+var mdlScenarios = gridMode || lockstep || coverageOnly || mdlIdle ? new List<MdlScenario>()
     : MdlCheck.Calibration(MdlDir).Where(s => only is null || only.Contains(s.Name)).ToList();
 if (gridMode)
 {
@@ -378,6 +403,7 @@ var tlc = new Tlc(jar,
     meaning,
     workers, heap, timeout == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(timeout), lockstep)
 {
+    MdlTablesFallback = Dir(TableSetKind.Current),
     // Checkpoint and resume are for the cross-check's grid cells (docs/tla.md, "Grid runs").
     CheckpointMinutes = Checkpoint.Minutes(checkpointMinutes, gridMode, lockstep, coverageOnly),
     KeepProgress = gridMode && !lockstep && !coverageOnly,
@@ -448,6 +474,7 @@ Each(idx =>
     {
         row = Compare(s);
     }
+    if (mdlIdle && IdleDiff(s) is { } diff) idleDiffs[s.Name] = diff;
     results[idx] = row;
     var label = gridMode ? GridVerdict.Label(row) : row.Agree ? "agree   " : "DISAGREE";
     Console.Error.WriteLine($"{label} {scenarios[idx].Name}: explorer {row.Explorer}; TLC {row.Tlc}{(row.Why.Length > 0 ? " (" + row.Why + ")" : "")}{(row.Resumed.Length > 0 ? " [resumed: " + row.Resumed + "]" : "")}{(row.CoverageSkipped ? " [coverage skipped: capped]" : "")}");
@@ -472,18 +499,45 @@ if (!mdlOnly)
 // The accounting check (unfired.txt) needs the whole calibration suite: a
 // subset or the grid fires less, so it is skipped then.
 var accounted = true;
-if (only is null && !gridMode && !mdlOnly)
+// --mdl-idle leaves out the coupled rows, which fire rows the others do not.
+if (only is null && !gridMode && !mdlOnly && !mdlIdle)
 {
     var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), Coverage.DataLink,
         Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), Coverage.DataLink, currentRuns));
     Console.WriteLine(text);
     accounted = ok;
 }
+var idleOk = true;
+if (mdlIdle)
+{
+    Console.WriteLine($"Property 7 (Data Link unchanged when the MDL is idle): {scenarios.Count} row(s) run with the MDL present and never triggered; "
+        + (idleDiffs.IsEmpty ? "every explorer verdict, length, transition sequence, row fired and state count is the same as without it." : $"{idleDiffs.Count} differ:"));
+    foreach (var (name, diff) in idleDiffs.OrderBy(kv => kv.Key, StringComparer.Ordinal)) Console.WriteLine($"  {name}: {diff}");
+    idleOk = idleDiffs.IsEmpty;
+}
 var unexpectedRows = results.Values.Count(r => r.Unexpected is not null);
 if (unexpectedRows > 0) Console.WriteLine($"{unexpectedRows} row(s) differ from their expected verdict (the Expected column).");
 if (gridMode) Console.WriteLine(GridRecords.Summary(scenarios.Select((s, i) => (s.Name, results[i])).ToList(), skipped));
 var mdlOk = mdlScenarios.Count == 0 || RunMdl();
-return results.Values.All(r => GridVerdict.Passes(r) && r.Unexpected is null) && accounted && mdlOk ? 0 : 1;
+return results.Values.All(r => GridVerdict.Passes(r) && r.Unexpected is null) && accounted && mdlOk && idleOk ? 0 : 1;
+
+// ─── Property 7 ───────────────────────────────────────────────────────
+
+// Where the explorer's run with the MDL idle differs from the same row's run
+// without it: verdict, station, length, transitions, rows fired, states.
+string? IdleDiff(Scenario s)
+{
+    var idle = Explorer.Run(s.Options, TableLoader.Load(s.Options.TablesDir));
+    var plain = Explorer.Run(s.Options with { Mdl = null }, TableLoader.Load(s.Options.TablesDir));
+    var diffs = new List<string>();
+    if (idle.Outcome != plain.Outcome || idle.Violation?.Kind != plain.Violation?.Kind) diffs.Add($"verdict {plain.Violation?.Kind.ToString() ?? plain.Outcome.ToString()} vs {idle.Violation?.Kind.ToString() ?? idle.Outcome.ToString()}");
+    if (idle.Violation?.Station != plain.Violation?.Station) diffs.Add("station");
+    if (idle.CounterexampleLength != plain.CounterexampleLength) diffs.Add($"length {plain.CounterexampleLength} vs {idle.CounterexampleLength}");
+    else if (!idle.Trace.Select(t => t.Transition).SequenceEqual(plain.Trace.Select(t => t.Transition))) diffs.Add("transition sequence");
+    if (idle.StatesExplored != plain.StatesExplored) diffs.Add($"states {plain.StatesExplored} vs {idle.StatesExplored}");
+    if (!idle.FiredTransitions.SetEquals(plain.FiredTransitions)) diffs.Add("rows fired");
+    return diffs.Count == 0 ? null : string.Join(", ", diffs);
+}
 
 // ─── The Management Data Link rows ────────────────────────────────────
 
@@ -519,6 +573,18 @@ bool RunMdl()
     }
     Console.WriteLine(mb.ToString());
     var runs = mdlScenarios.Select((s, i) => (s, mdlResults[i])).Where(x => x.s.Tables == MdlTables.Current).Select(x => (x.Item2.ExplorerArms, x.Item2.TlcArms)).ToList();
+    // The rows with the MDL coupled to the Data Link fire MDL rows too (packet-net/ax25sdl#158 PR 3).
+    static IReadOnlySet<string> MdlOf(IReadOnlySet<string> arms) => arms.Where(a => a.StartsWith(Stepper.MdlArmPrefix, StringComparison.Ordinal))
+        .Select(a => a[Stepper.MdlArmPrefix.Length..]).ToHashSet(StringComparer.Ordinal);
+    var coupled = scenarios.Select((s, i) => (s, results[i])).Where(x => x.s.Options.Mdl is not null && x.s.Tables == TableSetKind.Current)
+        .Select(x => (MdlOf(x.Item2.ExplorerArms), MdlOf(x.Item2.TlcArms))).ToList();
+    if (coupled.Count > 0)
+    {
+        var current0 = MdlDir(MdlTables.Current);
+        Console.WriteLine($"MDL rows fired by the {coupled.Count} coupled row(s) alone:");
+        Console.WriteLine(Coverage.Report(current0, MdlCheck.Machine, coupled, explorerReportsPaths: true));
+    }
+    runs.AddRange(coupled);
     var current = MdlDir(MdlTables.Current);
     Console.WriteLine(Coverage.Report(current, MdlCheck.Machine, runs, explorerReportsPaths: true));
     var mdlAccounted = true;
@@ -544,7 +610,7 @@ Row Compare(Scenario s)
     var resumed = new List<string>();
     var build = explorerBuild.Value;
     ExplorerSummary? ex = null;
-    if (gridMode && Checkpoint.OpenCell(dir, (o with { TablesDir = "" }).ToString(), resume, () => tlc.Prepare(dir, o.TablesDir)))
+    if (gridMode && Checkpoint.OpenCell(dir, (o with { TablesDir = "" }).ToString(), resume, () => tlc.Prepare(dir, o.TablesDir, o.Mdl?.TablesDir)))
     {
         ex = Checkpoint.ReadExplorer(dir, build);
         if (ex is not null) resumed.Add("explorer reused");
@@ -586,7 +652,7 @@ Row Compare(Scenario s)
     if (!gridMode)
     {
         if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-        tlc.Prepare(dir, o.TablesDir);
+        tlc.Prepare(dir, o.TablesDir, o.Mdl?.TablesDir);
     }
     TlcResult Pass(Phase phase, bool bound)
     {
@@ -675,7 +741,8 @@ Row Compare(Scenario s)
         // fired exactly the same table transitions.
         if (kind == "clean")
         {
-            var tlcTransitions = tlcArms.Where(a => a.Contains('/', StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+            // The explorer reports the Data Link's transitions, and a coupled MDL's transitions and paths.
+            var tlcTransitions = tlcArms.Where(a => a.Contains('/', StringComparison.Ordinal) || a.StartsWith(Stepper.MdlArmPrefix, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
             if (!tlcTransitions.SetEquals(exFired))
                 why.Add($"transitions fired: {exFired.Count} by the explorer, {tlcTransitions.Count} by TLC, {exFired.Except(tlcTransitions).Union(tlcTransitions.Except(exFired)).Count()} differ");
         }
@@ -777,6 +844,11 @@ static string Tables(TableSetKind t) => t switch
     TableSetKind.Reverted169 => "169-reverted",
     TableSetKind.SetVersionFlagOnly => "set-version-flag-only",
     TableSetKind.Reverted47 => "47-reverted",
+    TableSetKind.MdlXidArmDeleted => "seeded mdl-xid-arm-deleted",
+    TableSetKind.MdlRetryUnbounded => "seeded mdl-retry-unbounded",
+    TableSetKind.MdlDlSrejDropped => "seeded mdl-dl-srej-dropped",
+    TableSetKind.MdlDlKReset => "seeded mdl-dl-k-reset",
+    TableSetKind.MdlDlResponderNormal => "seeded mdl-dl-responder-normal",
     _ => "seeded livelock",
 };
 
