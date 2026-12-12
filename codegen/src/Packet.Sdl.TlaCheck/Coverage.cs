@@ -139,7 +139,8 @@ public static class Coverage
             .Select(e => e.GetProperty("machine").GetString()!).ToHashSet(StringComparer.Ordinal);
     }
 
-    public static string Report(string currentDir, string machine, IReadOnlyList<(IReadOnlySet<string> Explorer, IReadOnlySet<string> Tlc)> runs, int coverageSkipped = 0)
+    /// <param name="explorerReportsPaths">The explorer reports subroutine paths too (the MDL explorer does; the Data Link explorer does not).</param>
+    public static string Report(string currentDir, string machine, IReadOnlyList<(IReadOnlySet<string> Explorer, IReadOnlySet<string> Tlc)> runs, int coverageSkipped = 0, bool explorerReportsPaths = false)
     {
         var arms = Inventory(currentDir, machine);
         var transitions = arms.Where(a => Row(machine, a.Key).Contains('/', StringComparison.Ordinal)).ToList();
@@ -156,7 +157,15 @@ public static class Coverage
         var all = tlcT + tlcP;
         sb.Append(CultureInfo.InvariantCulture, $"Arm coverage over the current tables, across the {runs.Count} scenario(s) run on them: {all} of {arms.Count} rows fired ({Pct(all, arms.Count)}%).\n");
         sb.Append(CultureInfo.InvariantCulture, $"  transitions: TLC {tlcT} of {transitions.Count}, explorer {exT} of {transitions.Count}{(tlcT == exT && transitions.All(a => tlc.Contains(a.Key) == ex.Contains(a.Key)) ? " (the same set)" : " (the sets differ)")}\n");
-        sb.Append(CultureInfo.InvariantCulture, $"  subroutine paths: TLC {tlcP} of {paths.Count} (the explorer does not report paths)\n");
+        if (explorerReportsPaths)
+        {
+            var exP = Count(paths, ex);
+            sb.Append(CultureInfo.InvariantCulture, $"  subroutine paths: TLC {tlcP} of {paths.Count}, explorer {exP} of {paths.Count}{(tlcP == exP && paths.All(a => tlc.Contains(a.Key) == ex.Contains(a.Key)) ? " (the same set)" : " (the sets differ)")}\n");
+        }
+        else
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"  subroutine paths: TLC {tlcP} of {paths.Count} (the explorer does not report paths)\n");
+        }
         if (coverageSkipped > 0)
             sb.Append(CultureInfo.InvariantCulture, $"  coverage skipped on {coverageSkipped} capped cell(s): TLC's arms on them are not counted\n");
         sb.Append("Never fired, by state and input:\n");

@@ -11,6 +11,9 @@ internal static class Fixtures
     /// <summary>spec/json on the branch: the current tables (referenced, never copied).</summary>
     public static string CurrentDir => Path.Combine(RepoRoot.Value, "spec", "json");
 
+    /// <summary>A TlaCheck seeded fixture by directory name (codegen/src/Packet.Sdl.TlaCheck/fixtures/README.md).</summary>
+    public static string TlaCheckFixture(string name) => Path.Combine(RepoRoot.Value, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", name);
+
     /// <summary>packethacking/ax25spec abd46b0: has the #38 fix, lacks the #40 out-of-window guard.</summary>
     public static string Pre40Dir => Path.Combine(RepoRoot.Value, "codegen", "tests", "Packet.Sdl.Explorer.Tests", "fixtures", "tables-pre40");
 

@@ -196,6 +196,11 @@ public static class TlaEmitter
             Box($"{SemanticsModule}.tla says what the verbs and atoms mean and runs the");
             Box("tables as the reference interpreter does. See docs/tla.md.");
         }
+        else if (machine == "management_data_link")
+        {
+            Box("Ax25MdlSemantics.tla says what the verbs and atoms mean and runs the");
+            Box("tables as the MDL interpreter does. See docs/tla.md.");
+        }
         else
         {
             Box("No meaning module reads these tables yet: packet-net/ax25sdl#158");

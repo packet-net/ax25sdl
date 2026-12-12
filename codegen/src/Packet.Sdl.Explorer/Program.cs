@@ -1,8 +1,11 @@
 using System.Globalization;
 using Packet.Sdl.Explorer;
 
+if (args.Length > 0 && args[0] == "mdl") return MdlCli.Run(args[1..]);
+
 var usage = """
 usage: dotnet run --project codegen/src/Packet.Sdl.Explorer -- [options]
+       dotnet run --project codegen/src/Packet.Sdl.Explorer -- mdl [options]   (the MDL pair; mdl --help)
 
   --tables DIR           JSON tables directory (default spec/json)
   --frames-ab N          I frames A submits for B, 0 or more (default 2; the space grows fast)

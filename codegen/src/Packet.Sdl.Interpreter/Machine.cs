@@ -94,11 +94,8 @@ public sealed record QueueEntry(string Label, int? OldNs, string? Data);
 /// emission that needs one while unset is an error — it means the table
 /// omitted the staging assignment.</para>
 /// </remarks>
-public sealed class DataLinkMachine
+public sealed class DataLinkMachine : TableMachine<EventInput>
 {
-    private const int MaxSubroutineDepth = 16;
-    private const int MaxLoopIterations = 4096;
-
     /// <summary>Guard atoms the machine cannot derive; the environment (the trace step) supplies them. Anything else in <see cref="EventInput.Atoms"/> is rejected.</summary>
     public static readonly IReadOnlySet<string> EnvironmentAtoms = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -106,10 +103,7 @@ public sealed class DataLinkMachine
         "info_field_length_le_N1_and_content_is_octet_aligned",
     };
 
-    private readonly TableSet _tables;
-
     // ─── Modelled SDL state ───────────────────────────────────────────
-    public string State { get; private set; }
     public int Vs { get; private set; }
     public int Vr { get; private set; }
     public int Va { get; private set; }
@@ -131,29 +125,9 @@ public sealed class DataLinkMachine
     public TimerStatus T3 { get; private set; } = TimerStatus.Stopped;
 
     private readonly List<QueueEntry> _queue = new();
-    private readonly List<EventInput> _held = new();
     private readonly Dictionary<int, string> _savedIFrames = new();
     private readonly Dictionary<int, string> _retained = new();
     private readonly Dictionary<string, string> _symbolic = new(StringComparer.Ordinal);
-
-    /// <summary>Transition id reported when the current state saves the injected event (the figure's Save symbol): nothing happens and the event is held.</summary>
-    public const string SaveTransitionId = "save";
-
-    /// <summary>
-    /// Inputs held by a save, head first, in arrival order (the SDL input
-    /// queue's saved signals). Each is consumed in the first state entered
-    /// that does not save it.
-    /// </summary>
-    public IReadOnlyList<EventInput> HeldInputs => _held;
-
-    /// <summary>
-    /// True when the current state saves <paramref name="eventName"/>. A
-    /// caller that routes unhandled inputs to a page's "all other" column
-    /// must ask this first: an asterisk input covers only the signals a
-    /// state neither inputs nor saves, so an explicit save takes precedence
-    /// (asterisk input: ITU-T Z.103 / Z.100; docs/golden-traces.md, "Saves").
-    /// </summary>
-    public bool IsSavedHere(string eventName) => _tables.States[State].IsSaved(eventName);
 
     /// <summary>Transition id reported for the pinned old-frame re-emission path (see <see cref="RetransmitOldFrame"/>).</summary>
     public const string RetransmitTransitionId = "pinned:retransmit_old_i_frame";
@@ -192,18 +166,13 @@ public sealed class DataLinkMachine
     private string? _deliverData;
 
     public DataLinkMachine(TableSet tables, string initialState)
+        : base(tables, initialState)
     {
-        _tables = tables ?? throw new ArgumentNullException(nameof(tables));
-        if (!tables.States.ContainsKey(initialState))
-            throw new InvalidOperationException(
-                $"unknown initial state `{initialState}` — tables define: {string.Join(", ", tables.States.Keys.Order(StringComparer.Ordinal))}");
-        State = initialState;
     }
 
     private DataLinkMachine(DataLinkMachine other)
+        : base(other)
     {
-        _tables = other._tables;
-        State = other.State;
         Vs = other.Vs; Vr = other.Vr; Va = other.Va; Rc = other.Rc;
         Modulo = other.Modulo; K = other.K; N1 = other.N1; N2 = other.N2;
         Version22 = other.Version22; SrejEnabled = other.SrejEnabled; HalfDuplex = other.HalfDuplex;
@@ -213,7 +182,6 @@ public sealed class DataLinkMachine
         AcknowledgePending = other.AcknowledgePending;
         T1 = other.T1; T3 = other.T3;
         _queue = new List<QueueEntry>(other._queue);
-        _held = new List<EventInput>(other._held);
         _savedIFrames = new Dictionary<int, string>(other._savedIFrames);
         _retained = new Dictionary<int, string>(other._retained);
         _symbolic = new Dictionary<string, string>(other._symbolic, StringComparer.Ordinal);
@@ -334,7 +302,7 @@ public sealed class DataLinkMachine
         // state. It joins the held inputs, after any already held, and waits.
         if (IsSavedHere(input.Event))
         {
-            _held.Add(input);
+            Held.Add(input);
             return new DispatchResult(SaveTransitionId, State, Array.Empty<Effect>()) { Event = input.Event, Input = input };
         }
 
@@ -359,12 +327,12 @@ public sealed class DataLinkMachine
         var replayed = new List<DispatchResult>();
         while (true)
         {
-            var page = _tables.States[State];
-            var index = _held.FindIndex(h => !page.IsSaved(h.Event));
+            var page = Tables.States[State];
+            var index = Held.FindIndex(h => !page.IsSaved(h.Event));
             if (index < 0) return replayed;
 
-            var input = _held[index];
-            _held.RemoveAt(index);
+            var input = Held[index];
+            Held.RemoveAt(index);
             try
             {
                 replayed.Add(DispatchInput(route is null ? input : route(State, input)) with { Event = input.Event, Input = input });
@@ -414,31 +382,10 @@ public sealed class DataLinkMachine
         if (_poppedEntry is { OldNs: not null } && State is "Connected" or "TimerRecovery" && !PeerReceiverBusy)
             return RetransmitOldFrame(_poppedEntry);
 
-        var page = _tables.States[State];
-        var candidates = page.Transitions.Where(t => string.Equals(t.On, input.Event, StringComparison.Ordinal)).ToList();
-        if (candidates.Count == 0)
-        {
-            var known = page.Transitions.Select(t => t.On).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
-            throw new InvalidOperationException(
-                $"state {State} has no transition for event `{input.Event}`. Events handled here: {string.Join(", ", known)}");
-        }
-
-        var matching = candidates.Where(t => t.Guard.All(EvaluateTerm)).ToList();
-        if (matching.Count == 0)
-            throw new InvalidOperationException(
-                $"state {State}, event `{input.Event}`: no guard matched. Candidates: " +
-                string.Join("; ", candidates.Select(t => $"{t.Id} [{t.GuardText}]")));
-        if (matching.Count > 1)
-            throw new InvalidOperationException(
-                $"state {State}, event `{input.Event}`: {matching.Count} transitions match simultaneously — the table is non-deterministic here: " +
-                string.Join("; ", matching.Select(t => $"{t.Id} [{t.GuardText}]")));
-
-        var transition = matching[0];
+        var transition = SelectTransition(input.Event);
         ExecuteActions(transition.Actions, transition.Loops, depth: 0);
 
-        if (!_tables.States.ContainsKey(transition.Next))
-            throw new InvalidOperationException($"transition {transition.Id} targets unknown state `{transition.Next}`");
-        State = transition.Next;
+        Enter(transition.Next, transition.Id);
         PruneRetained();
 
         return new DispatchResult(transition.Id, State, _effects);
@@ -530,13 +477,7 @@ public sealed class DataLinkMachine
 
     // ─── Guard atoms ──────────────────────────────────────────────────
 
-    private bool EvaluateTerm(GuardTermIR term)
-    {
-        var value = EvaluateAtom(term.Atom);
-        return term.Negate ? !value : value;
-    }
-
-    private bool EvaluateAtom(string atom)
+    protected override bool EvaluateAtom(string atom)
     {
         if (_event.Atoms is not null && _event.Atoms.TryGetValue(atom, out var supplied))
             return supplied;
@@ -596,7 +537,7 @@ public sealed class DataLinkMachine
             "info_field_length_le_N1_and_content_is_octet_aligned" => true,
 
             "RC_eq_NM201" => throw new InvalidOperationException(
-                "atom RC_eq_NM201 belongs to the management_data_link machine, which this interpreter does not model yet"),
+                "atom RC_eq_NM201 belongs to the management_data_link machine (ManagementDataLinkMachine), not the Data Link"),
 
             _ => throw new InvalidOperationException($"guard atom `{atom}` has no binding in the reference interpreter"),
         };
@@ -654,89 +595,19 @@ public sealed class DataLinkMachine
 
     // ─── Action execution ─────────────────────────────────────────────
 
-    private void ExecuteActions(IReadOnlyList<ActionRow> actions, IReadOnlyList<LoopRow> loops, int depth)
-    {
-        if (depth > MaxSubroutineDepth)
-            throw new InvalidOperationException($"subroutine call depth exceeded {MaxSubroutineDepth} — recursive tables?");
-
-        var i = 0;
-        while (i < actions.Count)
+    // DL_DATA_indication carries the delivered frame's label;
+    // DL_UNIT_DATA_indication the received UI frame's.
+    protected override void ApplySignalUpper(string verb) =>
+        _effects.Add(new UpperEffect(verb, verb switch
         {
-            var loop = loops.FirstOrDefault(l => l.Start == i && l.Length > 0);
-            if (loop is not null)
-            {
-                RunLoop(actions, loop, depth);
-                i = loop.Start + loop.Length;
-                continue;
-            }
-
-            Apply(actions[i], depth);
-            i++;
-        }
-    }
-
-    private void RunLoop(IReadOnlyList<ActionRow> actions, LoopRow loop, int depth)
-    {
-        var iterations = 0;
-        if (loop.TestAtEnd)
-        {
-            do
-            {
-                RunRange(actions, loop, depth, ref iterations);
-            }
-            while (EvaluateTerm(loop.Predicate));
-        }
-        else
-        {
-            while (EvaluateTerm(loop.Predicate))
-            {
-                RunRange(actions, loop, depth, ref iterations);
-            }
-        }
-    }
-
-    private void RunRange(IReadOnlyList<ActionRow> actions, LoopRow loop, int depth, ref int iterations)
-    {
-        if (++iterations > MaxLoopIterations)
-            throw new InvalidOperationException($"loop over actions[{loop.Start}..{loop.Start + loop.Length - 1}] exceeded {MaxLoopIterations} iterations — diverging predicate `{loop.Predicate.Atom}`");
-        for (var j = loop.Start; j < loop.Start + loop.Length; j++)
-            Apply(actions[j], depth);
-    }
-
-    private void Apply(ActionRow action, int depth)
-    {
-        switch (action.Kind)
-        {
-            case "signal_upper":
-                // DL_DATA_indication carries the delivered frame's label;
-                // DL_UNIT_DATA_indication the received UI frame's.
-                _effects.Add(new UpperEffect(action.Verb, action.Verb switch
-                {
-                    "DL_DATA_indication" => _deliverData,
-                    "DL_UNIT_DATA_indication" => _event.Data,
-                    _ => null,
-                }));
-                return;
-            case "signal_lower":
-                ApplySignalLower(action.Verb);
-                return;
-            case "internal_out":
-                ApplyInternalOut(action.Verb);
-                return;
-            case "subroutine":
-                InvokeSubroutine(action.Verb, depth);
-                return;
-            case "processing":
-                ApplyProcessing(action.Verb, depth);
-                return;
-            default:
-                throw new InvalidOperationException($"unknown action kind `{action.Kind}` for verb `{action.Verb}`");
-        }
-    }
+            "DL_DATA_indication" => _deliverData,
+            "DL_UNIT_DATA_indication" => _event.Data,
+            _ => null,
+        }));
 
     // ─── signal_lower: frames + LM primitives ─────────────────────────
 
-    private void ApplySignalLower(string verb)
+    protected override void ApplySignalLower(string verb)
     {
         switch (verb)
         {
@@ -805,7 +676,7 @@ public sealed class DataLinkMachine
 
     // ─── internal_out ─────────────────────────────────────────────────
 
-    private void ApplyInternalOut(string verb)
+    protected override void ApplyInternalOut(string verb)
     {
         switch (verb)
         {
@@ -887,7 +758,7 @@ public sealed class DataLinkMachine
         ["UI Check"] = "UI_Check",
     };
 
-    private void InvokeSubroutine(string verb, int depth)
+    protected override void InvokeSubroutine(string verb, int depth)
     {
         // The Enquiry Response subroutine takes an F parameter; the call-site
         // verb carries it. Stage it in the pending F register (which the
@@ -895,29 +766,14 @@ public sealed class DataLinkMachine
         if (string.Equals(verb, "Enquiry_Response_F_1", StringComparison.Ordinal)) _pendingF = 1;
         if (string.Equals(verb, "Enquiry Response (F = 0)", StringComparison.Ordinal)) _pendingF = 0;
 
-        var name = SubroutineBindings.TryGetValue(verb, out var bound) ? bound : verb;
-        if (!_tables.Subroutines.TryGetValue(name, out var sub))
-            throw new InvalidOperationException(
-                $"subroutine call `{verb}` does not bind to any subroutine table (tried `{name}`). " +
-                $"Known: {string.Join(", ", _tables.Subroutines.Keys.Order(StringComparer.Ordinal))}");
-
         // Path guards are evaluated live (see class remarks).
-        var matching = sub.Paths.Where(p => p.Guard.All(EvaluateTerm)).ToList();
-        if (matching.Count == 0)
-            throw new InvalidOperationException(
-                $"subroutine {name}: no path guard matched. Paths: " +
-                string.Join("; ", sub.Paths.Select(p => $"{p.Id} [{p.GuardText}]")));
-        if (matching.Count > 1)
-            throw new InvalidOperationException(
-                $"subroutine {name}: {matching.Count} paths match simultaneously — the table is non-deterministic here: " +
-                string.Join("; ", matching.Select(p => $"{p.Id} [{p.GuardText}]")));
-
-        ExecuteActions(matching[0].Actions, matching[0].Loops, depth + 1);
+        var name = SubroutineBindings.TryGetValue(verb, out var bound) ? bound : verb;
+        RunSubroutine(verb, name, depth);
     }
 
     // ─── processing ───────────────────────────────────────────────────
 
-    private void ApplyProcessing(string verb, int depth)
+    protected override void ApplyProcessing(string verb, int depth)
     {
         switch (verb)
         {
