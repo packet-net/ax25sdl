@@ -55,6 +55,14 @@ public enum MoveKind
     CorruptIResponse,
     /// <summary>TM201 expires at the station's coupled MDL (<see cref="ExplorerOptions.Mdl"/>; quiescent-timeout rule, as T1).</summary>
     Tm201Expiry,
+    /// <summary>The station's Link Multiplexer, Seized with its Current Queue empty, takes Current Queue Empty (<see cref="ExplorerOptions.Lm"/>).</summary>
+    LmRelease,
+    /// <summary>The station's physical layer answers its PH-SEIZE Request (<see cref="PhyKind.Move"/>).</summary>
+    PhGrant,
+    /// <summary>The station's physical layer reports the channel busy, once (<see cref="LmCoupling.BusyAt"/>).</summary>
+    PhBusy,
+    /// <summary>The station's physical layer reports the channel quiet again.</summary>
+    PhQuiet,
 }
 
 /// <summary>One BFS edge: a move applied to a station (for channel moves, the station the channel flows into).</summary>
@@ -91,6 +99,9 @@ public sealed record StepRecord(
     /// <summary>Data Link transitions a coupled step ran after its own, each as <c>State/transition</c>: the DL-CONNECT Request an MDL answer released (<see cref="MdlTiming.BeforeSabme"/>).</summary>
     public IReadOnlyList<string> DlArms { get; init; } = Array.Empty<string>();
 
+    /// <summary>The Link Multiplexer's table rows the step ran (<see cref="ExplorerOptions.Lm"/>), each as <c>lm&gt;State/transition</c> or <c>lm&gt;Subroutine:path</c>.</summary>
+    public IReadOnlyList<string> LmArms { get; init; } = Array.Empty<string>();
+
     public string Render()
     {
         var sb = new StringBuilder();
@@ -101,6 +112,7 @@ public sealed record StepRecord(
             sb.Append("\n       effects: ").Append(Effects.Count == 0 ? "(none)" : string.Join("; ", Effects));
             if (Replayed.Count > 0) sb.Append("\n       replayed: ").Append(string.Join("; ", Replayed));
         }
+        if (LmArms.Count > 0) sb.Append("\n       link multiplexer: ").Append(string.Join(", ", LmArms));
         sb.Append("\n       A: ").Append(SummaryA);
         sb.Append("\n       B: ").Append(SummaryB);
         return sb.ToString();
@@ -134,6 +146,7 @@ public sealed partial class Stepper
     private readonly string[] _submittedA;
     private readonly string[] _submittedB;
     private readonly TableSet? _mdlTables;
+    private readonly TableSet? _lmTables;
 
     /// <summary>
     /// The option combinations the stepper refuses, checked without building
@@ -199,6 +212,7 @@ public sealed partial class Stepper
         if (o.FlowRounds < 0 || o.FlowOffAfterDelivered < 0)
             throw new ArgumentException("flow-control rounds and the delivered-frames threshold must be non-negative", nameof(options));
         ValidateMdl(o);
+        ValidateLm(o);
     }
 
     public Stepper(ExplorerOptions options, TableSet tables)
@@ -209,6 +223,7 @@ public sealed partial class Stepper
         foreach (var (state, page) in tables.States)
             _eventsByState[state] = new HashSet<string>(page.Transitions.Select(t => t.On), StringComparer.Ordinal);
         _mdlTables = _o.Mdl is { } mc ? TableLoader.Load(mc.TablesDir ?? _o.TablesDir, "management_data_link") : null;
+        _lmTables = _o.Lm is { } lc ? TableLoader.Load(lc.TablesDir ?? _o.TablesDir, LinkMultiplexer.Machine) : null;
         // With DataAfterReconnect a reconnecting station has one more frame,
         // submitted once its reconnect is answered and the link reported up.
         _submittedA = Enumerable.Range(0, _o.FramesAb + (_o.DataAfterReconnect && Reconnects(Station.A) ? 1 : 0)).Select(i => "a" + Inv(i)).ToArray();
@@ -240,7 +255,7 @@ public sealed partial class Stepper
         var initial = _o.Seed == SeedKind.Connected ? "Connected" : "Disconnected";
         var stub = _o.Peer == PeerKind.Tables ? null : new V20Peer(_o.Peer, Connected: false);
         // With a stub peer the table-driven B is a placeholder that is never dispatched.
-        var state = WithMdl(new SystemState { A = NewMachine(Station.A, initial), B = NewMachine(Station.B, initial), StubPeer = stub });
+        var state = WithLm(WithMdl(new SystemState { A = NewMachine(Station.A, initial), B = NewMachine(Station.B, initial), StubPeer = stub }));
 
         // Negotiation before SABME: A's layer 3 asks its MDL first; its
         // DL-CONNECT Request reaches the Data Link once the MDL answers.
@@ -316,6 +331,8 @@ public sealed partial class Stepper
         if (s.DisconnectPendingA || s.DisconnectPendingB) return false;
         // With the MDL coupled, both MDLs at rest too.
         if (!MdlRest(s)) return false;
+        // With the LM, every LM at rest too.
+        if (!LmRest(s)) return false;
         if (!ReportsMatch(s)) return false;
         if (!UnitDataAccounted(s)) return false;
         // The reset rule: no rest counts after a reset the injected error
@@ -473,7 +490,7 @@ public sealed partial class Stepper
         station == Station.B && s.StubPeer is not null ? s.StubPeer.Summary()
         : SystemState.Summary(s.Machine(station)) + (s.Mdl(station) is { } mdl
             ? $" | m{s.Machine(station).Modulo.ToString(CultureInfo.InvariantCulture)} {(s.Machine(station).SrejEnabled ? "srej" : "implicit")} k={s.Machine(station).K.ToString(CultureInfo.InvariantCulture)} | MDL {mdl.State} tm201={mdl.Tm201.ToString().ToLowerInvariant()}{(s.MdlPend(station) ? " pending" : "")}{(mdl.HeldInputs.Count > 0 ? " held=" + mdl.HeldInputs.Count.ToString(CultureInfo.InvariantCulture) : "")}"
-            : "");
+            : "") + (s.Lm(station) is { } lm ? " | " + lm.Summary() + (s.SeizeOwed(station) ? " confirm-owed" : "") : "");
 
     private bool FlowControls(Station station) => _o.FlowControl switch
     {
@@ -583,6 +600,9 @@ public sealed partial class Stepper
             if (s.SeizeOwed(station) && SeizeConfirmEvent(s.Machine(station)) is not null)
                 moves.Add(new Move(MoveKind.SeizeConfirm, station));
 
+            // The station's Link Multiplexer and physical layer.
+            LmMoves(s, station, moves);
+
             // Layer-3 flow control, only where the page has a direct arm
             // (Connected, TimerRecovery): FLOW_OFF once the station has
             // delivered enough frames upward and a round is left, FLOW_ON
@@ -642,12 +662,12 @@ public sealed partial class Stepper
         // pending release does not, like flow control: it is a layer-3
         // decision, not work in flight).
         var quiet = s.ToA.Count == 0 && s.ToB.Count == 0 && !s.SeizeOwedA && !s.SeizeOwedB && !popEnabled[0] && !popEnabled[1]
-            && !submitEnabled[0] && !submitEnabled[1];
+            && !submitEnabled[0] && !submitEnabled[1] && LmQuiet(s);
         if (quiet)
         {
             foreach (var station in new[] { Station.A, Station.B })
             {
-                if (s.Machine(station).T1 == TimerStatus.Running && Handles(s.Machine(station), "T1_expiry") && !BusyHoldsT1(s, station))
+                if (s.Machine(station).T1 == TimerStatus.Running && Handles(s.Machine(station), "T1_expiry") && !BusyHoldsT1(s, station) && !LmSuspends(s, station))
                     moves.Add(new Move(MoveKind.T1Expiry, station));
             }
             // T3 (the idle keepalive) fires under the same rule and only while
@@ -660,14 +680,14 @@ public sealed partial class Stepper
                 {
                     if (station == Station.B && s.StubPeer is not null) continue;
                     var m = s.Machine(station);
-                    if (m.T3 == TimerStatus.Running && Handles(m, "T3_expiry") && T3Expires(station))
+                    if (m.T3 == TimerStatus.Running && Handles(m, "T3_expiry") && T3Expires(station) && !LmSuspends(s, station))
                         moves.Add(new Move(MoveKind.T3Expiry, station));
                 }
             }
             // The coupled MDL's TM201, under the same rule.
             foreach (var station in new[] { Station.A, Station.B })
             {
-                if (Tm201Ready(s, station)) moves.Add(new Move(MoveKind.Tm201Expiry, station));
+                if (Tm201Ready(s, station) && !LmSuspends(s, station)) moves.Add(new Move(MoveKind.Tm201Expiry, station));
             }
         }
 
@@ -1015,7 +1035,19 @@ public sealed partial class Stepper
     public StepOutcome Apply(SystemState s, Move move, int number)
     {
         ArgumentNullException.ThrowIfNull(s);
+        // A frame received at a station with a Link Multiplexer goes through it
+        // first (Frame Received), and on to the Data Link or MDL as before.
+        IReadOnlyList<string> lmArms = Array.Empty<string>();
+        if ((move.Kind is MoveKind.Deliver or MoveKind.Duplicate || move.IsCorrupt) && LmReceive(s, move.Station, s.Incoming(move.Station)[0]) is { } lr)
+        {
+            s = lr.Next;
+            lmArms = lr.Arms;
+            if (lr.Stop is { } stop)
+                return new StepOutcome(s, new StepRecord(number, move.Station.ToString(), $"receives {s.Incoming(move.Station)[0].Render()}", lmArms.Count == 0 ? null : lmArms[0],
+                    Array.Empty<string>(), SummaryOf(s, Station.A), SummaryOf(s, Station.B)) { LmArms = lmArms }, stop);
+        }
         var outcome = ApplyMove(s, move, number);
+        if (lmArms.Count > 0) outcome = outcome with { Record = outcome.Record with { LmArms = lmArms.Concat(outcome.Record.LmArms).ToList() } };
         // The peer-busy hold: an RNR reaching a table-driven station raises
         // it, and a frame that clears the busy condition or resets or ends the
         // link lowers it; an I frame sent while it is up is a violation.
@@ -1214,6 +1246,14 @@ public sealed partial class Stepper
                 return SendUnitData(s, station, incoming, number);
             case MoveKind.Inject:
                 return InjectFrame(s, station, number);
+            case MoveKind.LmRelease:
+                return LmMove(s, station, new LmPrim("current_queue_empty"), _ => { }, "Current Queue Empty at the Link Multiplexer (Seized)", number);
+            case MoveKind.PhGrant:
+                return LmMove(s, station, new LmPrim("PH_SEIZE_confirm"), lm => { lm.PhAsked = false; lm.PhHeld = true; }, "PH-SEIZE Confirm (the physical layer grants the channel)", number);
+            case MoveKind.PhBusy:
+                return LmMove(s, station, new LmPrim("PH_BUSY_indication"), lm => lm.Busy = 1, "PH-BUSY Indication (the channel is busy)", number);
+            case MoveKind.PhQuiet:
+                return LmMove(s, station, new LmPrim("PH_QUIET_indication"), lm => lm.Busy = 2, "PH-QUIET Indication (the channel is quiet again)", number);
             default:
                 throw new ArgumentOutOfRangeException(nameof(move));
         }
@@ -1252,14 +1292,35 @@ public sealed partial class Stepper
                 m.SetTimer("t1", TimerStatus.Running);
             }
         }
-        var outgoing = new List<Frame>(s.Outgoing(station)) { frame };
+        var outgoing = new List<Frame>(s.Outgoing(station));
         var next = station == Station.A
-            ? s with { A = m, ToB = outgoing, BusyUsedA = s.BusyUsedA || enter }
-            : s with { B = m, ToA = outgoing, BusyUsedB = s.BusyUsedB || enter };
+            ? s with { A = m, BusyUsedA = s.BusyUsedA || enter }
+            : s with { B = m, BusyUsedB = s.BusyUsedB || enter };
+        Violation? violation = null;
+        IReadOnlyList<string> lmArms = Array.Empty<string>();
+        // With a Link Multiplexer the frame is an LM-DATA Request to it.
+        if (s.Lm(station) is { } lm0)
+        {
+            var (lm, run, v) = LmRun(lm0, station, new[] { new LmPrim("LM_DATA_request", frame) });
+            outgoing.AddRange(run.Out);
+            violation = v;
+            lmArms = LmArmsOf(run);
+            next = station == Station.A
+                ? next with { LmA = lm, SeizeOwedA = s.SeizeOwedA || run.Owed }
+                : next with { LmB = lm, SeizeOwedB = s.SeizeOwedB || run.Owed };
+        }
+        else
+        {
+            outgoing.Add(frame);
+        }
+        next = station == Station.A ? next with { ToB = outgoing } : next with { ToA = outgoing };
         var record = new StepRecord(number, station.ToString(),
             enter ? "local busy condition entered (own receiver busy, RNR)" : "local busy condition cleared (RR)",
-            enter ? BusyEnterId : BusyLeaveId, new[] { "frame " + frame.Render() }, SummaryOf(next, Station.A), SummaryOf(next, Station.B));
-        return new StepOutcome(next, record, null);
+            enter ? BusyEnterId : BusyLeaveId, new[] { "frame " + frame.Render() }, SummaryOf(next, Station.A), SummaryOf(next, Station.B))
+        {
+            LmArms = lmArms,
+        };
+        return new StepOutcome(next, record, violation);
     }
 
     /// <summary>Transition ids the harness reports for a UI datagram it puts on the air itself (not table rows).</summary>
@@ -1389,6 +1450,10 @@ public sealed partial class Stepper
 
         var outgoing = new List<Frame>(s.Outgoing(station));
         var owed = s.SeizeOwed(station) && !clearOwed;
+        // With a Link Multiplexer every frame and LM primitive the dispatch
+        // emits is handed to it, in order (docs/mdl-lm-policies.md).
+        var lm0 = s.Lm(station);
+        var lmIn = new List<LmPrim>();
         var delivered = s.DeliveredAt(station);
         var acked = s.Acked(station);
         var linkUp = s.LinkUp(station);
@@ -1456,7 +1521,8 @@ public sealed partial class Stepper
                     case FrameEffect fe:
                     {
                         var frame = Frame.FromEffect(fe);
-                        outgoing.Add(frame);
+                        if (lm0 is not null) lmIn.Add(new LmPrim("LM_DATA_request", frame));
+                        else outgoing.Add(frame);
                         if (violation is null && frame.IsReject && On(Invariants.RejectCoherence))
                             violation = EmitterRejectCheck(station, m, frame);
                         if (violation is null && _o.LocalBusy != FlowControlAt.None && On(Invariants.BusyIndication))
@@ -1514,6 +1580,12 @@ public sealed partial class Stepper
                         if (_o.DataAfterConfirm) linkUp = false;
                         if (ue.Primitive == "DL_DISCONNECT_indication") reconnectPending = false;
                         report = 2;
+                        break;
+                    case LmEffect { Primitive: "LM_seize_request" } when lm0 is not null:
+                        lmIn.Add(new LmPrim("LM_SEIZE_request"));
+                        break;
+                    case LmEffect { Primitive: "LM_release_request" } when lm0 is not null:
+                        if (_o.Lm!.DlRelease) lmIn.Add(new LmPrim("LM_RELEASE_request"));
                         break;
                     case LmEffect { Primitive: "LM_seize_request" }:
                         owed = true;
@@ -1615,6 +1687,20 @@ public sealed partial class Stepper
             ? m.State == "TimerRecovery" && (s.T3Loop(station) || input!.Event == "T3_expiry")
             : s.T3Loop(station);
 
+        // The Link Multiplexer runs on what the dispatch handed it; its check
+        // comes after the Data Link's own.
+        var lm = lm0;
+        IReadOnlyList<string> lmArms = Array.Empty<string>();
+        if (lm0 is not null && result is not null)
+        {
+            var (lmNext, run, lmViolation) = LmRun(lm0, station, lmIn);
+            lm = lmNext;
+            outgoing.AddRange(run.Out);
+            if (run.Owed) owed = true;
+            violation ??= lmViolation;
+            lmArms = LmArmsOf(run);
+        }
+
         if (violation is null && On(Invariants.DefinedState) && !KnownStates.Contains(m.State))
             violation = new Violation(Invariants.DefinedState, station, $"station {station} is in undefined state `{m.State}`");
 
@@ -1635,6 +1721,8 @@ public sealed partial class Stepper
             ToB = station == Station.B ? newIncoming : outgoing,
             SeizeOwedA = station == Station.A ? owed : s.SeizeOwedA,
             SeizeOwedB = station == Station.B ? owed : s.SeizeOwedB,
+            LmA = station == Station.A ? lm : s.LmA,
+            LmB = station == Station.B ? lm : s.LmB,
             Budget = newBudget,
             DeliveredAtA = station == Station.A ? delivered : s.DeliveredAtA,
             DeliveredAtB = station == Station.B ? delivered : s.DeliveredAtB,
@@ -1668,6 +1756,7 @@ public sealed partial class Stepper
             SummaryOf(next, Station.A), SummaryOf(next, Station.B))
         {
             Replayed = consumed.Where(c => !ReferenceEquals(c.R, result)).Select(c => c.From + "/" + c.R.TransitionId).ToList(),
+            LmArms = lmArms,
         };
         var outcome = new StepOutcome(next, record, violation);
         // As drawn (figc4.6), a UA arm that goes to Connected asks the MDL to

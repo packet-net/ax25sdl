@@ -90,6 +90,16 @@ public enum TableSetKind
     MdlDlResponderNormal,
     /// <summary>fixtures/tables-mdl-dl-t3-k8 (PR 3 review): Connected's T3 expiry ends with k := 8.</summary>
     MdlDlT3K8,
+    /// <summary>fixtures/tables-lm-data-unseized (PR 4): Idle's LM-DATA Request arm hands the frame to the physical layer before it seizes.</summary>
+    LmDataUnseized,
+    /// <summary>fixtures/tables-lm-data-twice (PR 4): Seized sends each LM-DATA Request twice.</summary>
+    LmDataTwice,
+    /// <summary>fixtures/tables-lm-replace-drops (PR 4): Seize Pending's LM-DATA Request arm drops the frame instead of putting it back.</summary>
+    LmReplaceDrops,
+    /// <summary>fixtures/tables-lm-no-confirm (PR 4): Seize Pending's PH-SEIZE Confirm sends no LM-SEIZE Confirm.</summary>
+    LmNoConfirm,
+    /// <summary>fixtures/tables-lm-no-release (PR 4): Finish Current Transmission does not release the channel.</summary>
+    LmNoRelease,
 }
 
 /// <summary>
@@ -918,6 +928,7 @@ public static class Scenarios
         Add("reverted-169-ba", "ax25spec#169 reverted", TableSetKind.Reverted169, o => R169(o) with { FramesBa = 1 }, Fails(Invariants.Quiescence));
 
         AddCoupled(Add);
+        AddLm(Add);
         return list;
     }
 
@@ -1060,5 +1071,48 @@ public static class Scenarios
         Add("mdl-dl-seeded-confirm", "seeded", TableSetKind.MdlConfirmRemoved, o => AfterUa(o), Fails(Invariants.Deadlock, null, 4, "the MDL never comes to rest"));
         Add("mdl-dl-seeded-retry", "seeded", TableSetKind.MdlRetryUnbounded, o => BeforeSabme(o, c with { PeerXid = PeerXid.Ignore, Checks = noError }) with { Peer = PeerKind.V20Frmr },
             Fails(Invariants.Termination, Station.A, 4));
+    }
+
+    /// <summary>
+    /// The rows with each station's Link Multiplexer between its Data Link and
+    /// an abstract physical layer (packet-net/ax25sdl#158 PR 4;
+    /// docs/mdl-lm-policies.md, "The Link Multiplexer"), mirrored in
+    /// codegen/tests/Packet.Sdl.Explorer.Tests/LmCalibrationTests.cs. Every
+    /// other row runs with the LM under TlaCheck --lm-equiv.
+    /// </summary>
+    private static void AddLm(Action<string, string, TableSetKind, Func<ExplorerOptions, ExplorerOptions>, Expectation, bool> add)
+    {
+        void Add(string name, string defect, TableSetKind t, Func<ExplorerOptions, ExplorerOptions> with, Expectation expect) => add(name, defect, t, with, expect, false);
+        static ExplorerOptions Lm(ExplorerOptions o, LmCoupling? l = null) => o with { FramesAb = 1, K = 2, Lm = l ?? new LmCoupling() };
+        var l = new LmCoupling();
+        var move = l with { Phy = PhyKind.Move };
+
+        // The pinned readings, a physical layer that grants at once or by a move.
+        Add("lm-base", "baseline", TableSetKind.Current, o => Lm(o), Clean(22));
+        Add("lm-both", "baseline", TableSetKind.Current, o => Lm(o) with { FramesBa = 1 }, Clean(178));
+        Add("lm-cold", "baseline", TableSetKind.Current, o => Lm(o) with { Seed = SeedKind.Disconnected, Modulo128A = true, FramesAb = 0 }, Clean(28));
+        Add("lm-loss", "properties 2, 3", TableSetKind.Current, o => Lm(o) with { Budget = 1, Faults = FaultKinds.Drop }, Clean(133));
+        Add("lm-move", "property 2", TableSetKind.Current, o => Lm(o, move), Clean(29));
+        Add("lm-move-both", "property 2", TableSetKind.Current, o => Lm(o, move) with { FramesBa = 1 }, Clean(361));
+        Add("lm-busy", "PH-BUSY", TableSetKind.Current, o => Lm(o, move with { BusyAt = "A" }), Clean(87));
+
+        // ax25spec#123: who sends LM-RELEASE Request.
+        Add("lm-123-figures", "#123", TableSetKind.Current, o => Lm(o), Clean(22, "the Data Link releases, as the figures draw"));
+        Add("lm-123-prose", "#123", TableSetKind.Current, o => Lm(o, l with { DlRelease = false }), Clean(45, "5.4's direction: the Data Link's releases go nowhere"));
+
+        // The figures as drawn, one reading at a time.
+        Add("lm-note-as-drawn", "#118, #119, #124", TableSetKind.Current, o => Lm(o, l with { Readings = LmReadings.Pinned with { ServeQueues = false } }),
+            Fails(Invariants.LmFifo, Station.A, 1, "the first frame is never sent"));
+        Add("lm-192-as-drawn", "#192 item 4", TableSetKind.Current, o => Lm(o, move with { Readings = LmReadings.Pinned with { HaltOnReplace = false } }),
+            Fails(Invariants.LmLivelock, Station.A, 1, "Seize Pending replaces and retakes the same frame"));
+        Add("lm-122-as-drawn", "#122", TableSetKind.Current, o => Lm(o, l with { Readings = LmReadings.Pinned with { SeizedStays = false } }),
+            Fails(Invariants.LmFifo, Station.B, 3, "B's acknowledgement is stranded on the Current Queue in Idle"));
+
+        // Seeded broken tables: each new rule caught in both tools.
+        Add("lm-seeded-unseized", "seeded", TableSetKind.LmDataUnseized, o => Lm(o), Fails(Invariants.LmUnseized, Station.A, 1));
+        Add("lm-seeded-twice", "seeded", TableSetKind.LmDataTwice, o => Lm(o), Fails(Invariants.LmFifo, Station.A, 1));
+        Add("lm-seeded-replace-drops", "seeded", TableSetKind.LmReplaceDrops, o => Lm(o, move), Fails(Invariants.LmFifo, Station.A, 1));
+        Add("lm-seeded-no-confirm", "seeded", TableSetKind.LmNoConfirm, o => Lm(o, move), Fails(Invariants.Deadlock, null, 13, "B's seize is never answered"));
+        Add("lm-seeded-no-release", "seeded", TableSetKind.LmNoRelease, o => Lm(o), Fails(Invariants.Deadlock, null, 5, "the channel is never released"));
     }
 }

@@ -134,13 +134,16 @@ public static class Explorer
                 var outcome = stepper.Apply(state, move, node.Depth + 1);
                 edges++;
                 if (outcome.Record.Transition is { } tid && !tid.StartsWith("v20:", StringComparison.Ordinal) && !tid.StartsWith("pinned:", StringComparison.Ordinal)
-                    && !tid.StartsWith(Stepper.MdlArmPrefix, StringComparison.Ordinal) && !tid.StartsWith("peer-xid:", StringComparison.Ordinal)
+                    && !tid.StartsWith(Stepper.MdlArmPrefix, StringComparison.Ordinal) && !tid.StartsWith(Stepper.LmArmPrefix, StringComparison.Ordinal)
+                    && !tid.StartsWith("peer-xid:", StringComparison.Ordinal)
                     && tid != DataLinkMachine.SaveTransitionId)
                     fired.Add(state.Machine(move.Station).State + "/" + tid);
                 foreach (var replayed in outcome.Record.Replayed) fired.Add(replayed);
                 // The coupled MDL's rows, and Data Link rows a coupled step ran after its own.
                 fired.UnionWith(outcome.Record.MdlArms);
                 fired.UnionWith(outcome.Record.DlArms);
+                // The Link Multiplexer's rows (packet-net/ax25sdl#158 PR 4).
+                fired.UnionWith(outcome.Record.LmArms);
                 if (outcome.Violation is not null)
                 {
                     var path = PathTo(nodes, idx);

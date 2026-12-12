@@ -65,7 +65,18 @@ CONSTANTS
     MdlCapOnB,
     MdlCapOffB,
     MdlChecks,         \* the MDL checks switched on (MdlChecks names)
-    MdlUndrawnIgnore   \* ax25spec#133: an undrawn MDL input is ignored instead of reported
+    MdlUndrawnIgnore,  \* ax25spec#133: an undrawn MDL input is ignored instead of reported
+    \* The Link Multiplexer between each table-driven station's Data Link and an
+    \* abstract physical layer (packet-net/ax25sdl#158 PR 4; ExplorerOptions.Lm,
+    \* LmCoupling), instead of the seize stub.
+    LmOn,              \* the LM is present (FALSE: every row before PR 4, the seize stub)
+    LmPhy,             \* "immediate" (PH-SEIZE Confirm at once) or "move" (a move of its own)
+    LmServe,           \* pinned: the 1998 Idle note, each state serves one queue (FALSE: as drawn)
+    LmHalt,            \* pinned: Replace on Current Queue halts the Current Queue (ax25spec#192 item 4)
+    LmSeizedStays,     \* pinned: Seized's All Other Primitives ends in Seized (ax25spec#122)
+    LmBusyAt,          \* stations whose physical layer reports one busy period, subset of {"A", "B"}
+    LmChecks,          \* the LM checks switched on, subset of {"Unseized", "Fifo"}
+    LmDlRelease        \* ax25spec#123: the Data Link's LM-RELEASE Request reaches the LM (FALSE: 5.4's direction)
 
 VARIABLES
     sys,   \* the composed system state (the explorer's SystemState)
@@ -189,6 +200,211 @@ SeizeEvent(m) ==
     ELSE ""
 
 (***************************************************************************)
+(* The Link Multiplexer (Stepper.Lm.cs, LinkMultiplexer.cs)                *)
+(***************************************************************************)
+
+\* The LM tables (figc3.1 to figc3.4), read through a named instance so that
+\* their names (Box, Pages, Subroutines...) do not clash with the Data Link's.
+LT == INSTANCE Ax25LmTables
+
+\* Station s has an LM: the table-driven stations of an LM row.
+LmHere(s) == LmOn /\ Table(s)
+
+\* An LM input (LmPrim): a Data Link primitive (LM_DATA_request with its
+\* frame, LM_SEIZE_request, LM_RELEASE_request), or one from the physical
+\* layer or the LM itself; f is NoFrm when it carries no frame.
+LmPrim(k, f) == [k |-> k, f |-> f]
+LmNoPrim == LmPrim("", NoFrm)
+LmFromDl(k) == k \in {"LM_DATA_request", "LM_SEIZE_request", "LM_RELEASE_request", "LM_EXPEDITED_DATA_request"}
+LmAllOther == "all_other_primitives__from_upper_layer"
+LmMax == 64
+
+\* A station's LM and its physical layer (LinkMultiplexer's state): Idle, the
+\* Current, Awaiting and Served Queues, Current DL set, the Data Link on the
+\* Served List, Seize Pending halted, a PH-SEIZE Confirm owed, the channel
+\* held, link layer timing suspended, the busy period (0 not yet, 1 busy, 2
+\* over), a seize asked and not confirmed, the frames handed in and not sent.
+LmNew == [st |-> "Idle", cur |-> <<>>, awt |-> <<>>, srv |-> <<>>, curdl |-> FALSE, served |-> FALSE, halt |-> FALSE,
+          pha |-> FALSE, phh |-> FALSE, susp |-> FALSE, busy |-> 0, asked |-> FALSE, fifo |-> <<>>]
+
+LmAtRest(lm) ==
+    /\ lm.st = "Idle" /\ lm.cur = <<>> /\ lm.awt = <<>> /\ lm.srv = <<>> /\ ~lm.curdl /\ ~lm.served
+    /\ ~lm.pha /\ ~lm.phh /\ ~lm.asked /\ lm.fifo = <<>> /\ lm.busy # 1 /\ ~lm.susp
+
+\* The queue a state serves (the 1998 notes): Awaiting in Idle, Current otherwise.
+LmServedQ(lm) == IF lm.st = "Idle" THEN lm.awt ELSE lm.cur
+
+\* The frames on a queue the LM will still serve.
+LmFramesIn(q) == Cardinality({i \in 1..Len(q) : q[i].f # NoFrm})
+LmQueued(lm) == LmFramesIn(lm.awt) + LmFramesIn(lm.srv) + (IF lm.st = "Idle" THEN 0 ELSE LmFramesIn(lm.cur))
+
+LmFail(c, msg) == IF c.err = "" THEN [c EXCEPT !.err = msg] ELSE c
+LmCheck(c, kind, msg) == IF c.vk = "" THEN [c EXCEPT !.vk = kind, !.vm = msg] ELSE c
+
+\* The atoms: one Data Link, so the requestor is always it; a frame arrives
+\* intact and addressed to this station, and nothing is digipeated.
+LmAtoms == {"requestor_eq_current_DL", "requestor_on_served_list", "FCS_OK", "digipeat_enabled", "am_I_to_digipeat_frame", "addressed_to_me"}
+LmAtom(c, a) ==
+    CASE a = "requestor_eq_current_DL" -> c.lm.curdl
+      [] a = "requestor_on_served_list" -> c.lm.served
+      [] a = "FCS_OK" -> TRUE
+      [] a = "addressed_to_me" -> TRUE
+      [] OTHER -> FALSE
+LmGuard(c, g) == \A i \in 1..Len(g) : LmAtom(c, g[i][1]) # g[i][2]
+LmGuardKnown(g) == \A i \in 1..Len(g) : g[i][1] \in LmAtoms
+
+LmUpper(c, verb) ==
+    CASE verb = "LM-SIEZE Confirm" -> [c EXCEPT !.owed = TRUE, !.lm.asked = FALSE]
+      [] verb = "LM-DATA Indication (Note 1)" -> [c EXCEPT !.rx = TRUE]
+      [] OTHER -> LmFail(c, "LM signal to the Data Link '" \o verb \o "' has no meaning in this harness")
+
+LmLower(c, verb) ==
+    CASE verb = "PH-SIEZE Request" ->
+            IF LmPhy = "immediate" THEN [c EXCEPT !.lm.phh = TRUE, !.ext = Append(@, LmPrim("PH_SEIZE_confirm", NoFrm))]
+            ELSE [c EXCEPT !.lm.pha = TRUE]
+      [] verb = "PH-RELEASE Request" -> [c EXCEPT !.lm.phh = FALSE]
+      [] verb \in {"PH-DATA Request", "PH-EXPEDITED-DATA Request"} ->
+            IF c.x.f = NoFrm THEN LmFail(c, "'" \o verb \o "' with no frame to send")
+            ELSE LET f == c.x.f
+                     c1 == IF "Unseized" \in LmChecks /\ ~c.lm.phh
+                           THEN LmCheck(c, "LmUnseized", "the Link Multiplexer gave the physical layer " \o FrameText(f) \o " without holding the channel")
+                           ELSE c
+                     c2 == IF c1.lm.fifo # <<>> /\ Head(c1.lm.fifo) = f THEN [c1 EXCEPT !.lm.fifo = Tail(@)]
+                           ELSE IF "Fifo" \in LmChecks THEN LmCheck(c1, "LmFifo", "the Link Multiplexer sent " \o FrameText(f) \o " out of order or twice")
+                           ELSE c1
+                 IN  [c2 EXCEPT !.out = Append(@, f)]
+      [] OTHER -> LmFail(c, "LM signal to the physical layer '" \o verb \o "' has no meaning in this harness")
+
+LmInternal(c, verb) ==
+    LET x == c.x
+    IN  CASE verb = "Move all events submitted by current DL to Current Queue" ->
+                \* One Data Link: every queued event is its. The event this
+                \* transition took off a queue is put back first.
+                [c EXCEPT !.lm.cur = (IF c.fromq /\ x.k # "" THEN <<x>> ELSE <<>>) \o c.lm.cur \o c.lm.awt \o c.lm.srv,
+                          !.lm.awt = <<>>, !.lm.srv = <<>>]
+          [] x.k = "" /\ verb \in {"Replace on Current Queue", "Push On Current Queue", "Push on Served Queue", "Push on Awaiting Queue"} ->
+                LmFail(c, "'" \o verb \o "' with no event to queue")
+          [] verb = "Replace on Current Queue" -> [c EXCEPT !.lm.cur = <<x>> \o @, !.lm.halt = IF LmHalt THEN TRUE ELSE @]
+          [] verb = "Push On Current Queue" -> [c EXCEPT !.lm.cur = Append(@, x)]
+          [] verb = "Push on Served Queue" -> [c EXCEPT !.lm.srv = Append(@, x)]
+          [] verb = "Push on Awaiting Queue" -> [c EXCEPT !.lm.awt = Append(@, x)]
+          [] verb = "Move all events in Served Queue to Awaiting Queue" -> [c EXCEPT !.lm.awt = @ \o c.lm.srv, !.lm.srv = <<>>]
+          [] verb = "Pop All Frames off Current Queue and onto Served Queue" -> [c EXCEPT !.lm.srv = @ \o c.lm.cur, !.lm.cur = <<>>]
+          [] OTHER -> LmFail(c, "LM internal signal '" \o verb \o "' has no meaning in this harness")
+
+LmProc(c, verb) ==
+    CASE verb = "Current DL := Requesting DL" -> [c EXCEPT !.lm.curdl = TRUE]
+      [] verb = "Current DL := Null" -> [c EXCEPT !.lm.curdl = FALSE]
+      [] verb = "Clear Served DL List" -> [c EXCEPT !.lm.served = FALSE]
+      [] verb = "Place Current DL on Served List." -> [c EXCEPT !.lm.served = TRUE]
+      [] verb \in {"Suspend Link Layer Timing", "Suspend All Link Layer Timing"} -> [c EXCEPT !.lm.susp = TRUE]
+      [] verb \in {"Resume Link Layer Timing", "Resume All Link Layer Timing"} -> [c EXCEPT !.lm.susp = FALSE]
+      \* Digipeating is out of scope: the box is never reached.
+      [] verb = "Set \"Has Been Digipeated\" Flag in Frame" -> c
+      [] OTHER -> LmFail(c, "LM processing box '" \o verb \o "' has no meaning in this harness")
+
+\* A call binds to the subroutine of its name with spaces as underscores.
+LmBind(v) ==
+    CASE v = "Frame Received" -> "Frame_Received"
+      [] v = "Finish Current Transmission" -> "Finish_Current_Transmission"
+      [] v = "Queue Event" -> "Queue_Event"
+      [] OTHER -> v
+
+RECURSIVE LmActs(_, _, _), LmSub(_, _)
+LmActs(c, acts, i) ==
+    IF i > Len(acts) \/ c.err # "" THEN c
+    ELSE LET b == acts[i]
+             c1 == CASE b.kind = "signal_upper" -> LmUpper(c, b.verb)
+                     [] b.kind = "signal_lower" -> LmLower(c, b.verb)
+                     [] b.kind = "internal_out" -> LmInternal(c, b.verb)
+                     [] b.kind = "processing" -> LmProc(c, b.verb)
+                     [] b.kind = "subroutine" -> LmSub(c, LmBind(b.verb))
+                     [] OTHER -> LmFail(c, "unknown action kind '" \o b.kind \o "'")
+         IN  LmActs(c1, acts, i + 1)
+
+LmSub(c, name) ==
+    IF name \notin DOMAIN LT!Subroutines THEN LmFail(c, "subroutine call '" \o name \o "' binds to no subroutine")
+    ELSE LET ps == LT!Subroutines[name]
+             bad == \E i \in 1..Len(ps) : ~LmGuardKnown(ps[i].guard)
+             ms == {i \in 1..Len(ps) : LmGuard(c, ps[i].guard)}
+         IN  IF bad THEN LmFail(c, "subroutine " \o name \o ": an LM atom has no meaning in this harness")
+             ELSE IF Cardinality(ms) # 1 THEN LmFail(c, "subroutine " \o name \o ": " \o ToString(Cardinality(ms)) \o " paths match")
+             ELSE LET p == ps[CHOOSE i \in ms : TRUE]
+                  IN  LmActs([c EXCEPT !.arms = Append(@, name \o ":" \o p.id)], p.actions, 1)
+
+\* One transition: the page's one arm on ev, its actions with input x, and
+\* its next state (Seized's All Other Primitives stays Seized under the
+\* pinned reading); a new state ends a halt.
+LmDispatch(c, ev, x, fromq) ==
+    LET st == c.lm.st
+    IN  IF ev \notin DOMAIN LT!Pages[st] THEN LmFail(c, "LM state " \o st \o " has no transition for event '" \o ev \o "'")
+        ELSE LET ts == LT!Pages[st][ev]
+                 bad == \E i \in 1..Len(ts) : ~LmGuardKnown(ts[i].guard)
+                 ms == {i \in 1..Len(ts) : LmGuard(c, ts[i].guard)}
+             IN  IF bad THEN LmFail(c, "LM state " \o st \o ", event " \o ev \o ": an LM atom has no meaning in this harness")
+                 ELSE IF Cardinality(ms) # 1 THEN LmFail(c, "LM state " \o st \o ", event " \o ev \o ": " \o ToString(Cardinality(ms)) \o " transitions match")
+                 ELSE LET t == ts[CHOOSE i \in ms : TRUE]
+                          c1 == LmActs([c EXCEPT !.x = x, !.fromq = fromq, !.arms = Append(@, st \o "/" \o t.id)], t.actions, 1)
+                          nx == IF LmSeizedStays /\ st = "Seized" /\ ev = LmAllOther THEN "Seized" ELSE t.next
+                      IN  IF c1.err # "" THEN c1 ELSE [c1 EXCEPT !.lm.st = nx, !.lm.halt = IF nx # st THEN FALSE ELSE @]
+
+\* Run until the LM waits on a move (LinkMultiplexer.Run): each input (a Data
+\* Link primitive as All Other Primitives under the pinned reading, else its
+\* own column), then the head of the queue the state serves unless halted,
+\* then Idle's Queue Empty when the Awaiting Queue is empty and the Served
+\* Queue or Served List is not.
+RECURSIVE LmLoop(_, _)
+LmLoop(c, n) ==
+    IF c.err # "" THEN c
+    ELSE LET lm == c.lm
+             pick == IF c.ext # <<>> THEN "ext"
+                     ELSE IF LmServe /\ ~lm.halt /\ LmServedQ(lm) # <<>> THEN "queue"
+                     ELSE IF lm.st = "Idle" /\ lm.awt = <<>> /\ (lm.srv # <<>> \/ lm.served) THEN "empty"
+                     ELSE "stop"
+         IN  IF pick = "stop" THEN c
+             ELSE IF n = LmMax THEN LmCheck(c, "LmLivelock", "the Link Multiplexer took " \o ToString(LmMax) \o " dispatches in one step without settling")
+             ELSE IF pick = "ext" THEN
+                 LET x == Head(c.ext)
+                 IN  LmLoop(LmDispatch([c EXCEPT !.ext = Tail(@)], IF LmFromDl(x.k) /\ LmServe THEN LmAllOther ELSE x.k, x, FALSE), n + 1)
+             ELSE IF pick = "queue" THEN
+                 LET x == Head(LmServedQ(lm))
+                     c0 == IF lm.st = "Idle" THEN [c EXCEPT !.lm.awt = Tail(@)] ELSE [c EXCEPT !.lm.cur = Tail(@)]
+                 IN  LmLoop(LmDispatch(c0, x.k, x, TRUE), n + 1)
+             ELSE LmLoop(LmDispatch(c, "queue_empty", LmNoPrim, FALSE), n + 1)
+
+\* One run on inputs ext; then the lost-frame half of the Fifo check.
+LmRun(lm, ext) ==
+    LET c0 == [lm |-> lm, ext |-> ext, x |-> LmNoPrim, fromq |-> FALSE, out |-> <<>>, arms |-> <<>>,
+               owed |-> FALSE, rx |-> FALSE, vk |-> "", vm |-> "", err |-> ""]
+        c1 == LmLoop(c0, 0)
+    IN  IF c1.err = "" /\ c1.vk = "" /\ "Fifo" \in LmChecks /\ Len(c1.lm.fifo) > LmQueued(c1.lm)
+        THEN [c1 EXCEPT !.vk = "LmFifo", !.vm = "the Link Multiplexer lost a frame"]
+        ELSE c1
+
+\* The Data Link's primitives handed in: each frame joins the frames waiting,
+\* a seize request is asked; then the run.
+LmFrames(ps) == LET d == SelectSeq(ps, LAMBDA p : p.k = "LM_DATA_request") IN [i \in 1..Len(d) |-> d[i].f]
+LmHand(lm, ps) ==
+    LmRun([lm EXCEPT !.fifo = @ \o LmFrames(ps), !.asked = @ \/ \E i \in 1..Len(ps) : ps[i].k = "LM_SEIZE_request"], ps)
+
+LmViolOf(r, s) ==
+    IF r.err # "" THEN Viol("MachineError", s, "Link Multiplexer at station " \o s \o ": " \o r.err)
+    ELSE IF r.vk # "" THEN Viol(r.vk, s, r.vm)
+    ELSE NoViol
+LmArmSet(r) == {"lm>" \o r.arms[i] : i \in 1..Len(r.arms)}
+LmTid(r) == IF r.arms = <<>> THEN "" ELSE "lm>" \o r.arms[1]
+
+\* One move of the station's LM or physical layer (Stepper.LmMove): input to
+\* the LM as lm0 has it.
+LmMoveR(S, s, input, lm0) ==
+    LET r == LmRun(lm0, <<input>>)
+    IN  [sys |-> [S EXCEPT !.lm[s] = r.lm, !.ch[Other(s)] = @ \o r.out, !.owed[s] = @ \/ r.owed],
+         viol |-> LmViolOf(r, s), tid |-> LmTid(r), arms |-> LmArmSet(r)]
+
+\* No LM has work waiting on a move (the quiescent-timeout rule's share).
+LmQuiet(S) == \A x \in Stations : ~LmHere(x) \/ (S.lm[x].st = "Idle" /\ ~S.lm[x].pha)
+
+(***************************************************************************)
 (* Per-step invariants (checked on every edge, as the explorer does)       *)
 (***************************************************************************)
 
@@ -285,7 +501,9 @@ Route(s, m, fx, acc, flowOff, i) ==
                 IF fe.kind = "frame" THEN
                     LET vr == IF acc.v = NoViol /\ fe.frame.type \in {"REJ", "SREJ"} /\ "RejectCoherence" \in StepChecks
                               THEN EmitterReject(s, m, fe.frame) ELSE acc.v
-                    IN  [acc EXCEPT !.out = Append(@, fe.frame),
+                    \* With the LM every frame is an LM-DATA Request to it.
+                    IN  [acc EXCEPT !.out = IF LmHere(s) THEN @ ELSE Append(@, fe.frame),
+                                    !.lmq = IF LmHere(s) THEN Append(@, LmPrim("LM_DATA_request", fe.frame)) ELSE @,
                                     !.v = IF vr = NoViol /\ BusyAt # {} /\ "BusyIndication" \in StepChecks
                                           THEN BusyIndication(s, m, fe.frame) ELSE vr]
                 \* An injected I frame's payload: once, by the dispatch of that
@@ -318,6 +536,9 @@ Route(s, m, fx, acc, flowOff, i) ==
                 ELSE IF fe.kind = "dl" /\ fe.prim \in {"DL_DISCONNECT_indication", "DL_DISCONNECT_confirm"}
                      THEN [acc EXCEPT !.up = IF DataAfterConfirm THEN FALSE ELSE @,
                                       !.pend = IF fe.prim = "DL_DISCONNECT_indication" THEN FALSE ELSE @, !.rep = 2]
+                ELSE IF fe.kind = "lm" /\ fe.prim = "LM_seize_request" /\ LmHere(s) THEN [acc EXCEPT !.lmq = Append(@, LmPrim("LM_SEIZE_request", NoFrm))]
+                ELSE IF fe.kind = "lm" /\ fe.prim = "LM_release_request" /\ LmHere(s)
+                     THEN IF LmDlRelease THEN [acc EXCEPT !.lmq = Append(@, LmPrim("LM_RELEASE_request", NoFrm))] ELSE acc
                 ELSE IF fe.kind = "lm" /\ fe.prim = "LM_seize_request" THEN [acc EXCEPT !.owed = TRUE]
                 \* The reset rule: layer 3 has been told of the error behind a
                 \* reset (acc.tell: the corrupted frame's own code, or (F) "data
@@ -405,7 +626,7 @@ InjectCore(S, s, e, p, newIn, newBudget, clearOwed) ==
         \* was busy delivers nothing either (the flow-off delivery check).
         injIn == IF e.ev = "I_received" /\ e.cmd = 1 /\ e.data \in InjLabels /\ e.ns = pre.vr THEN e.data ELSE ""
         r == Route(s, m, IF ok THEN rp.fx ELSE <<>>,
-                   [out |-> S.ch[Other(s)], owed |-> S.owed[s] /\ ~clearOwed, deliv |-> S.deliv[s], up |-> S.up[s], conn |-> FALSE,
+                   [out |-> S.ch[Other(s)], lmq |-> <<>>, owed |-> S.owed[s] /\ ~clearOwed, deliv |-> S.deliv[s], up |-> S.up[s], conn |-> FALSE,
                     pend |-> S.pend[s], rep |-> S.rep[s], told |-> S.told[s],
                     tell |-> {"DL-ERROR Indication (F)"} \cup (IF e.fe # "" THEN {ErrCode(e.fe)} ELSE {}), v |-> v1,
                     \* The injected payload this dispatch may deliver: its own,
@@ -447,6 +668,10 @@ InjectCore(S, s, e, p, newIn, newBudget, clearOwed) ==
         injv == IF ok /\ injIn # "" /\ "Delivery" \in StepChecks /\ (m.vr # pre.vr) # (r.inj = "")
                 THEN Viol("Delivery", s, "station " \o s \o " handled the injected I frame '" \o injIn \o "' in sequence, but did not deliver exactly what it accepted")
                 ELSE NoViol
+        \* The Link Multiplexer runs on what the dispatch handed it; its check
+        \* comes after the Data Link's own.
+        lr == IF ok /\ LmHere(s) THEN LmHand(S.lm[s], r.lmq) ELSE LmRun(S.lm[s], <<>>)
+        lmv == IF ok /\ LmHere(s) THEN LmViolOf(lr, s) ELSE NoViol
         v2 == IF r.v # NoViol THEN r.v
               ELSE IF injv # NoViol THEN injv
               ELSE IF uiv # NoViol THEN uiv
@@ -455,9 +680,11 @@ InjectCore(S, s, e, p, newIn, newBudget, clearOwed) ==
                    THEN Viol("BusyTracksFlow", s, "station " \o s \o " took " \o c.tid \o " on DL_FLOW_OFF_request but its own-receiver-busy condition is still clear")
               ELSE IF flowOnNow /\ "BusyTracksFlow" \in StepChecks /\ m.own
                    THEN Viol("BusyTracksFlow", s, "station " \o s \o " took " \o c.tid \o " on DL_FLOW_ON_request but its own-receiver-busy condition is still set")
-              ELSE NoViol
+              ELSE lmv
+        lmOk == ok /\ LmHere(s)
     IN  [sys |-> [S EXCEPT !.m[s] = m, !.held[s] = IF ok THEN rp.held ELSE @, !.dp[s] = IF ok THEN rp.dp ELSE @,
-                           !.ch[s] = newIn, !.ch[Other(s)] = r.out, !.owed[s] = r.owed,
+                           !.ch[s] = newIn, !.ch[Other(s)] = IF lmOk THEN r.out \o lr.out ELSE r.out, !.owed[s] = r.owed \/ (lmOk /\ lr.owed),
+                           !.lm[s] = IF lmOk THEN lr.lm ELSE @,
                            !.budget = newBudget, !.deliv[s] = r.deliv, !.acked[s] = acked, !.up[s] = r.up, !.pend[s] = r.pend, !.rep[s] = r.rep,
                            !.loss[s] = loss, !.gave[s] = gave, !.t3loop[s] = t3loop,
                            !.rs[s] = rst, !.told[s] = IF FrameErrors = {} THEN 0 ELSE r.told,
@@ -465,7 +692,7 @@ InjectCore(S, s, e, p, newIn, newBudget, clearOwed) ==
                            !.rounds[s] = IF flowOnNow THEN @ + 1 ELSE @],
          viol |-> v2,
          tid |-> IF ok THEN c.tid ELSE "",
-         arms |-> IF ok THEN rp.arms ELSE {}]
+         arms |-> IF ok THEN rp.arms \cup (IF lmOk THEN LmArmSet(lr) ELSE {}) ELSE {}]
 
 
 (***************************************************************************)
@@ -759,7 +986,9 @@ S0 ==
      \* Data Link. Constant without a coupling.
      mdl |-> [s \in Stations |-> Synced(MDL!NewStation(MDL!OwnValue(s, s \in MdlLowAt), MdlCaps(s), MDL!V22), SeedMachine(s))],
      mheld |-> [s \in Stations |-> <<>>], mtries |-> [s \in Stations |-> 0], mexp |-> [s \in Stations |-> 0],
-     mpend |-> [s \in Stations |-> FALSE], cwait |-> FALSE, agreed |-> [s \in Stations |-> <<>>]]
+     mpend |-> [s \in Stations |-> FALSE], cwait |-> FALSE, agreed |-> [s \in Stations |-> <<>>],
+     \* The Link Multiplexer (Stepper.WithLm): Idle, the channel free. Constant without one.
+     lm |-> [s \in Stations |-> LmNew]]
 
 Seeded(r) == IF r.viol = NoViol THEN r.sys ELSE Assert(FALSE, "seeding failed: " \o r.viol.msg)
 
@@ -975,10 +1204,13 @@ LocalBusy(S, s, enter) ==
               ELSE [m EXCEPT !.own = FALSE, !.ack = FALSE,
                              !.t3 = IF m.t1 # "running" THEN "stopped" ELSE @, !.t1 = "running"]
         f == IF enter THEN Frm("RNR", FALSE, FALSE, m.vr, None, "") ELSE Frm("RR", TRUE, FALSE, m.vr, None, "")
-    IN  [sys |-> [S EXCEPT !.m[s] = m2, !.ch[Other(s)] = Append(@, f), !.busy[s] = @ \/ enter],
-         viol |-> NoViol,
+        \* With the LM the frame is an LM-DATA Request to it.
+        lr == LmHand(S.lm[s], <<LmPrim("LM_DATA_request", f)>>)
+    IN  [sys |-> [S EXCEPT !.m[s] = m2, !.ch[Other(s)] = IF LmHere(s) THEN @ \o lr.out ELSE Append(@, f), !.busy[s] = @ \/ enter,
+                           !.lm[s] = IF LmHere(s) THEN lr.lm ELSE @, !.owed[s] = @ \/ (LmHere(s) /\ lr.owed)],
+         viol |-> IF LmHere(s) THEN LmViolOf(lr, s) ELSE NoViol,
          tid |-> IF enter THEN "pinned:local_busy_enter" ELSE "pinned:local_busy_leave",
-         arms |-> {}]
+         arms |-> IF LmHere(s) THEN LmArmSet(lr) ELSE {}]
 
 \* The station's layer 3 still has its UI datagram to send (UnitDataAt).
 UnitDataReady(S, s) == s \in UnitDataAt /\ Table(s) /\ ~S.uis[s]
@@ -1072,6 +1304,7 @@ Quiet(S) ==
     /\ ~S.owed["A"] /\ ~S.owed["B"]
     /\ ~PopChanges(S, "A") /\ ~PopChanges(S, "B")
     /\ ~SubmitReady(S, "A") /\ ~SubmitReady(S, "B")
+    /\ LmQuiet(S)
 
 DropAllowed(f, into) ==
     \/ ~InteriorDropsOnly
@@ -1092,18 +1325,23 @@ CanSubmit(s) == viol = NoViol /\ SubmitReady(sys, s)
 CanRelease(s) == viol = NoViol /\ ReleaseReady(sys, s)
 CanReconnect(s) == viol = NoViol /\ ReconnectReady(sys, s)
 CanAbandon(s) == viol = NoViol /\ AbandonReady(sys, s)
-CanT1(s) == viol = NoViol /\ Quiet(sys) /\ sys.m[s].t1 = "running" /\ Handles(sys.m[s].st, "T1_expiry") /\ ~BusyHoldsT1(sys, s)
+CanT1(s) == viol = NoViol /\ Quiet(sys) /\ sys.m[s].t1 = "running" /\ Handles(sys.m[s].st, "T1_expiry") /\ ~BusyHoldsT1(sys, s) /\ ~sys.lm[s].susp
 \* T3 (the idle keepalive) fires under the same rule and only while no T1 runs
 \* at either station (the figures stop T3 whenever they start T1, and T3 is
 \* longer than T1, section 6.7.1.3), on a page with a T3 arm.
 CanT3(s) ==
     /\ viol = NoViol /\ T3Moves /\ Table(s) /\ Quiet(sys)
     /\ sys.m["A"].t1 # "running" /\ (StubB \/ sys.m["B"].t1 # "running")
-    /\ sys.m[s].t3 = "running" /\ Handles(sys.m[s].st, "T3_expiry") /\ s \in T3At
-CanTm201(s) == viol = NoViol /\ Coupled /\ Table(s) /\ Quiet(sys) /\ sys.mdl[s].tm = "running"
+    /\ sys.m[s].t3 = "running" /\ Handles(sys.m[s].st, "T3_expiry") /\ s \in T3At /\ ~sys.lm[s].susp
+CanTm201(s) == viol = NoViol /\ Coupled /\ Table(s) /\ Quiet(sys) /\ sys.mdl[s].tm = "running" /\ ~sys.lm[s].susp
 CanBusyOn(s) == viol = NoViol /\ BusyOnReady(sys, s)
 CanBusyOff(s) == viol = NoViol /\ BusyOffReady(sys, s)
 CanUnitData(s) == viol = NoViol /\ UnitDataReady(sys, s)
+\* The LM and its physical layer (Stepper.LmMoves).
+CanLmRelease(s) == viol = NoViol /\ LmHere(s) /\ sys.lm[s].st = "Seized" /\ sys.lm[s].cur = <<>>
+CanPhGrant(s) == viol = NoViol /\ LmHere(s) /\ sys.lm[s].pha /\ sys.lm[s].busy # 1
+CanPhBusy(s) == viol = NoViol /\ LmHere(s) /\ s \in LmBusyAt /\ sys.lm[s].busy = 0
+CanPhQuiet(s) == viol = NoViol /\ LmHere(s) /\ sys.lm[s].busy = 1
 
 \* The give-up rule: a frame reaching s after its peer gave up was sent at or
 \* after the give-up (T1 only fires with both channels empty), so s heard it.
@@ -1122,10 +1360,28 @@ HeardBusy(r, s, f) == IF Table(s) THEN [r EXCEPT !.sys.hb[s] = HeardBusyAfter(sy
 \* frames are datagrams.
 UiDone(r, s, f) == IF UnitDataAt # {} /\ f.type = "UI" THEN [r EXCEPT !.sys.uid[Other(s)] = TRUE] ELSE r
 
+\* A frame received at a station with an LM goes through it first: PH-DATA
+\* Indication, Frame Received, LM-DATA Indication (Note 1); then on to the
+\* Data Link or MDL as before (Stepper.Apply, LmReceive). If the LM fails or
+\* passes nothing up, the step stops there.
+LmRecv(S, s, f) == LmRun(S.lm[s], <<LmPrim("PH_DATA_indication", f)>>)
+LmRecvStop(r, s, f) ==
+    IF LmViolOf(r, s) # NoViol THEN LmViolOf(r, s)
+    ELSE IF ~r.rx THEN Viol("MachineError", s, "Link Multiplexer at station " \o s \o " passed the received " \o FrameText(f) \o " to nobody")
+    ELSE NoViol
+WithLmRecv(S, s, f, Body(_)) ==
+    IF ~LmHere(s) THEN Body(S)
+    ELSE LET r == LmRecv(S, s, f)
+             S2 == [S EXCEPT !.lm[s] = r.lm]
+             stop == LmRecvStop(r, s, f)
+         IN  IF stop # NoViol THEN [sys |-> S2, viol |-> stop, tid |-> LmTid(r), arms |-> LmArmSet(r)]
+             ELSE LET b == Body(S2) IN [b EXCEPT !.arms = @ \cup LmArmSet(r)]
+
 Deliver(s) ==
     /\ CanDeliver(s)
     /\ LET f == Head(sys.ch[s])
-       IN  Take(UiDone(HeardBusy(Heard(Receive(sys, s, f, Tail(sys.ch[s]), sys.budget), s), s, f), s, f), "deliver", s, f)
+           Body(S) == UiDone(HeardBusy(Heard(Receive(S, s, f, Tail(S.ch[s]), S.budget), s), s, f), s, f)
+       IN  Take(WithLmRecv(sys, s, f, Body), "deliver", s, f)
 
 Drop(s) ==
     /\ viol = NoViol
@@ -1141,7 +1397,8 @@ Dup(s) ==
     /\ viol = NoViol
     /\ sys.ch[s] # <<>> /\ sys.budget > 0 /\ "dup" \in Faults
     /\ LET f == Head(sys.ch[s])
-       IN  Take(UiDone(HeardBusy(Heard(Receive(sys, s, f, sys.ch[s], sys.budget - 1), s), s, f), s, f), "duplicate", s, f)
+           Body(S) == UiDone(HeardBusy(Heard(Receive(S, s, f, S.ch[s], S.budget - 1), s), s, f), s, f)
+       IN  Take(WithLmRecv(sys, s, f, Body), "duplicate", s, f)
 
 Reorder(s) ==
     /\ viol = NoViol
@@ -1181,8 +1438,8 @@ Corrupt(s, form) ==
     /\ sys.ch[s] # <<>> /\ sys.budget > 0
     /\ CorruptApplies(form, Head(sys.ch[s]), sys.m[s])
     /\ LET f == Head(sys.ch[s])
-       IN  Take(UiDone(Heard(CountLoss(Inject(sys, s, CorruptInput(sys.m[s], f, s, form), Tail(sys.ch[s]), sys.budget - 1, FALSE)), s), s, f),
-                "corrupt-" \o form, s, f)
+           Body(S) == UiDone(Heard(CountLoss(Inject(S, s, CorruptInput(S.m[s], f, s, form), Tail(S.ch[s]), S.budget - 1, FALSE)), s), s, f)
+       IN  Take(WithLmRecv(sys, s, f, Body), "corrupt-" \o form, s, f)
 
 \* A pop is the only move that sends I frames: one sent while the peer-busy
 \* hold is up is a violation (PeerBusyHold).
@@ -1198,6 +1455,25 @@ Pop(s) ==
 Seize(s) ==
     /\ CanSeize(s)
     /\ Take(Inject(sys, s, Event(SeizeEvent(sys.m[s])), sys.ch[s], sys.budget, TRUE), "seize-confirm", s, NoFrm)
+
+\* The LM, Seized with its Current Queue empty, takes Current Queue Empty.
+LmRelease(s) ==
+    /\ CanLmRelease(s)
+    /\ Take(LmMoveR(sys, s, LmPrim("current_queue_empty", NoFrm), sys.lm[s]), "lm-release", s, NoFrm)
+
+\* The physical layer answers the PH-SEIZE Request (LmPhy "move").
+PhGrant(s) ==
+    /\ CanPhGrant(s)
+    /\ Take(LmMoveR(sys, s, LmPrim("PH_SEIZE_confirm", NoFrm), [sys.lm[s] EXCEPT !.pha = FALSE, !.phh = TRUE]), "ph-grant", s, NoFrm)
+
+\* The physical layer reports the channel busy (LmBusyAt), once, and quiet again.
+PhBusy(s) ==
+    /\ CanPhBusy(s)
+    /\ Take(LmMoveR(sys, s, LmPrim("PH_BUSY_indication", NoFrm), [sys.lm[s] EXCEPT !.busy = 1]), "ph-busy", s, NoFrm)
+
+PhQuiet(s) ==
+    /\ CanPhQuiet(s)
+    /\ Take(LmMoveR(sys, s, LmPrim("PH_QUIET_indication", NoFrm), [sys.lm[s] EXCEPT !.busy = 2]), "ph-quiet", s, NoFrm)
 
 FlowOn(s) ==
     /\ CanFlowOn(s)
@@ -1291,6 +1567,8 @@ Quiescent ==
     \* With the MDL coupled, both MDLs at rest too (Stepper.MdlRest).
     /\ \A s \in Stations : ~Table(s) \/ (sys.mdl[s].st = "Ready" /\ sys.mheld[s] = <<>> /\ ~sys.mpend[s])
     /\ ~sys.cwait
+    \* With the LM, every LM at rest too (LinkMultiplexer.AtRest).
+    /\ \A s \in Stations : ~LmHere(s) \/ LmAtRest(sys.lm[s])
     \* The reset rule: no rest after a reset the injected error does not justify.
     /\ ~(FrameErrors # {} /\ \E s \in Stations : sys.rs[s] = 2)
     /\ ReportsMatch(sys)
@@ -1314,10 +1592,10 @@ Init == sys = SeedState /\ viol = NoViol /\ last = NoStep
 Next ==
     \/ Deliver("A") \/ Drop("A") \/ Dup("A") \/ Reorder("A")
        \/ Corrupt("A", "control") \/ Corrupt("A", "info") \/ Corrupt("A", "length") \/ Corrupt("A", "n1") \/ Corrupt("A", "iresp")
-       \/ Pop("A") \/ Seize("A") \/ FlowOn("A") \/ FlowOff("A") \/ SubmitData("A") \/ Release("A") \/ Reconnect("A") \/ Abandon("A") \/ BusyOn("A") \/ BusyOff("A") \/ UnitData("A") \/ InjectMove("A")
+       \/ Pop("A") \/ Seize("A") \/ LmRelease("A") \/ PhGrant("A") \/ PhBusy("A") \/ PhQuiet("A") \/ FlowOn("A") \/ FlowOff("A") \/ SubmitData("A") \/ Release("A") \/ Reconnect("A") \/ Abandon("A") \/ BusyOn("A") \/ BusyOff("A") \/ UnitData("A") \/ InjectMove("A")
     \/ Deliver("B") \/ Drop("B") \/ Dup("B") \/ Reorder("B")
        \/ Corrupt("B", "control") \/ Corrupt("B", "info") \/ Corrupt("B", "length") \/ Corrupt("B", "n1") \/ Corrupt("B", "iresp")
-       \/ Pop("B") \/ Seize("B") \/ FlowOn("B") \/ FlowOff("B") \/ SubmitData("B") \/ Release("B") \/ Reconnect("B") \/ Abandon("B") \/ BusyOn("B") \/ BusyOff("B") \/ UnitData("B") \/ InjectMove("B")
+       \/ Pop("B") \/ Seize("B") \/ LmRelease("B") \/ PhGrant("B") \/ PhBusy("B") \/ PhQuiet("B") \/ FlowOn("B") \/ FlowOff("B") \/ SubmitData("B") \/ Release("B") \/ Reconnect("B") \/ Abandon("B") \/ BusyOn("B") \/ BusyOff("B") \/ UnitData("B") \/ InjectMove("B")
     \/ T1("A") \/ T1("B")
     \/ T3("A") \/ T3("B")
     \/ Tm201("A") \/ Tm201("B")
@@ -1380,9 +1658,11 @@ WithinDepth == TLCGet("level") <= MaxDepth
 \* The argument needs every progress move to be a real (non-stuttering) step,
 \* or a move that changes nothing could be "taken" without TLC seeing it and
 \* the fairness would be discharged falsely. The tick in last guarantees it.
-ProgressKinds == {"deliver", "pop", "seize-confirm", "flow-on", "flow-off", "submit", "release", "reconnect", "abandon", "busy-on", "busy-off", "unit-data"}
+ProgressKinds == {"deliver", "pop", "seize-confirm", "flow-on", "flow-off", "submit", "release", "reconnect", "abandon", "busy-on", "busy-off", "unit-data",
+                  "lm-release", "ph-grant", "ph-busy", "ph-quiet"}
 
 CanProgress == \E s \in Stations : CanDeliver(s) \/ CanPop(s) \/ CanSeize(s) \/ CanFlowOn(s) \/ CanFlowOff(s) \/ CanSubmit(s) \/ CanRelease(s) \/ CanReconnect(s) \/ CanAbandon(s) \/ CanBusyOn(s) \/ CanBusyOff(s) \/ CanUnitData(s)
+                                   \/ CanLmRelease(s) \/ CanPhGrant(s) \/ CanPhBusy(s) \/ CanPhQuiet(s)
 
 \* The timers: T1, and T3 with T3Moves.
 CanProgressOrT1 == CanProgress \/ \E s \in Stations : CanT1(s) \/ CanT3(s) \/ CanTm201(s)
