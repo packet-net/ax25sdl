@@ -13,7 +13,7 @@ public class MdlMachineTests
     });
 
     private static ManagementDataLinkMachine New(string own, MdlReadings? readings = null) =>
-        new(Tables.Value, own, ManagementDataLinkMachine.CapabilityAtoms.ToDictionary(a => a, ManagementDataLinkMachine.DefaultCapability),
+        new(Tables.Value, MdlValues.Own(own, low: false), ManagementDataLinkMachine.CapabilityAtoms.ToDictionary(a => a, ManagementDataLinkMachine.DefaultCapability),
             MdlViews.Version22, nm201: 1, readings ?? MdlReadings.Pinned);
 
     [Fact]
@@ -28,7 +28,7 @@ public class MdlMachineTests
         var command = request.Effects.OfType<XidFrameEffect>().Single().Frame;
         command.Command.Should().BeTrue();
         command.Pf.Should().BeTrue();
-        command.Fields.N1.Should().Be("A");
+        command.Fields.N1.Should().Be(MdlValues.OwnA);
 
         var answer = b.Dispatch(MdlInput.FromFrame(command));
         answer.TransitionId.Should().Be("t02_xid_command_received_yes");
@@ -40,9 +40,25 @@ public class MdlMachineTests
         done.TransitionId.Should().Be("t04_xid_response_received_yes");
         done.Effects.OfType<UpperEffect>().Select(u => u.Primitive).Should().Equal("MDL_NEGOTIATE_confirm");
         a.State.Should().Be("Ready");
-        a.Views.TxN1.Should().Be(b.Views.RxN1);
-        a.Views.RxN1.Should().Be(b.Views.TxN1);
+        a.Views.TxN1.Should().Be(MdlValues.OwnB, "A sends within the N1 B stated");
+        b.Views.TxN1.Should().Be(MdlValues.OwnA);
         a.Views.Modulo.Should().Be(b.Views.Modulo);
+    }
+
+    [Fact]
+    public void A_refusal_falls_back_to_the_default_and_130_as_drawn_does_not()
+    {
+        foreach (var pinned in new[] { true, false })
+        {
+            var caps = ManagementDataLinkMachine.CapabilityAtoms.ToDictionary(x => x, ManagementDataLinkMachine.DefaultCapability);
+            caps["transmit_N1_acceptable"] = false;
+            var a = new ManagementDataLinkMachine(Tables.Value, MdlValues.OwnA, caps, MdlViews.Version22, 1, MdlReadings.Pinned with { ReceiveDefaultIsTransmit = pinned });
+            var b = New("B");
+            var command = a.Dispatch(new MdlInput("MDL_NEGOTIATE_request")).Effects.OfType<XidFrameEffect>().Single().Frame;
+            var response = b.Dispatch(MdlInput.FromFrame(command)).Effects.OfType<XidFrameEffect>().Single().Frame;
+            a.Dispatch(MdlInput.FromFrame(response)).Refused.Should().Equal("N1");
+            a.Views.TxN1.Should().Be(pinned ? MdlValues.Default : MdlValues.Current);
+        }
     }
 
     [Fact]

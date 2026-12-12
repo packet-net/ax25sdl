@@ -9,9 +9,9 @@ namespace Packet.Sdl.Explorer;
 public enum MdlChecks
 {
     None = 0,
-    /// <summary>Property 1: when an initiator reports MDL-NEGOTIATE Confirm, its view of every negotiated value matches its peer's, per direction.</summary>
+    /// <summary>Property 1: when an initiator reports MDL-NEGOTIATE Confirm, its views and its peer's agree (duplex, modulus and reject mode equal; each end's N1, k, N2 and T1 within the limit the other stated), and a refusal path leaves the parameter at its default.</summary>
     Agreement = 1,
-    /// <summary>Property 2: a Negotiating episode sends at most NM201 retransmissions (a step bound), and a terminal state is at rest (Deadlock).</summary>
+    /// <summary>Property 2: a Negotiating episode sends at most NM201 retransmissions and consumes at most NM201 + 1 TM201 expiries (so it returns to Ready), and a terminal state is at rest (Deadlock).</summary>
     Termination = 2,
     /// <summary>Property 3: an XID frame delivered is consumed by an MDL arm or saved, never dropped as an undrawn input (only reachable with <see cref="MdlOptions.UndrawnIgnore"/>).</summary>
     XidLost = 4,
@@ -21,7 +21,7 @@ public enum MdlChecks
     KeepUnasked = 16,
     /// <summary>ax25spec#157: the negotiated reject mode is one the Data Link can run (implicit or selective reject), never figc5.4's "Selective Reject/Reject". Off by default.</summary>
     ThirdRejectMode = 32,
-    /// <summary>A terminal state that is not at rest (both Ready, nothing in flight, nothing held).</summary>
+    /// <summary>A terminal state that is not at rest (both Ready, nothing in flight, nothing held, every consumed request answered by a Confirm or an MDL-ERROR).</summary>
     Deadlock = 64,
 
     Default = Agreement | Termination | XidLost | NoMdlError | KeepUnasked | Deadlock,
@@ -82,6 +82,9 @@ public sealed record MdlOptions
     /// <summary>The values both stations hold before any exchange: "v22" (after Set Version 2.2) or "v20".</summary>
     public string Current { get; init; } = "v22";
 
+    /// <summary>The stations that state a limit below the default for N1, k, N2 and T1 ("", "A", "B" or "AB").</summary>
+    public string LowLimitAt { get; init; } = "";
+
     /// <summary>The station the harness injects one frame into ("" none).</summary>
     public string InjectAt { get; init; } = "";
 
@@ -134,6 +137,8 @@ public sealed record MdlOptions
         if (!r.ResponseEchoesP) sb.Append(", #129 as drawn");
         if (!r.BindEvident) sb.Append(", #131 as drawn");
         if (r.AbsentDefaults) sb.Append(", absent field = default");
+        if (!r.ReceiveDefaultIsTransmit) sb.Append(", #130 as drawn");
+        if (LowLimitAt.Length > 0) sb.Append(CultureInfo.InvariantCulture, $", low limit at {LowLimitAt}");
         if (UndrawnIgnore) sb.Append(", undrawn ignored");
         if (OctetSwap) sb.Append(", octet order differs");
         if (Inject != MdlInject.None) sb.Append(CultureInfo.InvariantCulture, $", inject {Inject} at {InjectAt}");

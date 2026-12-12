@@ -14,10 +14,16 @@ EXTENDS Integers, Sequences, FiniteSets, TLC
 \* reject mode (selective reject-reject), selective reject.
 NoOf == [p |-> FALSE, m |-> FALSE, sr |-> FALSE, s |-> FALSE]
 
-\* The parameter fields of an XID frame (XidFields). A notification or
-\* negotiation value is a label: "D" the default, "A" or "B" the named
-\* station's own value; "" is an absent field.
-NoFields == [cop |-> "", of |-> NoOf, n1 |-> "", k |-> "", n2 |-> "", t1 |-> ""]
+\* The scale of N1, k, N2 and T1 values (MdlValues): only their order
+\* matters. A station states its own value as its limit; a refusal falls
+\* back to the default; every view starts at the current value.
+LowValue == 1
+DefaultValue == 2
+CurrentValue == 3
+OwnValue(s, low) == IF low THEN LowValue ELSE IF s = "A" THEN 5 ELSE 4
+
+\* The parameter fields of an XID frame (XidFields); "" and 0 are absent fields.
+NoFields == [cop |-> "", of |-> NoOf, n1 |-> 0, k |-> 0, n2 |-> 0, t1 |-> 0]
 
 \* A frame on the air (XidFrame): "XID" or "FRMR", command or response, the
 \* P or F bit, the fields, and for an FRMR whether it rejects an XID.
@@ -44,8 +50,12 @@ UpFx(p) == [kind |-> "up", frame |-> NoFrame, re |-> FALSE, prim |-> p]
 \* A station's view of the negotiated values (MdlViews): duplex, modulus,
 \* reject mode, and per parameter its transmit and receive views.
 V22 == [dup |-> "half", mod |-> 128, rej |-> "srej",
-        txn1 |-> "D", rxn1 |-> "D", txk |-> "D", rxk |-> "D", txn2 |-> "D", rxn2 |-> "D", txt1 |-> "D", rxt1 |-> "D"]
+        txn1 |-> CurrentValue, rxn1 |-> CurrentValue, txk |-> CurrentValue, rxk |-> CurrentValue,
+        txn2 |-> CurrentValue, rxn2 |-> CurrentValue, txt1 |-> CurrentValue, rxt1 |-> CurrentValue]
 V20 == [V22 EXCEPT !.mod = 8, !.rej = "implicit"]
+\* What "Set Version 2.0 Defaults" sets (MdlViews.Defaults20).
+Defaults20 == [V20 EXCEPT !.txn1 = DefaultValue, !.rxn1 = DefaultValue, !.txk = DefaultValue, !.rxk = DefaultValue,
+                          !.txn2 = DefaultValue, !.rxn2 = DefaultValue, !.txt1 = DefaultValue, !.rxt1 = DefaultValue]
 
 \* The capabilities a station starts with, by table atom
 \* (ManagementDataLinkMachine.CapabilityAtoms).

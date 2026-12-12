@@ -22,6 +22,8 @@ CONSTANTS
     ResponseEchoesP,  \* ax25spec#129 pinned: the XID response carries F = the command's P
     BindEvident,      \* ax25spec#131 pinned: the 15 unbound call names bind to the evident subroutine
     AbsentDefaults,   \* ax25spec#158, 6.3.2: an absent COP or OF field selects the default
+    ReceiveDefaultIsTransmit, \* ax25spec#130 pinned: "Set Receive p to Default" sets the transmit value
+    LowLimitAt,       \* stations that state N1, k, N2 and T1 limits below the default
     UndrawnIgnore,    \* ax25spec#133: an undrawn input is ignored instead of reported
     OctetSwap,        \* ax25spec#213: the two ends use different octet orders for the bit-field parameters
     Current,          \* the values before any exchange: "v22" or "v20"
@@ -60,13 +62,15 @@ CapSet(trues, falses) == {f \in [CapAtoms -> BOOLEAN] : \A a \in CapAtoms : f[a]
 CurrentViews == IF Current = "v20" THEN V20 ELSE V22
 
 Seed(capsA, capsB) ==
-    [m |-> [s \in Stations |-> MDL!NewStation(s, IF s = "A" THEN capsA ELSE capsB, CurrentViews)],
+    [m |-> [s \in Stations |-> MDL!NewStation(OwnValue(s, s \in LowLimitAt), IF s = "A" THEN capsA ELSE capsB, CurrentViews)],
      held |-> [s \in Stations |-> <<>>],
      ch |-> [s \in Stations |-> <<>>],
      budget |-> Budget,
      req |-> [s \in Stations |-> IF s = "A" THEN RequestsA ELSE RequestsB],
      inj |-> [s \in Stations |-> FALSE],
-     tries |-> [s \in Stations |-> 0]]
+     tries |-> [s \in Stations |-> 0],
+     exp |-> [s \in Stations |-> 0],
+     pend |-> [s \in Stations |-> FALSE]]
 
 (***************************************************************************)
 (* Inputs                                                                  *)
@@ -96,38 +100,43 @@ FramesOf(fx) == IF fx = <<>> THEN <<>> ELSE (IF Head(fx).kind = "frame" THEN <<H
 Retx(fx) == IF fx = <<>> THEN 0 ELSE (IF Head(fx).kind = "frame" /\ Head(fx).re THEN 1 ELSE 0) + Retx(Tail(fx))
 FirstError(fx) == IF fx = <<>> THEN "" ELSE IF Head(fx).kind = "up" /\ Head(fx).prim \in ErrorPrims THEN Head(fx).prim ELSE FirstError(Tail(fx))
 Confirms(fx) == \E i \in 1..Len(fx) : fx[i].kind = "up" /\ fx[i].prim = "MDL_NEGOTIATE_confirm"
+Answers(fx) == \E i \in 1..Len(fx) : fx[i].kind = "up" /\ fx[i].prim \in ErrorPrims \cup {"MDL_NEGOTIATE_confirm"}
+Params == {"N1", "k", "N2", "T1"}
+Tx(v, p) == CASE p = "N1" -> v.txn1 [] p = "k" -> v.txk [] p = "N2" -> v.txn2 [] OTHER -> v.txt1
+Rx(v, p) == CASE p = "N1" -> v.rxn1 [] p = "k" -> v.rxk [] p = "N2" -> v.rxn2 [] OTHER -> v.rxt1
 
-\* Where two views differ, per direction (MdlExplorer.Disagreement); "" when they agree.
+\* Where two views fail to agree (MdlExplorer.Disagreement); "" when they
+\* agree: duplex, modulus and reject mode equal, and each end's N1, k, N2 and
+\* T1 within the limit the other end stated.
 Disagreement(x, y) ==
     CASE x.dup # y.dup -> "duplex differs"
       [] x.mod # y.mod -> "modulus differs"
       [] x.rej # y.rej -> "reject mode differs"
-      [] x.txn1 # y.rxn1 \/ x.rxn1 # y.txn1 -> "N1 differs"
-      [] x.txk # y.rxk \/ x.rxk # y.txk -> "k differs"
-      [] x.txn2 # y.rxn2 \/ x.rxn2 # y.txn2 -> "N2 differs"
-      [] x.txt1 # y.rxt1 \/ x.rxt1 # y.txt1 -> "T1 differs"
+      [] \E p \in Params : Tx(x, p) > Rx(y, p) \/ Tx(y, p) > Rx(x, p) -> "a parameter exceeds the limit the other end stated"
       [] OTHER -> ""
 
 \* A value the received fields f carry no field for that changed from b to a (MdlExplorer.Unasked).
 Unasked(f, b, a) ==
     CASE f.cop = "" /\ a.dup # b.dup -> "duplex"
       [] ~f.of.p /\ (a.mod # b.mod \/ a.rej # b.rej) -> "modulus or reject mode"
-      [] f.n1 = "" /\ (a.txn1 # b.txn1 \/ a.rxn1 # b.rxn1) -> "N1"
-      [] f.k = "" /\ (a.txk # b.txk \/ a.rxk # b.rxk) -> "k"
-      [] f.n2 = "" /\ (a.txn2 # b.txn2 \/ a.rxn2 # b.rxn2) -> "N2"
-      [] f.t1 = "" /\ (a.txt1 # b.txt1 \/ a.rxt1 # b.rxt1) -> "T1"
+      [] f.n1 = 0 /\ (a.txn1 # b.txn1 \/ a.rxn1 # b.rxn1) -> "N1"
+      [] f.k = 0 /\ (a.txk # b.txk \/ a.rxk # b.rxk) -> "k"
+      [] f.n2 = 0 /\ (a.txn2 # b.txn2 \/ a.rxn2 # b.rxn2) -> "N2"
+      [] f.t1 = 0 /\ (a.txt1 # b.txt1 \/ a.rxt1 # b.rxt1) -> "T1"
       [] OTHER -> ""
 
 R(S, v, tid, arms, moved) == [sys |-> S, viol |-> v, tid |-> tid, arms |-> arms, moved |-> moved]
 
 \* One transition's checks, in order; the first that fires is the step's violation.
-Check(S, s, e, before, fx, tries) ==
+Check(S, s, e, before, fx, tries, exp, refused) ==
     LET m == S.m[s]
         err == FirstError(fx)
         dis == Disagreement(m.v, S.m[Other(s)].v)
         un == IF e.hasf /\ e.ev \in {"XID_command_received", "XID_response_received"} THEN Unasked(e.f, before, m.v) ELSE ""
     IN  CASE "NoMdlError" \in Checks /\ err # "" -> Viol("NoMdlError", s, err \o " on " \o e.ev)
           [] "Termination" \in Checks /\ tries > NM201 -> Viol("Termination", s, ToString(tries) \o " retransmissions in one Negotiating episode")
+          [] "Termination" \in Checks /\ exp > NM201 + 1 -> Viol("Termination", s, ToString(exp) \o " TM201 expiries in one Negotiating episode")
+          [] "Agreement" \in Checks /\ \E p \in refused : Tx(m.v, p) # DefaultValue -> Viol("Agreement", s, "a refused parameter is not at its default")
           [] "Agreement" \in Checks /\ Confirms(fx) /\ dis # "" -> Viol("Agreement", s, "MDL-NEGOTIATE Confirm, but " \o dis)
           [] "KeepUnasked" \in Checks /\ un # "" -> Viol("KeepUnasked", s, un \o " changed on " \o e.ev)
           [] "ThirdRejectMode" \in Checks /\ m.v.rej = "srej/rej" /\ before.rej # "srej/rej" -> Viol("ThirdRejectMode", s, "selective reject-reject selected")
@@ -146,9 +155,13 @@ Process(S, s, e) ==
                             "undrawn-ignored", {}, FALSE)
         ELSE LET c == MDL!Dispatch(m, e)
              IN  IF c.err # "" THEN R(S, Viol("MachineError", s, c.err), "", {}, FALSE)
-                 ELSE LET tries == (IF e.ev = "MDL_NEGOTIATE_request" THEN 0 ELSE S.tries[s]) + Retx(c.fx)
-                          S1 == [S EXCEPT !.m[s] = MDL!Persist(c), !.ch[Other(s)] = @ \o FramesOf(c.fx), !.tries[s] = tries]
-                      IN  R(S1, Check(S1, s, e, m.v, c.fx, tries), c.tid, c.arms, TRUE)
+                 ELSE LET opens == e.ev = "MDL_NEGOTIATE_request"
+                          tries == (IF opens THEN 0 ELSE S.tries[s]) + Retx(c.fx)
+                          exp == (IF opens THEN 0 ELSE S.exp[s]) + (IF e.ev = "TM201_expiry" THEN 1 ELSE 0)
+                          pend == opens \/ (~Answers(c.fx) /\ S.pend[s])
+                          S1 == [S EXCEPT !.m[s] = MDL!Persist(c), !.ch[Other(s)] = @ \o FramesOf(c.fx),
+                                          !.tries[s] = tries, !.exp[s] = exp, !.pend[s] = pend]
+                      IN  R(S1, Check(S1, s, e, m.v, c.fx, tries, exp, c.refused), c.tid, c.arms, TRUE)
 
 \* After a transition, each held input the new state does not save is
 \* consumed next, as a fresh one, until the state saves every one still held.
@@ -202,11 +215,13 @@ Tm201(s) ==
     /\ viol = NoViol /\ sys.ch["A"] = <<>> /\ sys.ch["B"] = <<>> /\ sys.m[s].tm = "running"
     /\ Take(StepAt(sys, s, Ev("TM201_expiry")), "TM201-expiry", s)
 
-\* Both Ready, nothing in flight, nothing held.
+\* Both Ready, nothing in flight, nothing held, and every consumed request
+\* answered by a Confirm or an MDL-ERROR.
 AtRest ==
     /\ sys.m["A"].st = "Ready" /\ sys.m["B"].st = "Ready"
     /\ sys.ch["A"] = <<>> /\ sys.ch["B"] = <<>>
     /\ sys.held["A"] = <<>> /\ sys.held["B"] = <<>>
+    /\ ~sys.pend["A"] /\ ~sys.pend["B"]
 
 \* A state at rest stutters, so TLC's deadlock check reports exactly the
 \* explorer's deadlocks: terminal states that are not at rest.

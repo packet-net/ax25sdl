@@ -21,23 +21,23 @@ public readonly record struct OfField(bool Present, bool Mod128, bool SrejRej, b
 
 /// <summary>
 /// The parameter fields of an XID frame, as values, not bytes (docs/mdl-lm-policies.md).
-/// A notification or negotiation value is a label: "D" the default, "A" or
-/// "B" the named station's own value. An empty string is an absent field.
+/// A notification value is a small number on one scale (<see cref="MdlValues"/>);
+/// 0 is an absent field, as an empty string is for Classes of Procedures.
 /// </summary>
-public sealed record XidFields(string Cop, OfField Of, string N1, string K, string N2, string T1)
+public sealed record XidFields(string Cop, OfField Of, int N1, int K, int N2, int T1)
 {
     /// <summary>A frame with no parameter field.</summary>
-    public static readonly XidFields None = new("", default, "", "", "", "");
+    public static readonly XidFields None = new("", default, 0, 0, 0, 0);
 
     public string Render()
     {
         var parts = new List<string>();
         if (Cop.Length > 0) parts.Add("cop=" + Cop);
         if (Of.Present) parts.Add("of=" + Of.Render());
-        if (N1.Length > 0) parts.Add("n1=" + N1);
-        if (K.Length > 0) parts.Add("k=" + K);
-        if (N2.Length > 0) parts.Add("n2=" + N2);
-        if (T1.Length > 0) parts.Add("t1=" + T1);
+        if (N1 > 0) parts.Add("n1=" + N1.ToString(CultureInfo.InvariantCulture));
+        if (K > 0) parts.Add("k=" + K.ToString(CultureInfo.InvariantCulture));
+        if (N2 > 0) parts.Add("n2=" + N2.ToString(CultureInfo.InvariantCulture));
+        if (T1 > 0) parts.Add("t1=" + T1.ToString(CultureInfo.InvariantCulture));
         return parts.Count == 0 ? "no fields" : string.Join(' ', parts);
     }
 }
@@ -78,6 +78,27 @@ public sealed record MdlInput(string Event, bool? Pf = null, XidFields? Fields =
 }
 
 /// <summary>
+/// The scale of N1, k, N2 and T1 values (docs/mdl-lm-policies.md, "Values"):
+/// only their order matters. A station states its own value as the limit it
+/// can take; a refusal falls back to the default; before any exchange every
+/// view holds the current value, which is not the default, so a fall back to
+/// the default is a change both tools can see (ax25sdl#160 review).
+/// </summary>
+public static class MdlValues
+{
+    /// <summary>A station given a low limit (<c>LowLimitAt</c>) states this, below the default.</summary>
+    public const int Low = 1;
+    public const int Default = 2;
+    public const int Current = 3;
+    /// <summary>What station B states, unless low.</summary>
+    public const int OwnB = 4;
+    /// <summary>What station A states, unless low.</summary>
+    public const int OwnA = 5;
+
+    public static int Own(string station, bool low) => low ? Low : station == "A" ? OwnA : OwnB;
+}
+
+/// <summary>
 /// One station's view of the negotiated values (docs/mdl-lm-policies.md,
 /// "Values"). Duplex, modulus and reject mode are one value per link; each
 /// notification or negotiation parameter has a transmit view (what this
@@ -86,13 +107,26 @@ public sealed record MdlInput(string Event, bool? Pf = null, XidFields? Fields =
 /// </summary>
 public sealed record MdlViews(
     string Duplex, int Modulo, string Reject,
-    string TxN1, string RxN1, string TxK, string RxK, string TxN2, string RxN2, string TxT1, string RxT1)
+    int TxN1, int RxN1, int TxK, int RxK, int TxN2, int RxN2, int TxT1, int RxT1)
 {
-    /// <summary>The values a link has after Set Version 2.2 (figc4.7b; modulo 128, selective reject, half duplex), every parameter at its default.</summary>
-    public static readonly MdlViews Version22 = new("half", 128, "srej", "D", "D", "D", "D", "D", "D", "D", "D");
+    private const int C = MdlValues.Current;
 
-    /// <summary>The values after Set Version 2.0 (modulo 8, implicit reject, half duplex), every parameter at its default. Also what "Set Version 2.0 Defaults" (figc5.2) sets.</summary>
-    public static readonly MdlViews Version20 = new("half", 8, "implicit", "D", "D", "D", "D", "D", "D", "D", "D");
+    /// <summary>The values a link has after Set Version 2.2 (figc4.7b; modulo 128, selective reject, half duplex), every parameter at its current value.</summary>
+    public static readonly MdlViews Version22 = new("half", 128, "srej", C, C, C, C, C, C, C, C);
+
+    /// <summary>The values after Set Version 2.0 (modulo 8, implicit reject, half duplex), every parameter at its current value.</summary>
+    public static readonly MdlViews Version20 = new("half", 8, "implicit", C, C, C, C, C, C, C, C);
+
+    private const int D = MdlValues.Default;
+
+    /// <summary>What "Set Version 2.0 Defaults" (figc5.2) sets: the Set Version 2.0 values, every parameter at its default.</summary>
+    public static readonly MdlViews Defaults20 = new("half", 8, "implicit", D, D, D, D, D, D, D, D);
+
+    /// <summary>A parameter's transmit view.</summary>
+    public int Tx(string p) => p switch { "N1" => TxN1, "k" => TxK, "N2" => TxN2, _ => TxT1 };
+
+    /// <summary>A parameter's receive view.</summary>
+    public int Rx(string p) => p switch { "N1" => RxN1, "k" => RxK, "N2" => RxN2, _ => RxT1 };
 
     public string Render() =>
         $"{Duplex} m{Modulo.ToString(CultureInfo.InvariantCulture)} {Reject} n1 {TxN1}/{RxN1} k {TxK}/{RxK} n2 {TxN2}/{RxN2} t1 {TxT1}/{RxT1}";
@@ -106,13 +140,15 @@ public sealed record MdlViews(
 /// <param name="RetransmitStays">ax25spec#127: the TM201 expiry arm that retransmits stays in Negotiating. Off: it goes to Ready, as figc5.2 draws it.</param>
 /// <param name="ResponseEchoesP">ax25spec#129: the XID response carries F = the command's P. Off: the responder sets P := 1 and the response carries the pending F, 0.</param>
 /// <param name="BindEvident">ax25spec#131: the 15 call names that name no subroutine bind to the evident one. Off: only the three T1 calls bind (their names are their subroutines' with spaces for underscores).</param>
+/// <param name="ReceiveDefaultIsTransmit">ax25spec#130: the initiator's "Set Receive p to Default" sets the value it transmits with, the one its "Accept Receive p from XID Response" sets. Off: it sets its receive view, as the words say.</param>
 /// <param name="AbsentDefaults">ax25spec#158 (6.3.2's reading): an absent Classes of Procedures or Optional Functions field selects the default (half duplex; modulo 128 and selective reject). Off (the figures' reading): the current value is kept.</param>
 public sealed record MdlReadings(
     bool OneCounter = true,
     bool RetransmitStays = true,
     bool ResponseEchoesP = true,
     bool BindEvident = true,
-    bool AbsentDefaults = false)
+    bool AbsentDefaults = false,
+    bool ReceiveDefaultIsTransmit = true)
 {
     public static readonly MdlReadings Pinned = new();
 }
@@ -122,7 +158,8 @@ public sealed record MdlReadings(
 /// <param name="FromState">The state the input arrived in.</param>
 /// <param name="Effects">Frames and signals, in order.</param>
 /// <param name="Paths">The subroutine paths run, as "Subroutine:path", for coverage.</param>
-public sealed record MdlStep(string TransitionId, string FromState, string NextState, IReadOnlyList<Effect> Effects, IReadOnlyList<string> Paths);
+/// <param name="Refused">The parameters (N1, k, N2, T1) a refusal path ran for: a path whose guard tests its transmit_*_acceptable atom false.</param>
+public sealed record MdlStep(string TransitionId, string FromState, string NextState, IReadOnlyList<Effect> Effects, IReadOnlyList<string> Paths, IReadOnlyList<string> Refused);
 
 /// <summary>
 /// Reference interpreter for one Management Data Link machine (figc5.1 to
@@ -184,8 +221,8 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
     private readonly MdlReadings _readings;
     private readonly int _nm201;
 
-    /// <summary>The station's own label, the value it states in a parameter field ("A" or "B").</summary>
-    public string Own { get; }
+    /// <summary>The value the station states in an N1, k, N2 or T1 field: the limit it can take (<see cref="MdlValues"/>).</summary>
+    public int Own { get; }
 
     /// <summary>The station's capabilities, by atom (<see cref="CapabilityAtoms"/>).</summary>
     public IReadOnlyDictionary<string, bool> Caps { get; }
@@ -215,8 +252,10 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
     private int _pendingF;
     private XidFields _out = XidFields.None;
     private OfField? _offer;
+    private string? _copOffer;
+    private List<string> _refused = new();
 
-    public ManagementDataLinkMachine(TableSet tables, string own, IReadOnlyDictionary<string, bool> caps, MdlViews current, int nm201, MdlReadings readings, string initialState = "Ready")
+    public ManagementDataLinkMachine(TableSet tables, int own, IReadOnlyDictionary<string, bool> caps, MdlViews current, int nm201, MdlReadings readings, string initialState = "Ready")
         : base(tables, initialState)
     {
         Own = own;
@@ -273,7 +312,7 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
         if (IsSavedHere(input.Event))
         {
             Held.Add(input);
-            return new MdlStep(SaveTransitionId, from, State, Array.Empty<Effect>(), Array.Empty<string>());
+            return new MdlStep(SaveTransitionId, from, State, Array.Empty<Effect>(), Array.Empty<string>(), Array.Empty<string>());
         }
 
         _event = input;
@@ -283,6 +322,8 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
         _pendingF = 0;
         _out = XidFields.None;
         _offer = null;
+        _copOffer = null;
+        _refused = new List<string>();
 
         ApplyTimerExpiry(input.Event);
         var transition = SelectTransition(input.Event);
@@ -290,7 +331,7 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
         // ax25spec#127: the arm that retransmits the XID command is still negotiating.
         var next = _readings.RetransmitStays && transition.Actions.Any(a => a.Verb == "Retransmit XID Command") ? "Negotiating" : transition.Next;
         Enter(next, transition.Id);
-        return new MdlStep(transition.Id, from, State, _effects, _paths);
+        return new MdlStep(transition.Id, from, State, _effects, _paths, _refused);
     }
 
     /// <summary>
@@ -342,10 +383,10 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
                 return _event.Rejected ?? throw new InvalidOperationException($"atom `{atom}` consulted, but event {_event.Event} carries no FRMR reason");
             case "COP_parameter_field_present": return Fields(atom).Cop.Length > 0;
             case "OF_parameter_field_present": return Fields(atom).Of.Present;
-            case "N1_parameter_field_present": return Fields(atom).N1.Length > 0;
-            case "k_parameter_field_present": return Fields(atom).K.Length > 0;
-            case "N2_parameter_field_present": return Fields(atom).N2.Length > 0;
-            case "T1_parameter_field_present": return Fields(atom).T1.Length > 0;
+            case "N1_parameter_field_present": return Fields(atom).N1 > 0;
+            case "k_parameter_field_present": return Fields(atom).K > 0;
+            case "N2_parameter_field_present": return Fields(atom).N2 > 0;
+            case "T1_parameter_field_present": return Fields(atom).T1 > 0;
             // The received field must allow it and the station must be able to.
             case "full_duplex_acceptable": return Caps[atom] && Fields(atom).Cop == "full";
             case "modulo_128_acceptable": return Caps[atom] && Fields(atom).Of.Mod128;
@@ -408,6 +449,8 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
 
     protected override void AfterSubroutinePath(string name, SubroutinePathRow path)
     {
+        foreach (var p in new[] { "N1", "k", "N2", "T1" })
+            if (path.Guard.Any(t => t.Negate && t.Atom == $"transmit_{p}_acceptable")) _refused.Add(p);
         // ax25spec#158, 6.3.2's reading: an absent Classes of Procedures or Optional Functions
         // field selects the default; the figures' No arm does nothing (the current value is kept).
         if (!_readings.AbsentDefaults) return;
@@ -431,10 +474,15 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
             case "Stop TM201": Tm201 = TimerStatus.Stopped; return;
 
             // Classes of procedures (figc5.3).
-            case "Set Full or Half Duplex": Views = Views with { Duplex = Caps["full_duplex_acceptable"] ? "full" : "half" }; return;
+            // The 1998 figure draws "select requested functions" here: the box chooses what the
+            // command offers, as Select Required Functions does for Optional Functions; the
+            // duplex itself changes only when the exchange completes.
+            case "Set Full or Half Duplex": _copOffer = Caps["full_duplex_acceptable"] ? "full" : "half"; return;
             case "Set Full Duplex": Views = Views with { Duplex = "full" }; return;
             case "Set Half Duplex": Views = Views with { Duplex = "half" }; return;
             case "Add Receive COP Parameter field to XID Command":
+                _out = _out with { Cop = _copOffer ?? throw new InvalidOperationException($"`{verb}` before Set Full or Half Duplex") };
+                return;
             case "Add Receive COP Parameter field to XID Response":
                 _out = _out with { Cop = Views.Duplex };
                 return;
@@ -455,7 +503,7 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
             case "Set Selective Reject": Views = Views with { Reject = "srej" }; return;
             case "Set Implicit Reject": Views = Views with { Reject = "implicit" }; return;
 
-            case "Set Version 2.0 Defaults": Views = MdlViews.Version20; return;
+            case "Set Version 2.0 Defaults": Views = MdlViews.Defaults20; return;
             case "Set Segmentor Off": return; // the segmenter is out of scope (ax25sdl#158)
 
             default:
@@ -480,22 +528,28 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
             if (verb == $"Accept Transmit {p} From XID Command" || verb == $"Accept Receive {p} from XID Response")
             {
                 var v = FieldOf(Fields(verb), p);
-                if (v.Length == 0) throw new InvalidOperationException($"`{verb}`, but the received frame has no {p} field");
+                if (v == 0) throw new InvalidOperationException($"`{verb}`, but the received frame has no {p} field");
                 SetView(p, rx: false, v);
                 return true;
             }
-            if (verb == $"Set Transmit {p} to Default" || verb == $"Set Receive {p} to Default")
+            if (verb == $"Set Transmit {p} to Default")
             {
-                SetView(p, rx: false, "D");
+                SetView(p, rx: false, MdlValues.Default);
+                return true;
+            }
+            if (verb == $"Set Receive {p} to Default")
+            {
+                // ax25spec#130: read as the value this station transmits with.
+                SetView(p, rx: !_readings.ReceiveDefaultIsTransmit, MdlValues.Default);
                 return true;
             }
         }
         return false;
     }
 
-    private static string FieldOf(XidFields f, string p) => p switch { "N1" => f.N1, "k" => f.K, "N2" => f.N2, _ => f.T1 };
+    private static int FieldOf(XidFields f, string p) => p switch { "N1" => f.N1, "k" => f.K, "N2" => f.N2, _ => f.T1 };
 
-    private static XidFields WithField(XidFields f, string p, string v) => p switch
+    private static XidFields WithField(XidFields f, string p, int v) => p switch
     {
         "N1" => f with { N1 = v },
         "k" => f with { K = v },
@@ -503,7 +557,7 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
         _ => f with { T1 = v },
     };
 
-    private void SetView(string p, bool rx, string v) => Views = (p, rx) switch
+    private void SetView(string p, bool rx, int v) => Views = (p, rx) switch
     {
         ("N1", false) => Views with { TxN1 = v },
         ("N1", true) => Views with { RxN1 = v },

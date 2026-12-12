@@ -96,17 +96,25 @@ public sealed class MdlState
     /// <summary>Retransmissions A has sent in its current Negotiating episode.</summary>
     public int TriesA { get; set; }
     public int TriesB { get; set; }
+    /// <summary>TM201 expiries A has consumed in its current Negotiating episode.</summary>
+    public int ExpA { get; set; }
+    public int ExpB { get; set; }
+    /// <summary>A's layer 3 has a consumed MDL-NEGOTIATE Request not yet answered by a Confirm or an MDL-ERROR.</summary>
+    public bool PendA { get; set; }
+    public bool PendB { get; set; }
 
     public ManagementDataLinkMachine M(Station s) => s == Station.A ? A : B;
     public List<XidFrame> To(Station s) => s == Station.A ? ToA : ToB;
     public int Req(Station s) => s == Station.A ? ReqA : ReqB;
     public bool Inj(Station s) => s == Station.A ? InjA : InjB;
     public int Tries(Station s) => s == Station.A ? TriesA : TriesB;
+    public int Exp(Station s) => s == Station.A ? ExpA : ExpB;
 
     public MdlState Clone() => new()
     {
         A = A.Clone(), B = B.Clone(), ToA = new List<XidFrame>(ToA), ToB = new List<XidFrame>(ToB),
         Budget = Budget, ReqA = ReqA, ReqB = ReqB, InjA = InjA, InjB = InjB, TriesA = TriesA, TriesB = TriesB,
+        ExpA = ExpA, ExpB = ExpB, PendA = PendA, PendB = PendB,
     };
 
     public string Fingerprint()
@@ -116,17 +124,18 @@ public sealed class MdlState
         foreach (var f in ToA) sb.Append(f.Render()).Append(';');
         sb.Append('#');
         foreach (var f in ToB) sb.Append(f.Render()).Append(';');
-        sb.Append(CultureInfo.InvariantCulture, $"#{Budget},{ReqA},{ReqB},{InjA},{InjB},{TriesA},{TriesB}");
+        sb.Append(CultureInfo.InvariantCulture, $"#{Budget},{ReqA},{ReqB},{InjA},{InjB},{TriesA},{TriesB},{ExpA},{ExpB},{PendA},{PendB}");
         return sb.ToString();
     }
 
-    /// <summary>At rest: both Ready, nothing in flight, nothing held.</summary>
-    public bool AtRest => A.State == "Ready" && B.State == "Ready" && ToA.Count == 0 && ToB.Count == 0 && A.HeldInputs.Count == 0 && B.HeldInputs.Count == 0;
+    /// <summary>At rest: both Ready, nothing in flight, nothing held, and every consumed request answered (a Confirm or an MDL-ERROR).</summary>
+    public bool AtRest => A.State == "Ready" && B.State == "Ready" && ToA.Count == 0 && ToB.Count == 0 && A.HeldInputs.Count == 0 && B.HeldInputs.Count == 0
+        && !PendA && !PendB;
 
     public string Summary(Station s)
     {
         var m = M(s);
-        return $"{m.State} rc={m.Rc.ToString(CultureInfo.InvariantCulture)} av={m.Av.ToString(CultureInfo.InvariantCulture)} ac={m.Ac.ToString(CultureInfo.InvariantCulture)} tm201={m.Tm201} [{m.Views.Render()}] held={m.HeldInputs.Count.ToString(CultureInfo.InvariantCulture)} in-flight-to={To(s).Count.ToString(CultureInfo.InvariantCulture)}";
+        return $"{m.State} pend={(s == Station.A ? PendA : PendB)} rc={m.Rc.ToString(CultureInfo.InvariantCulture)} av={m.Av.ToString(CultureInfo.InvariantCulture)} ac={m.Ac.ToString(CultureInfo.InvariantCulture)} tm201={m.Tm201} [{m.Views.Render()}] held={m.HeldInputs.Count.ToString(CultureInfo.InvariantCulture)} in-flight-to={To(s).Count.ToString(CultureInfo.InvariantCulture)}";
     }
 }
 
@@ -193,7 +202,7 @@ public static class MdlExplorer
             {
                 if (!terminal[i]) continue;
                 var trace = ReplayTo(o, seeds, parent, i, index);
-                return new MdlResult("Deadlock", new MdlViolation("Deadlock", null, "deadlock: no move is enabled and the pair is not at rest (both Ready, nothing in flight, nothing held)"), trace, parent.Count, stateBound, fired);
+                return new MdlResult("Deadlock", new MdlViolation("Deadlock", null, "deadlock: no move is enabled and the pair is not at rest (both Ready, nothing in flight, nothing held, every request answered)"), trace, parent.Count, stateBound, fired);
             }
         }
         return new MdlResult(stateBound ? "bound" : "clean", null, Array.Empty<MdlStepRecord>(), parent.Count, stateBound, fired);
@@ -210,8 +219,8 @@ public static class MdlExplorer
             foreach (var capsB in CapCombos(o, Station.B))
                 seeds.Add(new MdlState
                 {
-                    A = new ManagementDataLinkMachine(tables, "A", capsA, current, o.Nm201, o.Readings),
-                    B = new ManagementDataLinkMachine(tables, "B", capsB, current, o.Nm201, o.Readings),
+                    A = new ManagementDataLinkMachine(tables, MdlValues.Own("A", o.LowLimitAt.Contains('A')), capsA, current, o.Nm201, o.Readings),
+                    B = new ManagementDataLinkMachine(tables, MdlValues.Own("B", o.LowLimitAt.Contains('B')), capsB, current, o.Nm201, o.Readings),
                     ToA = new List<XidFrame>(),
                     ToB = new List<XidFrame>(),
                     Budget = o.Budget,
@@ -364,14 +373,26 @@ public static class MdlExplorer
             if (e is XidFrameEffect x) s.To(peer).Add(x.Frame);
         }
 
+        // Ghost bookkeeping: the episode's retransmissions and TM201 expiries, and whether
+        // layer 3's request still waits for its answer.
+        var opens = input.Event == "MDL_NEGOTIATE_request";
+        var tries = (opens ? 0 : s.Tries(st)) + step.Effects.OfType<XidFrameEffect>().Count(x => x.Retransmission);
+        var exp = (opens ? 0 : s.Exp(st)) + (input.Event == "TM201_expiry" ? 1 : 0);
+        var answered = step.Effects.OfType<UpperEffect>().Any(u => u.Primitive == "MDL_NEGOTIATE_confirm" || u.Primitive.StartsWith("MDL_ERROR_indicate_", StringComparison.Ordinal));
+        var pend = opens || (!answered && (st == Station.A ? s.PendA : s.PendB));
+        if (st == Station.A) { s.TriesA = tries; s.ExpA = exp; s.PendA = pend; }
+        else { s.TriesB = tries; s.ExpB = exp; s.PendB = pend; }
+
         if (o.Checks.HasFlag(MdlChecks.NoMdlError) && step.Effects.OfType<UpperEffect>().FirstOrDefault(u => u.Primitive.StartsWith("MDL_ERROR_indicate_", StringComparison.Ordinal)) is { } err)
             return (step.TransitionId, new MdlViolation("NoMdlError", st, $"{err.Primitive} on {input.Event} in {step.FromState}"));
 
-        var tries = (input.Event == "MDL_NEGOTIATE_request" ? 0 : s.Tries(st)) + step.Effects.OfType<XidFrameEffect>().Count(x => x.Retransmission);
-        if (st == Station.A) s.TriesA = tries; else s.TriesB = tries;
         if (o.Checks.HasFlag(MdlChecks.Termination) && tries > o.Nm201)
             return (step.TransitionId, new MdlViolation("Termination", st, $"{tries.ToString(CultureInfo.InvariantCulture)} retransmissions in one Negotiating episode, more than NM201 = {o.Nm201.ToString(CultureInfo.InvariantCulture)}"));
+        if (o.Checks.HasFlag(MdlChecks.Termination) && exp > o.Nm201 + 1)
+            return (step.TransitionId, new MdlViolation("Termination", st, $"{exp.ToString(CultureInfo.InvariantCulture)} TM201 expiries in one Negotiating episode, more than NM201 + 1 = {(o.Nm201 + 1).ToString(CultureInfo.InvariantCulture)}: the episode does not return to Ready"));
 
+        if (o.Checks.HasFlag(MdlChecks.Agreement) && step.Refused.FirstOrDefault(p => m.Views.Tx(p) != MdlValues.Default) is { } kept)
+            return (step.TransitionId, new MdlViolation("Agreement", st, $"{st} refused the {kept} its peer stated, but its {kept} is {m.Views.Tx(kept).ToString(CultureInfo.InvariantCulture)}, not the default"));
         if (o.Checks.HasFlag(MdlChecks.Agreement) && step.Effects.OfType<UpperEffect>().Any(u => u.Primitive == "MDL_NEGOTIATE_confirm")
             && Disagreement(m.Views, s.M(peer).Views) is { } why)
             return (step.TransitionId, new MdlViolation("Agreement", st, $"MDL-NEGOTIATE Confirm at {st}, but {why} ({st}: {m.Views.Render()}; {peer}: {s.M(peer).Views.Render()})"));
@@ -386,16 +407,19 @@ public static class MdlExplorer
         return (step.TransitionId, null);
     }
 
-    /// <summary>Where two stations' views of the negotiated values differ, per direction; null when they agree.</summary>
+    /// <summary>
+    /// Where two stations' views fail to agree; null when they agree. Duplex,
+    /// modulus and reject mode must be equal; for N1, k, N2 and T1 each end's
+    /// transmit value must be within the limit the other end stated (6.3.2's
+    /// notification rule; docs/mdl-lm-policies.md).
+    /// </summary>
     public static string? Disagreement(MdlViews x, MdlViews y)
     {
         if (x.Duplex != y.Duplex) return "duplex differs";
         if (x.Modulo != y.Modulo) return "modulus differs";
         if (x.Reject != y.Reject) return "reject mode differs";
-        if (x.TxN1 != y.RxN1 || x.RxN1 != y.TxN1) return "N1 differs";
-        if (x.TxK != y.RxK || x.RxK != y.TxK) return "k differs";
-        if (x.TxN2 != y.RxN2 || x.RxN2 != y.TxN2) return "N2 differs";
-        if (x.TxT1 != y.RxT1 || x.RxT1 != y.TxT1) return "T1 differs";
+        foreach (var p in new[] { "N1", "k", "N2", "T1" })
+            if (x.Tx(p) > y.Rx(p) || y.Tx(p) > x.Rx(p)) return p + " exceeds the limit the other end stated";
         return null;
     }
 
@@ -404,10 +428,10 @@ public static class MdlExplorer
     {
         if (f.Cop.Length == 0 && a.Duplex != b.Duplex) return "duplex";
         if (!f.Of.Present && (a.Modulo != b.Modulo || a.Reject != b.Reject)) return "modulus or reject mode";
-        if (f.N1.Length == 0 && (a.TxN1 != b.TxN1 || a.RxN1 != b.RxN1)) return "N1";
-        if (f.K.Length == 0 && (a.TxK != b.TxK || a.RxK != b.RxK)) return "k";
-        if (f.N2.Length == 0 && (a.TxN2 != b.TxN2 || a.RxN2 != b.RxN2)) return "N2";
-        if (f.T1.Length == 0 && (a.TxT1 != b.TxT1 || a.RxT1 != b.RxT1)) return "T1";
+        if (f.N1 == 0 && (a.TxN1 != b.TxN1 || a.RxN1 != b.RxN1)) return "N1";
+        if (f.K == 0 && (a.TxK != b.TxK || a.RxK != b.RxK)) return "k";
+        if (f.N2 == 0 && (a.TxN2 != b.TxN2 || a.RxN2 != b.RxN2)) return "N2";
+        if (f.T1 == 0 && (a.TxT1 != b.TxT1 || a.RxT1 != b.RxT1)) return "T1";
         return null;
     }
 

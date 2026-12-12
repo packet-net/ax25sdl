@@ -18,7 +18,8 @@ Two Management Data Link machines (figc5) over an XID channel.
   --budget N            channel fault budget (default 0)
   --faults LIST         comma list of drop,dup (default drop,dup)
   --current v22|v20     values before any exchange (default v22)
-  --as-drawn LIST       read these slips as drawn: 126,127,129,131 (default: all pinned)
+  --as-drawn LIST       read these slips as drawn: 126,127,129,130,131 (default: all pinned)
+  --low-limit A|B|AB    that station states N1, k, N2 and T1 limits below the default
   --absent-default      an absent COP or OF field selects the default (6.3.2), not the current value
   --undrawn-ignore      an undrawn input is ignored, not reported (ax25spec#133)
   --octet-swap          the two ends use different octet orders for the bit-field parameters (ax25spec#213)
@@ -70,12 +71,14 @@ exit code: 0 clean, 1 violation, 2 cap hit
                                     "126" => o.Readings with { OneCounter = false },
                                     "127" => o.Readings with { RetransmitStays = false },
                                     "129" => o.Readings with { ResponseEchoesP = false },
+                                    "130" => o.Readings with { ReceiveDefaultIsTransmit = false },
                                     "131" => o.Readings with { BindEvident = false },
-                                    _ => throw new ArgumentException($"--as-drawn: 126, 127, 129 or 131, not `{n}`"),
+                                    _ => throw new ArgumentException($"--as-drawn: 126, 127, 129, 130 or 131, not `{n}`"),
                                 },
                             };
                         break;
                     case "--absent-default": o = o with { Readings = o.Readings with { AbsentDefaults = true } }; break;
+                    case "--low-limit": o = o with { LowLimitAt = Next() }; break;
                     case "--undrawn-ignore": o = o with { UndrawnIgnore = true }; break;
                     case "--octet-swap": o = o with { OctetSwap = true }; break;
                     case "--inject-at":

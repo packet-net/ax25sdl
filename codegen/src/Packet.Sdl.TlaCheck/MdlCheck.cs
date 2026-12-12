@@ -21,6 +21,16 @@ public enum MdlTables
     UnaskedChange,
     /// <summary>fixtures/tables-mdl-timer-unstarted: MDL-NEGOTIATE Request in Ready does not start TM201.</summary>
     TimerUnstarted,
+    /// <summary>fixtures/tables-mdl-retry-livelock: past NM201 the TM201 arm restarts TM201 and stays in Negotiating.</summary>
+    RetryLivelock,
+    /// <summary>fixtures/tables-mdl-refusal-kept: N1 Notification Response's refusal path keeps the current value.</summary>
+    RefusalKept,
+    /// <summary>fixtures/tables-mdl-refusal-accepts: Window Notification Response's refusal path accepts the stated k.</summary>
+    RefusalAccepts,
+    /// <summary>fixtures/tables-mdl-confirm-removed: a completed negotiation is never confirmed.</summary>
+    ConfirmRemoved,
+    /// <summary>fixtures/tables-mdl-frmr-other-error: an FRMR that does not reject the XID reports MDL-ERROR (E).</summary>
+    FrmrOtherError,
 }
 
 /// <summary>One MDL cross-check row: a named scenario, the issue or rule it shows, and its expected verdict.</summary>
@@ -51,6 +61,11 @@ public static class MdlCheck
         MdlTables.SpuriousError => "tables-mdl-spurious-error",
         MdlTables.UnaskedChange => "tables-mdl-unasked-change",
         MdlTables.TimerUnstarted => "tables-mdl-timer-unstarted",
+        MdlTables.RetryLivelock => "tables-mdl-retry-livelock",
+        MdlTables.RefusalKept => "tables-mdl-refusal-kept",
+        MdlTables.RefusalAccepts => "tables-mdl-refusal-accepts",
+        MdlTables.ConfirmRemoved => "tables-mdl-confirm-removed",
+        MdlTables.FrmrOtherError => "tables-mdl-frmr-other-error",
         _ => "",
     };
 
@@ -93,6 +108,8 @@ public static class MdlCheck
         Add("mdl-frmr-xid", "C5.2 FRMR leg", MdlTables.Current, o => o with { InjectAt = "A", Inject = MdlInject.FrmrXid }, Fails("NoMdlError", Station.A, 2));
         Add("mdl-frmr-xid-timer", "#133", MdlTables.Current, o => o with { InjectAt = "A", Inject = MdlInject.FrmrXid, Checks = noError }, Fails("UndrawnInput", Station.A, 5));
         Add("mdl-frmr-other-ignored", "#133", MdlTables.Current, o => o with { InjectAt = "A", Inject = MdlInject.FrmrOther, UndrawnIgnore = true, Checks = noError }, Clean(12));
+        // NoMdlError on the FRMR arm that does not reject the XID: the first error is the unexpected answer (B), not the FRMR arm.
+        Add("mdl-frmr-other", "NoMdlError", MdlTables.Current, o => o with { InjectAt = "A", Inject = MdlInject.FrmrOther, UndrawnIgnore = true }, Fails("NoMdlError", Station.A, 4));
         Add("mdl-xid-p0", "error A", MdlTables.Current, o => o with { RequestsA = 0, InjectAt = "B", Inject = MdlInject.XidP0 }, Fails("NoMdlError", Station.B, 1));
 
         // ax25spec#157: the third reject mode.
@@ -108,8 +125,14 @@ public static class MdlCheck
         // ax25spec#213: the two ends read the bit fields in different octet orders.
         Add("mdl-213-swap", "#213", MdlTables.Current, o => o with { OctetSwap = true }, Fails("Agreement", Station.A, 3));
 
-        // A responder that refuses a notified value sets its transmit value to the default and says nothing.
-        Add("mdl-n1-refused", "property 1", MdlTables.Current, o => o with { CapsB = Caps("transmit_N1_acceptable=f") }, Fails("Agreement", Station.A, 3));
+        // Refusals at both ends, one parameter at a time: each falls back to the default, within the stated limits.
+        foreach (var p in new[] { "N1", "k", "N2", "T1" })
+            Add("mdl-refuse-" + p.ToLowerInvariant(), "#130, property 1", MdlTables.Current, o => o with { CapsA = Caps($"transmit_{p}_acceptable=f"), CapsB = Caps($"transmit_{p}_acceptable=f") }, Clean(4));
+        // A station that states a limit below the default: a refusal's default then exceeds it.
+        Add("mdl-low-limit", "property 1", MdlTables.Current, o => o with { LowLimitAt = "B" }, Clean(4));
+        Add("mdl-refuse-n1-low", "property 1", MdlTables.Current, o => o with { LowLimitAt = "A", CapsB = Caps("transmit_N1_acceptable=f") }, Fails("Agreement", Station.A, 3));
+        // ax25spec#130 as drawn: the initiator's "Set Receive N1 to Default" sets its receive view.
+        Add("mdl-130-as-drawn", "#130", MdlTables.Current, o => o with { CapsA = Caps("transmit_N1_acceptable=f"), Readings = pinned with { ReceiveDefaultIsTransmit = false } }, Fails("Agreement", Station.A, 3));
 
         // Capability domains: every path of the subroutines, and agreement over them.
         Add("mdl-caps-of", "property 1", MdlTables.Current, o => o with
@@ -122,15 +145,19 @@ public static class MdlCheck
             CapsA = Caps("COP_negotiation_requested=tf,full_duplex_acceptable=tf"),
             CapsB = Caps("full_duplex_acceptable=tf"),
         }, Clean(32));
-        Add("mdl-caps-notify", "coverage", MdlTables.Current, o => o with
+        Add("mdl-caps-notify", "property 1", MdlTables.Current, o => o with
         {
             CapsA = Caps("N1_notification_requested=tf,k_notification_requested=tf,N2_notification_requested=tf,T1_negotiation_requested=tf,transmit_N1_acceptable=tf,transmit_k_acceptable=tf,transmit_N2_acceptable=tf,transmit_T1_acceptable=tf"),
             CapsB = Caps("transmit_N1_acceptable=tf,transmit_k_acceptable=tf,transmit_N2_acceptable=tf,transmit_T1_acceptable=tf"),
-            Checks = MdlChecks.Default & ~MdlChecks.Agreement,
         }, Clean(16384));
 
         // Seeded broken tables: each new clean rule caught in both tools.
-        Add("mdl-seeded-agree", "seeded", MdlTables.AgreeBroken, o => o, Fails("Agreement", Station.A, 3));
+        Add("mdl-seeded-agree", "seeded", MdlTables.AgreeBroken, o => o with { LowLimitAt = "B" }, Fails("Agreement", Station.A, 3));
+        Add("mdl-seeded-refusal-kept", "seeded", MdlTables.RefusalKept, o => o with { CapsB = Caps("transmit_N1_acceptable=f") }, Fails("Agreement", Station.B, 2));
+        Add("mdl-seeded-refusal-accepts", "seeded", MdlTables.RefusalAccepts, o => o with { CapsB = Caps("transmit_k_acceptable=f") }, Fails("Agreement", Station.B, 2));
+        Add("mdl-seeded-livelock", "seeded", MdlTables.RetryLivelock, o => o with { Budget = 2, Faults = MdlFaults.Drop, Checks = noError }, Fails("Termination", Station.A, 6));
+        Add("mdl-seeded-confirm", "seeded", MdlTables.ConfirmRemoved, o => o, Fails("Deadlock", null, 3));
+        Add("mdl-seeded-frmr-other", "seeded", MdlTables.FrmrOtherError, o => o with { InjectAt = "A", Inject = MdlInject.FrmrOther, UndrawnIgnore = true }, Fails("NoMdlError", Station.A, 2));
         Add("mdl-seeded-retry", "seeded", MdlTables.RetryUnbounded, o => o with { Budget = 2, Faults = MdlFaults.Drop, Checks = noError }, Fails("Termination", Station.A, 5));
         Add("mdl-seeded-xid-lost", "seeded", MdlTables.XidArmDeleted, o => o with { UndrawnIgnore = true }, Fails("XidLost", Station.B, 2));
         Add("mdl-seeded-xid-undrawn", "seeded", MdlTables.XidArmDeleted, o => o, Fails("UndrawnInput", Station.B, 2));
@@ -168,6 +195,8 @@ public static class MdlCheck
         C("ResponseEchoesP", Bool(o.Readings.ResponseEchoesP));
         C("BindEvident", Bool(o.Readings.BindEvident));
         C("AbsentDefaults", Bool(o.Readings.AbsentDefaults));
+        C("ReceiveDefaultIsTransmit", Bool(o.Readings.ReceiveDefaultIsTransmit));
+        C("LowLimitAt", Set(o.LowLimitAt.Select(ch => ch.ToString())));
         C("UndrawnIgnore", Bool(o.UndrawnIgnore));
         C("OctetSwap", Bool(o.OctetSwap));
         C("Current", "\"" + o.Current + "\"");

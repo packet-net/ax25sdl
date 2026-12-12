@@ -9,13 +9,14 @@
 (* A station record: st (the state), rc, av, ac (the retry counter, and as *)
 (* drawn two more), tm (TM201: "stopped", "running", "expired"), v (the    *)
 (* views, Ax25MdlValues V22), caps (capability atom to BOOLEAN), own (the  *)
-(* station's label, the value it states), lc (the last XID command sent,   *)
+(* value the station states as its limit), lc (the last XID command sent, *)
 (* NoFrame before any).                                                    *)
 (*                                                                         *)
 (* A dispatch context: st, err, tid, arms (the runner's), m (the station   *)
 (* record), fx (the effects), pP and pF (the pending P and F), out (the    *)
 (* fields of the frame being built) and offer, hasOffer (what Select       *)
-(* Required Functions chose).                                              *)
+(* Required Functions chose), copOffer (what Set Full or Half Duplex      *)
+(* chose) and refused (the parameters a refusal path ran for).            *)
 (***************************************************************************)
 EXTENDS Ax25MdlValues
 
@@ -23,6 +24,7 @@ CONSTANTS
     OneCounter,       \* ax25spec#126: AV, RC and AC are one counter
     ResponseEchoesP,  \* ax25spec#129: the XID response carries F = the command's P
     AbsentDefaults,   \* ax25spec#158, 6.3.2: an absent COP or OF field selects the default
+    ReceiveDefaultIsTransmit, \* ax25spec#130: "Set Receive p to Default" sets the transmit value
     NM201             \* the retry limit
 
 NewStation(own, caps, cur) ==
@@ -30,7 +32,7 @@ NewStation(own, caps, cur) ==
 
 Begin(m, e) ==
     [st |-> m.st, err |-> "", tid |-> "", arms |-> {}, m |-> m, fx |-> <<>>, pP |-> 0, pF |-> 0,
-     out |-> NoFields, offer |-> NoOf, hasOffer |-> FALSE]
+     out |-> NoFields, offer |-> NoOf, hasOffer |-> FALSE, copOffer |-> "", refused |-> {}]
 
 \* The station record a context leaves.
 Persist(c) == [c.m EXCEPT !.st = c.st]
@@ -71,10 +73,10 @@ AtomValue(c, e, a) ==
       [] a = "XID_rejected" -> e.rej = 1
       [] a = "COP_parameter_field_present" -> e.f.cop # ""
       [] a = "OF_parameter_field_present" -> e.f.of.p
-      [] a = "N1_parameter_field_present" -> e.f.n1 # ""
-      [] a = "k_parameter_field_present" -> e.f.k # ""
-      [] a = "N2_parameter_field_present" -> e.f.n2 # ""
-      [] a = "T1_parameter_field_present" -> e.f.t1 # ""
+      [] a = "N1_parameter_field_present" -> e.f.n1 # 0
+      [] a = "k_parameter_field_present" -> e.f.k # 0
+      [] a = "N2_parameter_field_present" -> e.f.n2 # 0
+      [] a = "T1_parameter_field_present" -> e.f.t1 # 0
       \* The received field must allow it and the station must be able to.
       [] a = "full_duplex_acceptable" -> c.m.caps[a] /\ e.f.cop = "full"
       [] a = "modulo_128_acceptable" -> c.m.caps[a] /\ e.f.of.m
@@ -104,7 +106,13 @@ SignalLower(c, e, verb) ==
 
 \* ax25spec#158, 6.3.2's reading: an absent COP or OF field selects the
 \* default; the figures' No arm does nothing.
-AfterPath(c, e, path) ==
+\* A refusal path (its guard tests transmit_p_acceptable false) is recorded
+\* for the harness's Agreement check.
+Refusals(path) == {p \in {"N1", "k", "N2", "T1"} : \E i \in 1..Len(path.guard) : path.guard[i] = <<"transmit_" \o p \o "_acceptable", TRUE>>}
+
+AfterPath(c0, e, path) ==
+    LET c == [c0 EXCEPT !.refused = @ \cup Refusals(path)]
+    IN
     IF ~AbsentDefaults THEN c
     ELSE LET noCop == \E i \in 1..Len(path.guard) : path.guard[i] = <<"COP_parameter_field_present", TRUE>>
              noOf == \E i \in 1..Len(path.guard) : path.guard[i] = <<"OF_parameter_field_present", TRUE>>
@@ -130,9 +138,11 @@ ParamBox(c, e, verb) ==
           \* peer's Receive field as this station's transmit value.
           [] verb \in AcceptVerbs(p) ->
                 IF ~e.hasf THEN Fail(c, "'" \o verb \o "' needs the received XID frame's fields")
-                ELSE IF e.f[FieldName(p)] = "" THEN Fail(c, "'" \o verb \o "', but the received frame has no " \o p \o " field")
+                ELSE IF e.f[FieldName(p)] = 0 THEN Fail(c, "'" \o verb \o "', but the received frame has no " \o p \o " field")
                 ELSE [c EXCEPT !.m.v[TxName(p)] = e.f[FieldName(p)]]
-          [] OTHER -> [c EXCEPT !.m.v[TxName(p)] = "D"]
+          [] verb = "Set Transmit " \o p \o " to Default" -> [c EXCEPT !.m.v[TxName(p)] = DefaultValue]
+          \* ax25spec#130: read as the value this station transmits with.
+          [] OTHER -> [c EXCEPT !.m.v[IF ReceiveDefaultIsTransmit THEN TxName(p) ELSE RxName(p)] = DefaultValue]
 
 Processing(c, e, verb) ==
     CASE verb = "P := 1" -> [c EXCEPT !.pP = 1]
@@ -140,11 +150,14 @@ Processing(c, e, verb) ==
       [] verb = "RC := RC + 1" -> [c EXCEPT !.m.rc = @ + 1]
       [] verb = "Start TM201" -> [c EXCEPT !.m.tm = "running"]
       [] verb = "Stop TM201" -> [c EXCEPT !.m.tm = "stopped"]
-      [] verb = "Set Full or Half Duplex" -> [c EXCEPT !.m.v.dup = IF c.m.caps["full_duplex_acceptable"] THEN "full" ELSE "half"]
+      \* The 1998 figure draws "select requested functions": the box chooses the offer.
+      [] verb = "Set Full or Half Duplex" -> [c EXCEPT !.copOffer = IF c.m.caps["full_duplex_acceptable"] THEN "full" ELSE "half"]
       [] verb = "Set Full Duplex" -> [c EXCEPT !.m.v.dup = "full"]
       [] verb = "Set Half Duplex" -> [c EXCEPT !.m.v.dup = "half"]
-      [] verb \in {"Add Receive COP Parameter field to XID Command", "Add Receive COP Parameter field to XID Response"} ->
-            [c EXCEPT !.out.cop = c.m.v.dup]
+      [] verb = "Add Receive COP Parameter field to XID Command" ->
+            IF c.copOffer = "" THEN Fail(c, "'" \o verb \o "' before Set Full or Half Duplex")
+            ELSE [c EXCEPT !.out.cop = c.copOffer]
+      [] verb = "Add Receive COP Parameter field to XID Response" -> [c EXCEPT !.out.cop = c.m.v.dup]
       [] verb = "Select Required Functions" ->
             [c EXCEPT !.offer = [p |-> TRUE, m |-> c.m.caps["modulo_128_acceptable"], sr |-> c.m.caps["SREJ_or_REJ_acceptable"], s |-> c.m.caps["SREJ_acceptable"]],
                       !.hasOffer = TRUE]
@@ -158,7 +171,7 @@ Processing(c, e, verb) ==
       [] verb = "Set Selective Reject/Reject" -> [c EXCEPT !.m.v.rej = "srej/rej"]
       [] verb = "Set Selective Reject" -> [c EXCEPT !.m.v.rej = "srej"]
       [] verb = "Set Implicit Reject" -> [c EXCEPT !.m.v.rej = "implicit"]
-      [] verb = "Set Version 2.0 Defaults" -> [c EXCEPT !.m.v = V20]
+      [] verb = "Set Version 2.0 Defaults" -> [c EXCEPT !.m.v = Defaults20]
       [] verb = "Set Segmentor Off" -> c
       [] ParamVerb(verb) -> ParamBox(c, e, verb)
       [] OTHER -> Fail(c, "processing verb '" \o verb \o "' has no meaning in the MDL interpreter")

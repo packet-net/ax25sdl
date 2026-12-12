@@ -43,13 +43,20 @@ public class MdlCalibrationTests(ITestOutputHelper output)
         ("mdl-frmr-xid", "", o => o with { InjectAt = "A", Inject = MdlInject.FrmrXid }, "NoMdlError", Station.A, 2, null),
         ("mdl-frmr-xid-timer", "", o => o with { InjectAt = "A", Inject = MdlInject.FrmrXid, Checks = NoError }, "UndrawnInput", Station.A, 5, null),
         ("mdl-frmr-other-ignored", "", o => o with { InjectAt = "A", Inject = MdlInject.FrmrOther, UndrawnIgnore = true, Checks = NoError }, "clean", null, null, 12),
+        ("mdl-frmr-other", "", o => o with { InjectAt = "A", Inject = MdlInject.FrmrOther, UndrawnIgnore = true }, "NoMdlError", Station.A, 4, null),
         ("mdl-xid-p0", "", o => o with { RequestsA = 0, InjectAt = "B", Inject = MdlInject.XidP0 }, "NoMdlError", Station.B, 1, null),
         ("mdl-157-third-mode", "", o => o with { CapsA = Caps("SREJ_or_REJ_acceptable=t"), CapsB = Caps("SREJ_or_REJ_acceptable=t"), Checks = MdlChecks.Default | MdlChecks.ThirdRejectMode }, "ThirdRejectMode", Station.B, 2, null),
         ("mdl-157-declined", "", o => o with { CapsA = Caps("SREJ_or_REJ_acceptable=t"), Checks = MdlChecks.Default | MdlChecks.ThirdRejectMode }, "clean", null, null, 4),
         ("mdl-158-keep", "", o => o with { Current = "v20", CapsA = Caps("COP_negotiation_requested=f,OF_negotiation_requested=f") }, "clean", null, null, 4),
         ("mdl-158-default", "", o => o with { Current = "v20", CapsA = Caps("COP_negotiation_requested=f,OF_negotiation_requested=f"), Readings = Pinned with { AbsentDefaults = true } }, "KeepUnasked", Station.B, 2, null),
         ("mdl-213-swap", "", o => o with { OctetSwap = true }, "Agreement", Station.A, 3, null),
-        ("mdl-n1-refused", "", o => o with { CapsB = Caps("transmit_N1_acceptable=f") }, "Agreement", Station.A, 3, null),
+        ("mdl-refuse-n1", "", o => o with { CapsA = Caps("transmit_N1_acceptable=f"), CapsB = Caps("transmit_N1_acceptable=f") }, "clean", null, null, 4),
+        ("mdl-refuse-k", "", o => o with { CapsA = Caps("transmit_k_acceptable=f"), CapsB = Caps("transmit_k_acceptable=f") }, "clean", null, null, 4),
+        ("mdl-refuse-n2", "", o => o with { CapsA = Caps("transmit_N2_acceptable=f"), CapsB = Caps("transmit_N2_acceptable=f") }, "clean", null, null, 4),
+        ("mdl-refuse-t1", "", o => o with { CapsA = Caps("transmit_T1_acceptable=f"), CapsB = Caps("transmit_T1_acceptable=f") }, "clean", null, null, 4),
+        ("mdl-low-limit", "", o => o with { LowLimitAt = "B" }, "clean", null, null, 4),
+        ("mdl-refuse-n1-low", "", o => o with { LowLimitAt = "A", CapsB = Caps("transmit_N1_acceptable=f") }, "Agreement", Station.A, 3, null),
+        ("mdl-130-as-drawn", "", o => o with { CapsA = Caps("transmit_N1_acceptable=f"), Readings = Pinned with { ReceiveDefaultIsTransmit = false } }, "Agreement", Station.A, 3, null),
         ("mdl-caps-of", "", o => o with
         {
             CapsA = Caps("OF_negotiation_requested=tf,modulo_128_acceptable=tf,SREJ_or_REJ_acceptable=tf,SREJ_acceptable=tf"),
@@ -64,9 +71,13 @@ public class MdlCalibrationTests(ITestOutputHelper output)
         {
             CapsA = Caps("N1_notification_requested=tf,k_notification_requested=tf,N2_notification_requested=tf,T1_negotiation_requested=tf,transmit_N1_acceptable=tf,transmit_k_acceptable=tf,transmit_N2_acceptable=tf,transmit_T1_acceptable=tf"),
             CapsB = Caps("transmit_N1_acceptable=tf,transmit_k_acceptable=tf,transmit_N2_acceptable=tf,transmit_T1_acceptable=tf"),
-            Checks = MdlChecks.Default & ~MdlChecks.Agreement,
         }, "clean", null, null, 16384),
-        ("mdl-seeded-agree", "tables-mdl-agree-broken", o => o, "Agreement", Station.A, 3, null),
+        ("mdl-seeded-agree", "tables-mdl-agree-broken", o => o with { LowLimitAt = "B" }, "Agreement", Station.A, 3, null),
+        ("mdl-seeded-refusal-kept", "tables-mdl-refusal-kept", o => o with { CapsB = Caps("transmit_N1_acceptable=f") }, "Agreement", Station.B, 2, null),
+        ("mdl-seeded-refusal-accepts", "tables-mdl-refusal-accepts", o => o with { CapsB = Caps("transmit_k_acceptable=f") }, "Agreement", Station.B, 2, null),
+        ("mdl-seeded-livelock", "tables-mdl-retry-livelock", o => o with { Budget = 2, Faults = MdlFaults.Drop, Checks = NoError }, "Termination", Station.A, 6, null),
+        ("mdl-seeded-confirm", "tables-mdl-confirm-removed", o => o, "Deadlock", null, 3, null),
+        ("mdl-seeded-frmr-other", "tables-mdl-frmr-other-error", o => o with { InjectAt = "A", Inject = MdlInject.FrmrOther, UndrawnIgnore = true }, "NoMdlError", Station.A, 2, null),
         ("mdl-seeded-retry", "tables-mdl-retry-unbounded", o => o with { Budget = 2, Faults = MdlFaults.Drop, Checks = NoError }, "Termination", Station.A, 5, null),
         ("mdl-seeded-xid-lost", "tables-mdl-xid-arm-deleted", o => o with { UndrawnIgnore = true }, "XidLost", Station.B, 2, null),
         ("mdl-seeded-xid-undrawn", "tables-mdl-xid-arm-deleted", o => o, "UndrawnInput", Station.B, 2, null),
@@ -101,7 +112,7 @@ public class MdlCalibrationTests(ITestOutputHelper output)
         // MdlCheck.cs is in another project; its row names are listed in docs/tla.md and checked by name here.
         var names = Rows.Select(r => r.Name).ToList();
         names.Should().OnlyHaveUniqueItems();
-        names.Should().HaveCount(37);
+        names.Should().HaveCount(49);
     }
 
     [Fact]
