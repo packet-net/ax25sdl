@@ -33,16 +33,57 @@ namespace Packet.Sdl.CodeGen.Tla;
 /// fifteen seconds per run before a single state was explored.
 /// </para>
 /// <para>
-/// TLA+ module names cannot contain a dot, so the generated file is
-/// <c>Ax25DataLinkTables.tla</c> rather than a <c>.g.</c> name; its header
-/// says it is generated.
+/// One module per machine (<see cref="ModuleNameFor"/>): the Data Link's is
+/// <c>Ax25DataLinkTables</c>, the Management Data Link's <c>Ax25MdlTables</c>
+/// and the Link Multiplexer's <c>Ax25LmTables</c>. TLA+ module names cannot
+/// contain a dot, so the generated files are named after the module rather
+/// than with a <c>.g.</c> infix; their headers say they are generated.
 /// </para>
 /// </remarks>
 public static class TlaEmitter
 {
+    /// <summary>The Data Link machine's id in the JSON tables.</summary>
+    public const string DataLink = "data_link";
+
+    /// <summary>The Data Link tables module, the one the harness extends.</summary>
     public const string ModuleName = "Ax25DataLinkTables";
     public const string FileName = ModuleName + ".tla";
     public const string SemanticsModule = "Ax25Semantics";
+
+    /// <summary>
+    /// The machines rendered as TLA+ modules, each with its module name: the
+    /// Data Link, the Management Data Link (C5) and the Link Multiplexer (C3),
+    /// the machines packet-net/ax25sdl#158 brings into both checkers.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Machine, string Module)> Machines =
+    [
+        (DataLink, ModuleName),
+        ("management_data_link", "Ax25MdlTables"),
+        ("link_mux", "Ax25LmTables"),
+    ];
+
+    /// <summary>The module name for <paramref name="machine"/>'s tables.</summary>
+    /// <exception cref="ArgumentException">The machine is not one of <see cref="Machines"/>.</exception>
+    public static string ModuleNameFor(string machine)
+    {
+        foreach (var (m, module) in Machines)
+            if (string.Equals(m, machine, StringComparison.Ordinal)) return module;
+        throw new ArgumentException($"no TLA+ module name for machine `{machine}` (known: {string.Join(", ", Machines.Select(x => x.Machine))})", nameof(machine));
+    }
+
+    /// <summary>The file name for <paramref name="machine"/>'s tables module.</summary>
+    public static string FileNameFor(string machine) => ModuleNameFor(machine) + ".tla";
+
+    /// <summary>Whether <paramref name="jsonDir"/>'s index lists a state page of <paramref name="machine"/> (fixture copies may hold the Data Link only).</summary>
+    public static bool HasMachine(string jsonDir, string machine)
+    {
+        var indexPath = Path.Combine(jsonDir, "index.json");
+        if (!File.Exists(indexPath)) return false;
+        using var index = JsonDocument.Parse(File.ReadAllText(indexPath));
+        return index.RootElement.GetProperty("pages").EnumerateArray().Any(e =>
+            string.Equals(e.GetProperty("machine").GetString(), machine, StringComparison.Ordinal)
+            && (!e.TryGetProperty("kind", out var k) || k.GetString() == "state"));
+    }
 
     // ─── Table model (read from the JSON) ─────────────────────────────
 
@@ -62,8 +103,9 @@ public static class TlaEmitter
 
     /// <summary>Read the JSON tables of <paramref name="machine"/> from <paramref name="jsonDir"/> and render the module.</summary>
     /// <exception cref="InvalidDataException">The directory has no index.json, a page is malformed, or the tables use a shape the emitter cannot render.</exception>
-    public static string EmitFromJsonDir(string jsonDir, string machine = "data_link")
+    public static string EmitFromJsonDir(string jsonDir, string machine = DataLink)
     {
+        var moduleName = ModuleNameFor(machine);
         var indexPath = Path.Combine(jsonDir, "index.json");
         if (!File.Exists(indexPath))
             throw new InvalidDataException($"no index.json in {jsonDir}: is this a spec/json output directory?");
@@ -109,7 +151,7 @@ public static class TlaEmitter
             throw new InvalidDataException($"{jsonDir}: no state pages for machine `{machine}`");
 
         states.Sort((a, b) => string.CompareOrdinal(a.State, b.State));
-        return Render(machine, states, subs);
+        return Render(machine, moduleName, states, subs);
     }
 
     private static string Str(JsonElement e, string name) => e.GetProperty(name).GetString() ?? "";
@@ -130,13 +172,13 @@ public static class TlaEmitter
 
     // ─── Rendering ────────────────────────────────────────────────────
 
-    private static string Render(string machine, List<StatePage> states, List<Subroutine> subs)
+    private static string Render(string machine, string moduleName, List<StatePage> states, List<Subroutine> subs)
     {
         var sb = new StringBuilder();
         void Line(string text = "") => sb.Append(text).Append('\n');
         void Box(string text) => Line($"(* {text,-71} *)");
 
-        var title = $" MODULE {ModuleName} ";
+        var title = $" MODULE {moduleName} ";
         var dashes = new string('-', (77 - title.Length) / 2);
         Line(dashes + title + dashes + (((77 - title.Length) % 2 == 1) ? "-" : ""));
         Line("(***************************************************************************)");
@@ -149,8 +191,16 @@ public static class TlaEmitter
         Box("the transitions in file order; per subroutine, its paths. A guard is a");
         Box("sequence of Is(atom) / Not(atom) conjuncts; an action is a box of one");
         Box("shape class naming its verb; a loop is a region of the action chain.");
-        Box($"{SemanticsModule}.tla says what the verbs and atoms mean and runs the");
-        Box("tables as the reference interpreter does. See docs/tla.md.");
+        if (machine == DataLink)
+        {
+            Box($"{SemanticsModule}.tla says what the verbs and atoms mean and runs the");
+            Box("tables as the reference interpreter does. See docs/tla.md.");
+        }
+        else
+        {
+            Box("No meaning module reads these tables yet: packet-net/ax25sdl#158");
+            Box("brings this machine into the checkers. See docs/tla.md.");
+        }
         Line("(***************************************************************************)");
         Line("EXTENDS TLC");
         Line();

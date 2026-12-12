@@ -133,11 +133,15 @@ public sealed class Tlc
     public void Prepare(string workDir, string tablesDir)
     {
         Directory.CreateDirectory(workDir);
+        // The tables are rendered afresh from the row's tables. No generated tables module
+        // is copied from spec/tla: a committed module may not match a fixture's tables.
+        // Only the Data Link's is rendered, as the harness reads no other machine yet
+        // (packet-net/ax25sdl#158 adds the others when a harness first reads them).
         File.WriteAllText(Path.Combine(workDir, TlaEmitter.FileName), TlaEmitter.EmitFromJsonDir(tablesDir));
         foreach (var file in Directory.GetFiles(_tlaDir, "*.tla"))
         {
             var name = Path.GetFileName(file);
-            if (name is TlaEmitter.FileName or SemanticsFile) continue;
+            if (name == SemanticsFile || IsGeneratedTables(name)) continue;
             File.Copy(file, Path.Combine(workDir, name), overwrite: true);
         }
         var module = _meaning;
@@ -165,6 +169,10 @@ public sealed class Tlc
     }
 
     private const string SemanticsFile = TlaEmitter.SemanticsModule + ".tla";
+
+    /// <summary>Whether <paramref name="name"/> is the file name of a generated tables module.</summary>
+    private static bool IsGeneratedTables(string name) =>
+        TlaEmitter.Machines.Any(m => string.Equals(TlaEmitter.FileNameFor(m.Machine), name, StringComparison.Ordinal));
     private const string LockstepTemplate = "LockstepSemantics.tla";
     private const string LockstepRoot = "Lockstep.tla";
 
@@ -194,7 +202,7 @@ public sealed class Tlc
             return File.Exists(Path.Combine(tlaDir, meaning + ".tla")) ? null : $"meaning module {meaning}.tla not found in {tlaDir}";
         if (!File.Exists(meaning)) return $"meaning file {meaning} not found";
         var name = Path.GetFileName(meaning);
-        if (File.Exists(Path.Combine(tlaDir, name)) || name == TlaEmitter.FileName || name == Path.GetFileName(harness))
+        if (File.Exists(Path.Combine(tlaDir, name)) || IsGeneratedTables(name) || name == Path.GetFileName(harness))
             return $"meaning file {name} has the name of a module the model already uses; rename it (and its MODULE line)";
         return null;
     }

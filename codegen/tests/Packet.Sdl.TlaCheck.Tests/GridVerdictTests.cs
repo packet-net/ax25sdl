@@ -154,7 +154,7 @@ public class GridVerdictTests
 
         GridRecords.Summary([("g-capped", back), ("g-ran", ranRow)], 0).Should().Contain("Coverage skipped on 1 capped cell(s)");
         GridRecords.Summary([("g-ran", ranRow)], 0).Should().NotContain("Coverage skipped");
-        Coverage.Report(CurrentDir, [(explorerArms, none)], coverageSkipped: 1).Should().Contain("coverage skipped on 1 capped cell(s)");
+        Coverage.Report(CurrentDir, Coverage.DataLink, [(explorerArms, none)], coverageSkipped: 1).Should().Contain("coverage skipped on 1 capped cell(s)");
     }
 
     [Fact]

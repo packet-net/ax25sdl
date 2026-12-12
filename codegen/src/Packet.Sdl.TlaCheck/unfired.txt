@@ -1,4 +1,4 @@
-# Rows of the current Data Link tables that no calibration scenario fires,
+# Rows of the current tables that no calibration scenario fires,
 # each accounted for with a reason. TlaCheck compares this list with the
 # never-fired set of a full calibration run and fails if a listed row fires or
 # an unfired row is not listed, so the accounting cannot rot. docs/tla.md
@@ -10,74 +10,78 @@
 #   harness  not reachable in this harness (the reason says what is missing)
 #   not-yet  not yet reached: recorded from bounded attempts, or an existing
 #            mechanism could reach it
-# The rows under a group line are table keys, State/transition or
-# Subroutine:path.
+# The rows under a group line are coverage keys: the machine, a colon, then
+# the table key, State/transition or Subroutine:path (for instance
+# data_link:Connected/t02_dl_data_request or
+# data_link:Set_Version_2_0:t01_set_version_2_0). The machine keeps rows of
+# different machines with the same state name apart; each machine's check
+# reads only its own rows.
 
 group never-called: spec: the subroutines no page calls (ax25spec#54); since packet-net/ax25sdl#123 the Set Version boxes apply the modulus and reject mode of the first two, but these paths themselves never run
-Set_Version_2_2:t01_set_version_2_2
-Set_Version_2_0:t01_set_version_2_0
-Establish_Extended_Data_Link:t01_establish_extended_data_link_yes
-Establish_Extended_Data_Link:t02_establish_extended_data_link_no
+data_link:Set_Version_2_2:t01_set_version_2_2
+data_link:Set_Version_2_0:t01_set_version_2_0
+data_link:Establish_Extended_Data_Link:t01_establish_extended_data_link_yes
+data_link:Establish_Extended_Data_Link:t02_establish_extended_data_link_no
 
 group queue-while-initiated: spec: a pop with Layer 3 Initiated set in the Awaiting pages; every arm that sets the flag empties the queue, and DL-DATA Request discards while it is set (no issue: the figures never queue there)
-AwaitingConnection/t10_i_frame_pops_off_queue_yes
-AwaitingV22Connection/t05_i_frame_pops_off_queue_yes
+data_link:AwaitingConnection/t10_i_frame_pops_off_queue_yes
+data_link:AwaitingV22Connection/t05_i_frame_pops_off_queue_yes
 
 group flow-busy-h3: spec: the DL-FLOW-OFF and DL-FLOW-ON busy arms; behind ax25spec#43 nothing sets own receiver busy, and with the injected busy condition they are reached but fail as H3 (no N(r) staged, fixed with #43 by ax25spec PR #109), which is not counted as fired
-Connected/t05_dl_flow_off_request_yes
-Connected/t06_dl_flow_on_request_yes_yes
-Connected/t06_dl_flow_on_request_yes_no
-TimerRecovery/t05_dl_flow_off_request_yes
-TimerRecovery/t06_dl_flow_on_request_yes_yes
-TimerRecovery/t06_dl_flow_on_request_yes_no
+data_link:Connected/t05_dl_flow_off_request_yes
+data_link:Connected/t06_dl_flow_on_request_yes_yes
+data_link:Connected/t06_dl_flow_on_request_yes_no
+data_link:TimerRecovery/t05_dl_flow_off_request_yes
+data_link:TimerRecovery/t06_dl_flow_on_request_yes_yes
+data_link:TimerRecovery/t06_dl_flow_on_request_yes_no
 
 group dl-data-in-figc4.6: harness: DL-DATA Request in figc4.6 with Layer 3 Initiated; figc4.6 with the flag set is reached (a reconnect at modulo 128), but the harness's layer 3 offers data only before its reconnect, which waits until everything is delivered
-AwaitingV22Connection/t04_dl_data_request_yes
+data_link:AwaitingV22Connection/t04_dl_data_request_yes
 
 group pop-self-loops: harness: pops that push the frame straight back (peer busy, window full, a pop while awaiting a connection); the pop move is taken only when it changes something
-AwaitingConnection/t10_i_frame_pops_off_queue_no
-AwaitingV22Connection/t05_i_frame_pops_off_queue_no
-Connected/t03_i_frame_pops_off_queue_yes
-Connected/t03_i_frame_pops_off_queue_no_yes
-TimerRecovery/t03_i_frame_pops_off_queue_yes
-TimerRecovery/t03_i_frame_pops_off_queue_no_yes
+data_link:AwaitingConnection/t10_i_frame_pops_off_queue_no
+data_link:AwaitingV22Connection/t05_i_frame_pops_off_queue_no
+data_link:Connected/t03_i_frame_pops_off_queue_yes
+data_link:Connected/t03_i_frame_pops_off_queue_no_yes
+data_link:TimerRecovery/t03_i_frame_pops_off_queue_yes
+data_link:TimerRecovery/t03_i_frame_pops_off_queue_no_yes
 
 group layer3-misuse: harness: inputs a well-behaved layer 3 never sends (a release of a link that is already going down, primitives a page has no arm for); missing: a misbehaving layer 3. AwaitingRelease's DL-DISCONNECT arm would also take a second held request replayed after the first (pinned semantic 19(c)), but each layer 3 issues one. The connect pages' upper-layer catch-alls (figc4.2 t11, figc4.6 t06): a DL-DISCONNECT Request cannot reach them, because the page saves it and an explicit save beats the catch-all (packet-net/ax25sdl#97; before the explorer routed through saves, that request was what fired them); DL-FLOW-OFF and DL-FLOW-ON Request have no arm on either page and would fire them, but the harness's layer 3 flow-controls only an up link
-AwaitingConnection/t11_all_other_primitives__from_upper_layer
-AwaitingV22Connection/t06_all_other_primitives__from_upper_layer
-Disconnected/t04_all_other_primitives__from_upper_layer
-Connected/t08_all_other_primitives__from_upper_layer
-TimerRecovery/t26_all_other_primitives__from_upper_layer
-AwaitingRelease/t01_dl_disconnect_request
-AwaitingRelease/t06_all_other_primitives__from_upper_layer
+data_link:AwaitingConnection/t11_all_other_primitives__from_upper_layer
+data_link:AwaitingV22Connection/t06_all_other_primitives__from_upper_layer
+data_link:Disconnected/t04_all_other_primitives__from_upper_layer
+data_link:Connected/t08_all_other_primitives__from_upper_layer
+data_link:TimerRecovery/t26_all_other_primitives__from_upper_layer
+data_link:AwaitingRelease/t01_dl_disconnect_request
+data_link:AwaitingRelease/t06_all_other_primitives__from_upper_layer
 
 group seed-only: harness: runs in every cold-connect seed, but seed steps are not counted as fired; missing: counting seed steps
-Disconnected/t03_dl_connect_request
+data_link:Disconnected/t03_dl_connect_request
 
 group data-in-timer-recovery: harness: layer 3 holding data counts as work pending, so T1 never fires (and nothing enters Timer Recovery) while a submission is due; missing: data offered after recovery has begun
-TimerRecovery/t02_dl_data_request
+data_link:TimerRecovery/t02_dl_data_request
 
 group tr-lower-catch-all: harness: every frame type the harness models has its own Timer Recovery arm; missing: XID and TEST frames
-TimerRecovery/t25_all_other_primitives__from_lower_layer
+data_link:TimerRecovery/t25_all_other_primitives__from_lower_layer
 
 group sabm-declined: harness: able_to_establish false for a SABM; missing: a peer that declines SABM (the harness declines only SABME)
-Disconnected/t13_sabm_received_no
+data_link:Disconnected/t13_sabm_received_no
 
 group nr-error-reordering: not-yet: an N(r) outside [V(a), V(s)] on these arms; on a FIFO channel no table sends one, and an injected I frame in sequence (which takes a number the sender never used, ip-nr*) reaches four of the N(r)-error arms but not these: a poll (RR, RNR or REJ command) or a REJ with F = 0 from a peer whose V(r) is past the station's V(s) while the station is in Timer Recovery, and the SREJ arms (the out-of-sequence injected frames are for links without SREJ); left for channel reordering (ax25spec#95)
-Connected/t24_srej_received_no_no
-TimerRecovery/t18_rr_received_no_yes_no_yes
-TimerRecovery/t18_rr_received_no_yes_no_no
-TimerRecovery/t19_rnr_received_no_yes_no_yes
-TimerRecovery/t19_rnr_received_no_yes_no_no
-TimerRecovery/t23_rej_received_no_yes_no_yes
-TimerRecovery/t23_rej_received_no_yes_no_no
-TimerRecovery/t23_rej_received_no_no_no_yes
-TimerRecovery/t24_srej_received_yes_no_no
-TimerRecovery/t24_srej_received_no_no_yes
-TimerRecovery/t24_srej_received_no_no_no
+data_link:Connected/t24_srej_received_no_no
+data_link:TimerRecovery/t18_rr_received_no_yes_no_yes
+data_link:TimerRecovery/t18_rr_received_no_yes_no_no
+data_link:TimerRecovery/t19_rnr_received_no_yes_no_yes
+data_link:TimerRecovery/t19_rnr_received_no_yes_no_no
+data_link:TimerRecovery/t23_rej_received_no_yes_no_yes
+data_link:TimerRecovery/t23_rej_received_no_yes_no_no
+data_link:TimerRecovery/t23_rej_received_no_no_no_yes
+data_link:TimerRecovery/t24_srej_received_yes_no_no
+data_link:TimerRecovery/t24_srej_received_no_no_yes
+data_link:TimerRecovery/t24_srej_received_no_no_no
 
 group reject-naming-vs: not-yet: an SREJ response with F = 0 naming the receiver's V(s) with nothing outstanding; only a table sends SREJ responses, and on a FIFO channel it names V(s) only from a stale duplicate (#40, fixed) or with a window above half the modulus (#13); the three command arms of this group fire with injected commands naming V(s) (rnv-*)
-TimerRecovery/t24_srej_received_yes_yes_no_yes
+data_link:TimerRecovery/t24_srej_received_yes_yes_no_yes
 
 group tr-srej-out-of-sequence: not-yet: an out-of-sequence I frame two or more ahead reaching a station in Timer Recovery with SREJ and no SREJ outstanding; it fired in the explorer with reject coherence, sequence sanity and delivery off at 1 + 3 frames, SREJ, four drops (38 621 states) only through #47's V(r) step-back: since ax25spec#107 that scenario does not reach it (33 582 states), nor did a bounded sweep at k 2, 3 and 4 (1 + 2, 1 + 3, 0 + 3, 2 + 2 and 2 + 3 frames; four or five drops, or three drops and duplicates; some cut at 300 000 states); at k = 7 it is reached on the way to an incoherent reject (#13) (its sibling with an SREJ outstanding fires in tr-srej-rc-off)
-TimerRecovery/t22_i_received_yes_yes_yes_no_no_yes_no_yes_no_yes
+data_link:TimerRecovery/t22_i_received_yes_yes_yes_no_no_yes_no_yes_no_yes

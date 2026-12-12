@@ -19,6 +19,26 @@ public class InterpreterTests
         return TableLoader.Load(Path.Combine(d.FullName, "spec", "json"));
     });
 
+    /// <summary>
+    /// The table loader is machine-generic: the Management Data Link and the
+    /// Link Multiplexer load with the same code as the Data Link, which is
+    /// what their interpreter classes will share (packet-net/ax25sdl#158).
+    /// </summary>
+    [Theory]
+    [InlineData("management_data_link", "Ready")]
+    [InlineData("link_mux", "Idle")]
+    public void Other_machines_load_with_the_same_loader(string machine, string state)
+    {
+        var assemblyDir = Path.GetDirectoryName(typeof(InterpreterTests).Assembly.Location)!;
+        var d = new DirectoryInfo(assemblyDir);
+        while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "spec-sdl")))
+            d = d.Parent!;
+        var tables = TableLoader.Load(Path.Combine(d!.FullName, "spec", "json"), machine);
+        tables.States.Should().NotBeEmpty();
+        tables.States.Values.SelectMany(s => s.Transitions).Should().NotBeEmpty();
+        tables.States.Should().ContainKey(state);
+    }
+
     [Fact]
     public void Unknown_Event_In_State_Reports_Handled_Events()
     {

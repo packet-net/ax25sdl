@@ -446,14 +446,14 @@ for (var idx = 0; idx < scenarios.Count; idx++)
 }
 Console.WriteLine(sb.ToString());
 var currentRuns = scenarios.Select((s, i) => (s, results[i])).Where(x => x.s.Tables == TableSetKind.Current).Select(x => (x.Item2.ExplorerArms, x.Item2.TlcArms)).ToList();
-Console.WriteLine(Coverage.Report(Dir(TableSetKind.Current), currentRuns, results.Values.Count(r => r.CoverageSkipped)));
+Console.WriteLine(Coverage.Report(Dir(TableSetKind.Current), Coverage.DataLink, currentRuns, results.Values.Count(r => r.CoverageSkipped)));
 // The accounting check (unfired.txt) needs the whole calibration suite: a
 // subset or the grid fires less, so it is skipped then.
 var accounted = true;
 if (only is null && !gridMode)
 {
-    var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current),
-        Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), currentRuns));
+    var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), Coverage.DataLink,
+        Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), Coverage.DataLink, currentRuns));
     Console.WriteLine(text);
     accounted = ok;
 }
