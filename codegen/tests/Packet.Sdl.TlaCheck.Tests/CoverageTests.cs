@@ -24,10 +24,13 @@ public class CoverageTests
     /// <summary>Every coverage key of <paramref name="machine"/> (with no runs, every row is never fired).</summary>
     private static IReadOnlyList<string> AllKeys(string machine) => Coverage.NeverFired(CurrentDir, machine, []);
 
-    /// <summary>The rows unfired.txt lists, as written.</summary>
-    private static List<string> ListedRows() =>
+    /// <summary>The rows unfired.txt lists, as written, of every machine.</summary>
+    private static List<string> AllListedRows() =>
         File.ReadAllLines(UnfiredList).Select(l => l.Trim())
             .Where(l => l.Length > 0 && !l.StartsWith('#') && !l.StartsWith("group ", StringComparison.Ordinal)).ToList();
+
+    /// <summary>The Data Link rows unfired.txt lists, as written.</summary>
+    private static List<string> ListedRows() => AllListedRows().Where(r => r.StartsWith("data_link:", StringComparison.Ordinal)).ToList();
 
     /// <summary>A run that fires every Data Link row except <paramref name="unfired"/>, keyed as the tools record them (no machine).</summary>
     private static (IReadOnlySet<string>, IReadOnlySet<string>) RunFiringAllBut(IEnumerable<string> unfired)
@@ -81,12 +84,35 @@ public class CoverageTests
     }
 
     [Fact]
-    public void Committed_list_names_only_data_link_rows_of_the_current_tables()
+    public void Committed_list_names_data_link_and_link_mux_rows_of_the_current_tables()
     {
+        var all = AllListedRows();
+        all.Should().OnlyContain(r => r.StartsWith("data_link:", StringComparison.Ordinal) || r.StartsWith("link_mux:", StringComparison.Ordinal));
         var rows = ListedRows();
         rows.Should().HaveCount(42);
-        rows.Should().OnlyContain(r => r.StartsWith("data_link:", StringComparison.Ordinal));
         AllKeys(Coverage.DataLink).Should().Contain(rows);
+        var lm = all.Where(r => r.StartsWith("link_mux:", StringComparison.Ordinal)).ToList();
+        lm.Should().HaveCount(13);
+        AllKeys("link_mux").Should().Contain(lm);
+    }
+
+    [Fact]
+    public void The_LM_accounting_holds_when_exactly_the_listed_rows_are_unfired()
+    {
+        // packet-net/ax25sdl#158 PR 4: the Link Multiplexer's rows are accounted like the Data Link's.
+        const string lm = "link_mux";
+        var all = AllKeys(lm);
+        all.Should().HaveCount(40);
+        var listed = AllListedRows().Where(r => r.StartsWith(lm + ":", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        IReadOnlySet<string> Recorded(IEnumerable<string> keys) => keys.Select(k => k[(lm.Length + 1)..]).ToHashSet(StringComparer.Ordinal);
+        var exact = Coverage.NeverFired(CurrentDir, lm, [(Recorded(all.Where(k => !listed.Contains(k))), None)]);
+        var (ok, text) = Coverage.CheckExpectedUnfired(CurrentDir, lm, UnfiredList, exact);
+        ok.Should().BeTrue(text);
+        text.Should().StartWith("Accounting: 27 of 40 rows fired, 13 not fired");
+        var everything = Coverage.NeverFired(CurrentDir, lm, [(Recorded(all), None)]);
+        (ok, text) = Coverage.CheckExpectedUnfired(CurrentDir, lm, UnfiredList, everything);
+        ok.Should().BeFalse();
+        text.Should().Contain("listed as not fired but fired: ");
     }
 
     [Fact]
