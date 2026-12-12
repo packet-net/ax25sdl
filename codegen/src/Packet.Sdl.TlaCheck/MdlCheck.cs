@@ -106,7 +106,7 @@ public static class MdlCheck
         Add("mdl-133-frmr-ready", "#133", MdlTables.Current, o => o with { RequestsA = 0, InjectAt = "A", Inject = MdlInject.FrmrOther }, Fails("UndrawnInput", Station.A, 1));
         Add("mdl-133-frmr-ignored", "#133", MdlTables.Current, o => o with { RequestsA = 0, InjectAt = "A", Inject = MdlInject.FrmrOther, UndrawnIgnore = true }, Clean(2));
         Add("mdl-frmr-xid", "C5.2 FRMR leg", MdlTables.Current, o => o with { InjectAt = "A", Inject = MdlInject.FrmrXid }, Fails("NoMdlError", Station.A, 2));
-        Add("mdl-frmr-xid-timer", "#133", MdlTables.Current, o => o with { InjectAt = "A", Inject = MdlInject.FrmrXid, Checks = noError }, Fails("UndrawnInput", Station.A, 5));
+        Add("mdl-frmr-xid-timer", "#128 point 2", MdlTables.Current, o => o with { InjectAt = "A", Inject = MdlInject.FrmrXid, Checks = noError }, Fails("UndrawnInput", Station.A, 5));
         Add("mdl-frmr-other-ignored", "#133", MdlTables.Current, o => o with { InjectAt = "A", Inject = MdlInject.FrmrOther, UndrawnIgnore = true, Checks = noError }, Clean(12));
         // NoMdlError on the FRMR arm that does not reject the XID: the first error is the unexpected answer (B), not the FRMR arm.
         Add("mdl-frmr-other", "NoMdlError", MdlTables.Current, o => o with { InjectAt = "A", Inject = MdlInject.FrmrOther, UndrawnIgnore = true }, Fails("NoMdlError", Station.A, 4));

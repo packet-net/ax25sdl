@@ -284,16 +284,21 @@ copy('spec/json', F + '/tables-47-reverted'); edit(F + '/tables-47-reverted/time
 
 ## Management Data Link fixtures (packet-net/ax25sdl#158 PR 2)
 
-Six copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at b1ebde5), each with one Management Data Link arm broken, so that every rule of the MDL pair that counts something as clean has a row both tools must catch (`MdlCheck.cs`; `docs/tla.md`, "The Management Data Link"). Every edited row carries a `notes` field starting `SEEDED DEFECT`, except in `tables-mdl-xid-arm-deleted`, whose edit deletes rows.
+Eleven copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at b1ebde5), each with one Management Data Link arm broken (the last five added in review), so that every rule of the MDL pair that counts something as clean has a row both tools must catch (`MdlCheck.cs`; `docs/tla.md`, "The Management Data Link"). Every edited row carries a `notes` field starting `SEEDED DEFECT`, except in `tables-mdl-xid-arm-deleted`, whose edit deletes rows.
 
 | Fixture | Edit | Scenario (`TlaCheck` row) | What fires, in both tools |
 | --- | --- | --- | --- |
-| `tables-mdl-agree-broken` | In `n1_negotiation_subroutines.g.json`, Complete N1 Notification's accepting path `t01_complete_n1_notification_yes_yes` sets the default (`Set Receive N1 to Default`) instead of accepting the response. | `mdl-seeded-agree`: A negotiates once, clean channel (`mdl-base` on the real tables, clean, 4 states) | Agreement at A, 3 steps |
+| `tables-mdl-agree-broken` | In `n1_negotiation_subroutines.g.json`, Complete N1 Notification's accepting path `t01_complete_n1_notification_yes_yes` sets the default (`Set Receive N1 to Default`) instead of accepting the response. | `mdl-seeded-agree`: A negotiates once, B states limits below the default (`mdl-low-limit` on the real tables, clean, 4 states) | Agreement at A, 3 steps |
 | `tables-mdl-retry-unbounded` | In `negotiating.g.json`, `t02_tm201_expiry_no` loses `RC := RC + 1`: the retries never reach NM201. | `mdl-seeded-retry`: two drops, NM201 = 1, property 4 off (`mdl-loss`, clean, 14 states) | Termination at A, 5 steps |
 | `tables-mdl-xid-arm-deleted` | In `ready.g.json`, both XID command arms (`t02_xid_command_received_yes` and `_no`) are deleted. | `mdl-seeded-xid-lost`: `mdl-base` with the ignore option; `mdl-seeded-xid-undrawn`: without it (both clean on the real tables, 4 states) | XidLost at B, 2 steps; UndrawnInput at B, 2 steps |
 | `tables-mdl-spurious-error` | In `ready.g.json`, `t02_xid_command_received_yes` also reports `MDL_ERROR_indicate_A` after its response. | `mdl-seeded-error` (`mdl-base`) | NoMdlError at B, 2 steps |
 | `tables-mdl-unasked-change` | In `optional_functions_subroutines.g.json`, OF Negotiation Response's no-field path `t07_of_negotiation_response_no` sets modulo 128 (`Set Extended`). | `mdl-seeded-unasked`: both at Set Version 2.0 values, A requests neither COP nor OF (`mdl-158-keep`, clean, 4 states) | KeepUnasked at B, 2 steps |
 | `tables-mdl-timer-unstarted` | In `ready.g.json`, `t01_mdl_negotiate_request` loses `Start TM201`: a lost XID command is never retried. | `mdl-seeded-deadlock`: one drop, property 4 off (clean on the real tables, 10 states) | Deadlock, 2 steps |
+| `tables-mdl-retry-livelock` | In `negotiating.g.json`, `t02_tm201_expiry_yes` becomes `Start TM201` and stays in Negotiating: past NM201 the episode waits for ever without retransmitting. | `mdl-seeded-livelock`: two drops, NM201 = 1, property 4 off (`mdl-loss`, clean, 14 states) | Termination at A, 6 steps (the expiry bound) |
+| `tables-mdl-refusal-kept` | In `n1_negotiation_subroutines.g.json`, N1 Notification Response's refusal path `t02_n1_notification_response_yes_no` loses `Set Transmit N1 to Default`. | `mdl-seeded-refusal-kept`: B refuses N1 (`mdl-refuse-n1`, clean, 4 states) | Agreement at B, 2 steps |
+| `tables-mdl-refusal-accepts` | In `window_negotiation_subroutines.g.json`, Window Notification Response's refusal path `t02_window_notification_response_yes_no` accepts the stated k (`Accept Transmit k From XID Command`). | `mdl-seeded-refusal-accepts`: B refuses k (`mdl-refuse-k`, clean, 4 states) | Agreement at B, 2 steps |
+| `tables-mdl-confirm-removed` | In `negotiating.g.json`, `t04_xid_response_received_yes` loses `MDL_NEGOTIATE_confirm`. | `mdl-seeded-confirm` (`mdl-base`) | Deadlock, 3 steps (the answer rule) |
+| `tables-mdl-frmr-other-error` | In `negotiating.g.json`, `t05_frmr_response_received_no` reports `MDL_ERROR_indicate_E`. | `mdl-seeded-frmr-other`: FRMR not rejecting the XID, ignore option (`mdl-frmr-other`: NoMdlError at A, 4 steps, the unexpected answer after it) | NoMdlError at A, 2 steps |
 
 They are made by this script, run from the repository root as `python3 -I script.py .`:
 
@@ -361,5 +366,42 @@ def unstarted(d):
     t['actions'] = [a for a in t['actions'] if a['verb'] != 'Start TM201']
     t['notes'] = NOTE + 'Start TM201 removed, so a lost XID command is never retried.'
 edit(os.path.join(copy('tables-mdl-timer-unstarted'), 'ready.g.json'), unstarted)
+
+# Termination (review of #160): the giving-up TM201 arm restarts TM201 and stays in Negotiating, with no retransmission.
+def livelock(d):
+    t = trans(d, 't02_tm201_expiry_yes')
+    t['actions'] = [{'verb': 'Start TM201', 'kind': 'processing'}]
+    t['next'] = 'Negotiating'
+    t['notes'] = NOTE + 'past NM201 the arm restarts TM201 and keeps negotiating, so the episode never returns to Ready.'
+edit(os.path.join(copy('tables-mdl-retry-livelock'), 'negotiating.g.json'), livelock)
+
+# Agreement, refusal: N1 Notification Response's refusal path keeps the current value.
+def refusal_kept(d):
+    p = path_of(d, 'N1_Notification_Response', 't02_n1_notification_response_yes_no')
+    p['actions'] = [a for a in p['actions'] if a['verb'] != 'Set Transmit N1 to Default']
+    p['notes'] = NOTE + 'the refusal path no longer falls back to the default.'
+edit(os.path.join(copy('tables-mdl-refusal-kept'), 'n1_negotiation_subroutines.g.json'), refusal_kept)
+
+# Agreement, refusal: Window Notification Response's refusal path accepts the value anyway.
+def refusal_accepts(d):
+    p = path_of(d, 'Window_Notification_Response', 't02_window_notification_response_yes_no')
+    for a in p['actions']:
+        if a['verb'] == 'Set Transmit k to Default': a['verb'] = 'Accept Transmit k From XID Command'
+    p['notes'] = NOTE + 'the refusal path accepts the stated k anyway.'
+edit(os.path.join(copy('tables-mdl-refusal-accepts'), 'window_negotiation_subroutines.g.json'), refusal_accepts)
+
+# The answer rule: a completed negotiation is never confirmed.
+def confirm_removed(d):
+    t = trans(d, 't04_xid_response_received_yes')
+    t['actions'] = [a for a in t['actions'] if a['verb'] != 'MDL_NEGOTIATE_confirm']
+    t['notes'] = NOTE + 'MDL_NEGOTIATE_confirm removed, so layer 3 never hears back.'
+edit(os.path.join(copy('tables-mdl-confirm-removed'), 'negotiating.g.json'), confirm_removed)
+
+# NoMdlError on the FRMR arm that does not reject an XID.
+def frmr_other_error(d):
+    t = trans(d, 't05_frmr_response_received_no')
+    t['actions'] = [{'verb': 'MDL_ERROR_indicate_E', 'kind': 'signal_upper'}]
+    t['notes'] = NOTE + 'an FRMR that does not reject the XID reports MDL-ERROR (E).'
+edit(os.path.join(copy('tables-mdl-frmr-other-error'), 'negotiating.g.json'), frmr_other_error)
 print('ok')
 ```
