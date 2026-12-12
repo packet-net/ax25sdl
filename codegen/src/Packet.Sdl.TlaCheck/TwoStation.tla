@@ -217,7 +217,7 @@ LmPrim(k, f) == [k |-> k, f |-> f]
 LmNoPrim == LmPrim("", NoFrm)
 LmFromDl(k) == k \in {"LM_DATA_request", "LM_SEIZE_request", "LM_RELEASE_request", "LM_EXPEDITED_DATA_request"}
 LmAllOther == "all_other_primitives__from_upper_layer"
-LmMax == 64
+LmMax == 16
 
 \* A station's LM and its physical layer (LinkMultiplexer's state): Idle, the
 \* Current, Awaiting and Served Queues, Current DL set, the Data Link on the

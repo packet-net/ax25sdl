@@ -564,12 +564,19 @@ if (lmRuns.Count > 0 && !gridMode)
 var lmOk = true;
 if (lmEquiv)
 {
+    // A verdict that differs must be one Scenarios.LmEquivalenceDifferences
+    // explains, and every row it lists that ran must still differ.
+    var known = Scenarios.LmEquivalenceDifferences;
+    var unexplained = lmDiffs.Where(kv => kv.Value.Verdict && !known.ContainsKey(kv.Key)).Select(kv => kv.Key).Order(StringComparer.Ordinal).ToList();
+    var stale = scenarios.Select(s => s.Name).Where(n => known.ContainsKey(n) && !(lmDiffs.TryGetValue(n, out var d) && d.Verdict)).Order(StringComparer.Ordinal).ToList();
     var verdicts = lmDiffs.Count(kv => kv.Value.Verdict);
     Console.WriteLine($"Link Multiplexer equivalence: {scenarios.Count} row(s) run with each station's LM in place of the seize stub (pinned readings, a physical layer that always grants at once); "
-        + (verdicts == 0 ? "every explorer verdict and station is the same as with the stub." : $"{verdicts} verdict(s) differ.")
-        + (lmDiffs.IsEmpty ? "" : " What else differs, row by row:"));
-    foreach (var (name, diff) in lmDiffs.OrderBy(kv => kv.Key, StringComparer.Ordinal)) Console.WriteLine($"  {name}: {(diff.Verdict ? "VERDICT " : "")}{diff.Text}");
-    lmOk = verdicts == 0;
+        + (verdicts == 0 ? "every explorer verdict and station is the same as with the stub." : $"{verdicts} verdict(s) differ, {verdicts - unexplained.Count} of them explained (Scenarios.LmEquivalenceDifferences).")
+        + (lmDiffs.IsEmpty ? "" : " What differs, row by row:"));
+    foreach (var (name, diff) in lmDiffs.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        Console.WriteLine($"  {name}: {(diff.Verdict ? (known.TryGetValue(name, out var why) ? "VERDICT (explained: " + why + ") " : "VERDICT (UNEXPLAINED) ") : "")}{diff.Text}");
+    foreach (var name in stale) Console.WriteLine($"  {name}: listed in Scenarios.LmEquivalenceDifferences, but its verdict no longer differs");
+    lmOk = unexplained.Count == 0 && stale.Count == 0;
 }
 var idleOk = true;
 if (mdlIdle)

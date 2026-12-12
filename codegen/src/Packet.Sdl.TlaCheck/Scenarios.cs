@@ -1074,6 +1074,19 @@ public static class Scenarios
     }
 
     /// <summary>
+    /// The calibration rows whose verdict differs with the Link Multiplexer in
+    /// place of the seize stub (TlaCheck --lm-equiv), each with what differs
+    /// and why. A listed row that no longer differs fails the check, so the
+    /// list cannot rot.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> LmEquivalenceDifferences = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["busy-a-enq"] = "BusyIndication at A with the LM, clean with the stub: the LM confirms every turn, so A's T1 poll's turn gives A an LM-SEIZE Confirm "
+            + "it did not ask for; figc4.5's RR response arm has set Acknowledge Pending with no LM-SEIZE Request, and A, now busy, takes the confirm through "
+            + "Enquiry Response (F = 0), whose F = 0 path sends RR past the own-receiver-busy test: ax25spec#171's delayed acknowledgement, which the stub never reached",
+    };
+
+    /// <summary>
     /// The rows with each station's Link Multiplexer between its Data Link and
     /// an abstract physical layer (packet-net/ax25sdl#158 PR 4;
     /// docs/mdl-lm-policies.md, "The Link Multiplexer"), mirrored in

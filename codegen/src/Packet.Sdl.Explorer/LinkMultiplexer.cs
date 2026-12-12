@@ -45,7 +45,7 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
     public const string Machine = "link_mux";
 
     /// <summary>The most dispatches one run may take before it is a livelock.</summary>
-    public const int MaxDispatches = 64;
+    public const int MaxDispatches = 16;
 
     private const string AllOther = "all_other_primitives__from_upper_layer";
 
