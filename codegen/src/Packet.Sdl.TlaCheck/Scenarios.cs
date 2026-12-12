@@ -88,6 +88,8 @@ public enum TableSetKind
     MdlDlKReset,
     /// <summary>fixtures/tables-mdl-dl-responder-normal (PR 3): OF Negotiation Response selects modulo 8 although both can do 128.</summary>
     MdlDlResponderNormal,
+    /// <summary>fixtures/tables-mdl-dl-t3-k8 (PR 3 review): Connected's T3 expiry ends with k := 8.</summary>
+    MdlDlT3K8,
 }
 
 /// <summary>
@@ -1004,6 +1006,17 @@ public static class Scenarios
         Add("mdl-dl-after-ua-v20", "v2.0 peer", TableSetKind.Current, o => AfterUa(o, c with { PeerXid = PeerXid.Frmr }) with { Peer = PeerKind.V20Frmr }, Clean(8, "the SABM fallback never negotiates"));
         Add("mdl-dl-after-ua-srej-refused", "#113 control", TableSetKind.Current, o => AfterUa(o, c with { CapsB = "SREJ_acceptable=f", Checks = MdlChecks.CoupledDefault | MdlChecks.SettingsFixed }), Clean(5));
         Add("mdl-dl-low-k", "k fed", TableSetKind.Current, o => AfterUa(o, c with { LowLimitAt = "B" }), Clean(5));
+        // A one-sided exchange (review): B answers, both answers are lost, A gives up (MDL-ERROR C).
+        Add("mdl-dl-one-sided", "property 1, one-sided", TableSetKind.Current, o => AfterUa(o, c with { CapsB = "SREJ_acceptable=f", Checks = noError }) with { Srej = true, Budget = 2, Faults = FaultKinds.Drop },
+            Fails(Invariants.Agreement, Station.A, 7));
+        Add("mdl-dl-one-sided-modulus", "property 1, one-sided", TableSetKind.Current, o => AfterUa(o, c with { CapsB = "modulo_128_acceptable=f", Checks = noError & ~MdlChecks.ModulusFixed }) with { Srej = true, Budget = 2, Faults = FaultKinds.Drop },
+            Fails(Invariants.Agreement, Station.A, 7));
+        // Data in flight while the XID is answered (review; ax25 msgs 192, 196).
+        Add("mdl-dl-data-low-k", "frames in flight", TableSetKind.Current, o => AfterUa(o, c with { LowLimitAt = "B" }) with { FramesAb = 2, DataAfterConfirm = true },
+            Fails(Invariants.SequenceSanity, Station.A, 8, "two frames outstanding when k drops to 1"));
+        Add("mdl-dl-data-modulus-8", "frames in flight", TableSetKind.Current, o => AfterUa(o, c with { CapsB = "modulo_128_acceptable=f" }) with { FramesAb = 2, DataAfterConfirm = true },
+            Fails(Invariants.ModulusFixed, Station.B, 3));
+        Add("mdl-dl-t3-low-k", "property 1 control", TableSetKind.Current, o => AfterUa(o, c with { LowLimitAt = "B" }) with { T3 = true }, Clean(12));
         Add("mdl-dl-modulus-8", "property 5", TableSetKind.Current, o => AfterUa(o, c with { CapsB = "modulo_128_acceptable=f" }), Fails(Invariants.ModulusFixed, Station.B, 3));
 
         // ax25spec#160: XID frames as figc3.4 routes them, to the Data Link.
@@ -1038,8 +1051,9 @@ public static class Scenarios
 
         // Seeded broken tables: each new rule caught in both tools.
         Add("mdl-dl-seeded-link-agree", "seeded", TableSetKind.MdlDlSrejDropped, o => BeforeSabme(o) with { FramesAb = 1, DataAfterConfirm = true }, Fails(Invariants.Agreement, Station.B, 7));
-        Add("mdl-dl-seeded-settings", "seeded", TableSetKind.MdlDlKReset, o => BeforeSabme(o, c with { Checks = MdlChecks.CoupledDefault | MdlChecks.SettingsFixed }) with { FramesAb = 1, DataAfterConfirm = true },
+        Add("mdl-dl-seeded-settings", "seeded", TableSetKind.MdlDlKReset, o => BeforeSabme(o, c with { Checks = (MdlChecks.CoupledDefault & ~MdlChecks.Agreement) | MdlChecks.SettingsFixed }) with { FramesAb = 1, DataAfterConfirm = true },
             Fails(Invariants.SettingsFixed, Station.B, 7));
+        Add("mdl-dl-seeded-t3-k8", "seeded", TableSetKind.MdlDlT3K8, o => AfterUa(o, c with { LowLimitAt = "B" }) with { T3 = true }, Fails(Invariants.Agreement, Station.A, 5));
         Add("mdl-dl-seeded-modulus", "seeded", TableSetKind.MdlDlResponderNormal, o => AfterUa(o), Fails(Invariants.ModulusFixed, Station.B, 3));
         Add("mdl-dl-seeded-xid-lost", "seeded", TableSetKind.MdlXidArmDeleted, o => AfterUa(o, c with { UndrawnIgnore = true }), Fails(Invariants.XidLost, Station.B, 3));
         Add("mdl-dl-seeded-xid-undrawn", "seeded", TableSetKind.MdlXidArmDeleted, o => AfterUa(o), Fails(Invariants.UndrawnInput, Station.B, 3));

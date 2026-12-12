@@ -111,6 +111,11 @@ public sealed partial class Stepper
         {
             MdlArms = c.Arms,
         };
+        // The Data Link the MDL wrote must still be sane (a window that shrinks
+        // below what is outstanding, a modulus below V(s)): the state invariant
+        // TwoStation.tla checks on every state, after the step's own checks.
+        if (violation is null && On(Invariants.SequenceSanity))
+            violation = SequenceSanityCheck(st, c.Dl);
         var outcome = new StepOutcome(next, record, violation);
 
         // Negotiation before SABME: once A's MDL has answered its layer 3, the
@@ -325,13 +330,12 @@ public sealed partial class Stepper
                     return o with { Violation = new Violation(Invariants.ModulusFixed, x, $"station {x}'s modulus went from {Inv(pre.Modulo)} to {Inv(post.Modulo)} while its link stayed up ({pre.State} to {post.State})") };
             }
         }
-        // Agreement over the life of the link: once both ends have completed an
-        // exchange on it, while both are up, their Data Links run the same
-        // modulus and reject mode.
-        if (MdlOn(MdlChecks.Agreement) && next.AgreedA is not null && next.AgreedB is not null
-            && IsDataState(next.A.State) && IsDataState(next.B.State)
-            && (next.A.Modulo != next.B.Modulo || next.A.SrejEnabled != next.B.SrejEnabled))
-            return o with { Violation = new Violation(Invariants.Agreement, move.Station, $"both links are up after an exchange, but A runs {Settings(next.A)} and B runs {Settings(next.B)}") };
+        // Agreement over the life of the link: once either end has completed an
+        // exchange on it and neither MDL is still negotiating, while both are
+        // up, their Data Links run the same modulus and reject mode, and each
+        // runs a k and N2 within the limit its peer stated.
+        if (MdlOn(MdlChecks.Agreement) && LinkDisagreement(next) is { } why)
+            return o with { Violation = new Violation(Invariants.Agreement, move.Station, why) };
         if (MdlOn(MdlChecks.SettingsFixed))
         {
             foreach (var x in stations)
@@ -341,5 +345,29 @@ public sealed partial class Stepper
             }
         }
         return o;
+    }
+
+    /// <summary>
+    /// Agreement over the life of the link (null when it holds or does not
+    /// apply): some end has completed an exchange (a one-sided one counts: an
+    /// initiator that gave up after its peer answered), both MDLs are at rest
+    /// (Ready, nothing held, no request pending), both Data Links are up, and
+    /// then they must run the same modulus and reject mode, and each a k and N2
+    /// within the limit its peer last stated (the peer's receive view).
+    /// </summary>
+    private string? LinkDisagreement(SystemState s)
+    {
+        if (s.MdlA is not { } ma || s.MdlB is not { } mb) return null;
+        if (s.AgreedA is null && s.AgreedB is null) return null;
+        if (ma.State != "Ready" || mb.State != "Ready" || ma.HeldInputs.Count > 0 || mb.HeldInputs.Count > 0 || s.MdlPendA || s.MdlPendB) return null;
+        if (!IsDataState(s.A.State) || !IsDataState(s.B.State)) return null;
+        if (s.A.Modulo != s.B.Modulo || s.A.SrejEnabled != s.B.SrejEnabled)
+            return $"the link is up after an exchange, but A runs {Settings(s.A)} and B runs {Settings(s.B)}";
+        foreach (var (who, dl, peer) in new[] { ("A", s.A, mb), ("B", s.B, ma) })
+        {
+            if (dl.K > KOf(peer.Views.RxK)) return $"{who} runs k = {Inv(dl.K)}, above the limit its peer stated";
+            if (dl.N2 > N2Of(peer.Views.RxN2)) return $"{who} runs N2 = {Inv(dl.N2)}, above the limit its peer stated";
+        }
+        return null;
     }
 }

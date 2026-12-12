@@ -265,6 +265,7 @@ string Dir(TableSetKind t) => t switch
     TableSetKind.MdlConfirmRemoved => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-confirm-removed"),
     TableSetKind.MdlDlSrejDropped => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-dl-srej-dropped"),
     TableSetKind.MdlDlKReset => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-dl-k-reset"),
+    TableSetKind.MdlDlT3K8 => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-dl-t3-k8"),
     TableSetKind.MdlDlResponderNormal => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-dl-responder-normal"),
     _ => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-livelock"),
 };
@@ -764,6 +765,14 @@ Row Compare(Scenario s)
             if (first >= 0) why.Add($"step {first + 1}: transition {exTids[first]} vs {tids[first]}");
         }
     }
+    // As drawn, every after-UA row on the table-driven peer must reach the
+    // MDL: figc4.6's MDL-NEGOTIATE Request fires in both tools.
+    if (o.Mdl is { Timing: MdlTiming.AfterUa } && o.Seed == SeedKind.AwaitingV22Connection && o.Peer == PeerKind.Tables && capped.Length == 0)
+    {
+        const string asked = Stepper.MdlArmPrefix + "Ready/t01_mdl_negotiate_request";
+        if (!exFired.Contains(asked)) why.Add("the explorer never asks the MDL to negotiate");
+        if (!tlcArms.Contains(asked)) why.Add("TLC never asks the MDL to negotiate");
+    }
     // The row's own expectation, against the explorer's verdict (where the
     // tools disagree the row fails anyway; on a liveness row the explorer's
     // length is the one the expectation states, TLC's lasso differs).
@@ -850,6 +859,7 @@ static string Tables(TableSetKind t) => t switch
     TableSetKind.MdlConfirmRemoved => "seeded mdl-confirm-removed",
     TableSetKind.MdlDlSrejDropped => "seeded mdl-dl-srej-dropped",
     TableSetKind.MdlDlKReset => "seeded mdl-dl-k-reset",
+    TableSetKind.MdlDlT3K8 => "seeded mdl-dl-t3-k8",
     TableSetKind.MdlDlResponderNormal => "seeded mdl-dl-responder-normal",
     _ => "seeded livelock",
 };

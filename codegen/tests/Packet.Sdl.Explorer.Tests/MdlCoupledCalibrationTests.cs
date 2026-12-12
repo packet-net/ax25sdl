@@ -35,6 +35,11 @@ public class MdlCoupledCalibrationTests(ITestOutputHelper output)
         ("mdl-dl-after-ua-v20", "", o => AfterUa(o, C with { PeerXid = PeerXid.Frmr }) with { Peer = PeerKind.V20Frmr }, "clean", null, null, 8),
         ("mdl-dl-after-ua-srej-refused", "", o => AfterUa(o, C with { CapsB = "SREJ_acceptable=f", Checks = MdlChecks.CoupledDefault | MdlChecks.SettingsFixed }), "clean", null, null, 5),
         ("mdl-dl-low-k", "", o => AfterUa(o, C with { LowLimitAt = "B" }), "clean", null, null, 5),
+        ("mdl-dl-one-sided", "", o => AfterUa(o, C with { CapsB = "SREJ_acceptable=f", Checks = NoError }) with { Srej = true, Budget = 2, Faults = FaultKinds.Drop }, "Agreement", Station.A, 7, null),
+        ("mdl-dl-one-sided-modulus", "", o => AfterUa(o, C with { CapsB = "modulo_128_acceptable=f", Checks = NoError & ~MdlChecks.ModulusFixed }) with { Srej = true, Budget = 2, Faults = FaultKinds.Drop }, "Agreement", Station.A, 7, null),
+        ("mdl-dl-data-low-k", "", o => AfterUa(o, C with { LowLimitAt = "B" }) with { FramesAb = 2, DataAfterConfirm = true }, "SequenceSanity", Station.A, 8, null),
+        ("mdl-dl-data-modulus-8", "", o => AfterUa(o, C with { CapsB = "modulo_128_acceptable=f" }) with { FramesAb = 2, DataAfterConfirm = true }, "ModulusFixed", Station.B, 3, null),
+        ("mdl-dl-t3-low-k", "", o => AfterUa(o, C with { LowLimitAt = "B" }) with { T3 = true }, "clean", null, null, 12),
         ("mdl-dl-modulus-8", "", o => AfterUa(o, C with { CapsB = "modulo_128_acceptable=f" }), "ModulusFixed", Station.B, 3, null),
         ("mdl-dl-160-as-drawn", "", o => AfterUa(o, C with { Routing = XidRouting.AsDrawn }), "XidLost", Station.B, 3, null),
         ("mdl-dl-160-as-drawn-follow", "", o => AfterUa(o, C with { Routing = XidRouting.AsDrawn, Checks = MdlChecks.CoupledDefault & ~MdlChecks.XidLost }), "MachineError", Station.B, 3, null),
@@ -54,7 +59,8 @@ public class MdlCoupledCalibrationTests(ITestOutputHelper output)
         ("mdl-dl-before-sabme-v20-ignore-error", "", o => BeforeSabme(o, C with { PeerXid = PeerXid.Ignore }) with { Peer = PeerKind.V20Frmr }, "NoMdlError", Station.A, 4, null),
         ("mdl-dl-before-sabme-v20-dm", "", o => BeforeSabme(o, C with { PeerXid = PeerXid.Dm, Checks = NoError }) with { Peer = PeerKind.V20Dm }, "Deadlock", null, 8, null),
         ("mdl-dl-seeded-link-agree", "tables-mdl-dl-srej-dropped", o => BeforeSabme(o) with { FramesAb = 1, DataAfterConfirm = true }, "Agreement", Station.B, 7, null),
-        ("mdl-dl-seeded-settings", "tables-mdl-dl-k-reset", o => BeforeSabme(o, C with { Checks = MdlChecks.CoupledDefault | MdlChecks.SettingsFixed }) with { FramesAb = 1, DataAfterConfirm = true }, "SettingsFixed", Station.B, 7, null),
+        ("mdl-dl-seeded-settings", "tables-mdl-dl-k-reset", o => BeforeSabme(o, C with { Checks = (MdlChecks.CoupledDefault & ~MdlChecks.Agreement) | MdlChecks.SettingsFixed }) with { FramesAb = 1, DataAfterConfirm = true }, "SettingsFixed", Station.B, 7, null),
+        ("mdl-dl-seeded-t3-k8", "tables-mdl-dl-t3-k8", o => AfterUa(o, C with { LowLimitAt = "B" }) with { T3 = true }, "Agreement", Station.A, 5, null),
         ("mdl-dl-seeded-modulus", "tables-mdl-dl-responder-normal", o => AfterUa(o), "ModulusFixed", Station.B, 3, null),
         ("mdl-dl-seeded-xid-lost", "tables-mdl-xid-arm-deleted", o => AfterUa(o, C with { UndrawnIgnore = true }), "XidLost", Station.B, 3, null),
         ("mdl-dl-seeded-xid-undrawn", "tables-mdl-xid-arm-deleted", o => AfterUa(o), "UndrawnInput", Station.B, 3, null),
@@ -95,7 +101,7 @@ public class MdlCoupledCalibrationTests(ITestOutputHelper output)
     {
         var names = Rows.Select(r => r.Name).ToList();
         names.Should().OnlyHaveUniqueItems();
-        names.Should().HaveCount(32);
+        names.Should().HaveCount(38);
     }
 
     [Fact]
@@ -103,6 +109,19 @@ public class MdlCoupledCalibrationTests(ITestOutputHelper output)
     {
         foreach (var kind in new[] { "Agreement", "Termination", "XidLost", "NoMdlError", "ModulusFixed", "SettingsFixed", "UndrawnInput", "MachineError", "Deadlock" })
             Rows.Should().Contain(r => r.Kind == kind, $"{kind} needs a failing row");
+    }
+
+    [Fact]
+    public void Every_after_UA_row_on_the_table_driven_peer_asks_the_MDL()
+    {
+        // With MDL-NEGOTIATE Request removed from figc4.6's UA arms every after-UA row would
+        // still be clean; this pins that negotiation happens (TlaCheck checks TLC's side).
+        foreach (var r in Rows)
+        {
+            var o = r.With(new ExplorerOptions { TablesDir = Dir(r.Fixture) });
+            if (o.Mdl is not { Timing: MdlTiming.AfterUa } || o.Seed != SeedKind.AwaitingV22Connection || o.Peer != PeerKind.Tables) continue;
+            Explorer.Run(o).FiredTransitions.Should().Contain(Stepper.MdlArmPrefix + "Ready/t01_mdl_negotiate_request", r.Name);
+        }
     }
 
     [Fact]

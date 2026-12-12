@@ -148,12 +148,12 @@ public sealed partial class Stepper
         if (o.K is < 1 or > 7) throw new ArgumentException("k must be 1..7 at modulo 8", nameof(options));
         if (o.Modulo128B && (o.Seed != SeedKind.Disconnected || o.Peer != PeerKind.Tables))
             throw new ArgumentException("seeding B at modulo 128 is for the Disconnected seed with the table-driven peer only", nameof(options));
-        if (o.DataAfterConfirm && o.Seed != SeedKind.Disconnected)
-            throw new ArgumentException("data after the connect confirm is for the Disconnected seed only (the other seeds never report a connect to layer 3)", nameof(options));
+        if (o.DataAfterConfirm && o.Seed is not (SeedKind.Disconnected or SeedKind.AwaitingV22Connection))
+            throw new ArgumentException("data after the connect confirm is for the Disconnected and awaiting-v22 seeds only (the connected seed never reports a connect to layer 3)", nameof(options));
         if (o.Seed == SeedKind.Disconnected && o.FramesBa > 0 && !o.DataAfterConfirm)
             throw new ArgumentException("the Disconnected seed supports A-to-B data only (B has no DL_DATA_request arm while Disconnected)", nameof(options));
-        if (o.Seed == SeedKind.AwaitingV22Connection && (o.FramesAb > 0 || o.FramesBa > 0))
-            throw new ArgumentException("the AwaitingV22Connection seed is a connect-phase seed: no data (figc4.6 discards DL_DATA_request while layer 3 initiated)", nameof(options));
+        if (o.Seed == SeedKind.AwaitingV22Connection && !o.DataAfterConfirm && (o.FramesAb > 0 || o.FramesBa > 0))
+            throw new ArgumentException("the AwaitingV22Connection seed takes data only after the confirm (figc4.6 discards DL_DATA_request while layer 3 initiated): use --data-after-confirm", nameof(options));
         if (o.Peer != PeerKind.Tables && o.Seed == SeedKind.Connected)
             throw new ArgumentException("the v2.0 stub peer is for the connect-phase seeds only (--seed disconnected or awaiting-v22)", nameof(options));
         if (o.Peer != PeerKind.Tables && (o.FramesAb > 0 || o.FramesBa > 0))

@@ -872,9 +872,17 @@ CoupledChecks(r, move, s, f) ==
                   IF x \in sts /\ r.sys.agreed[x] # <<>> /\ sys.m[x].st # "Disconnected" /\ r.sys.m[x].st = "Disconnected" THEN <<>> ELSE r.sys.agreed[x]]]
         MF(x) == /\ x \in sts /\ sys.m[x].st \in DataStates /\ S2.m[x].st \in DataStates /\ sys.m[x].mod # S2.m[x].mod
                  /\ ~(x = s /\ move \in {"deliver", "duplicate"} /\ f.type \in {"SABM", "SABME"})
-        LA == /\ S2.agreed["A"] # <<>> /\ S2.agreed["B"] # <<>>
+        \* Stepper.LinkDisagreement: some end completed an exchange, both MDLs
+        \* at rest, both links up; then the same modulus and reject mode, and
+        \* each k and N2 within the peer's stated limit.
+        Rest(x) == S2.mdl[x].st = "Ready" /\ S2.mheld[x] = <<>> /\ ~S2.mpend[x]
+        Over(x) == S2.m[x].k > KOf(S2.mdl[Other(x)].v.rxk) \/ S2.m[x].n2 > N2Of(S2.mdl[Other(x)].v.rxn2)
+        LA == /\ ~StubB
+              /\ S2.agreed["A"] # <<>> \/ S2.agreed["B"] # <<>>
+              /\ Rest("A") /\ Rest("B")
               /\ S2.m["A"].st \in DataStates /\ S2.m["B"].st \in DataStates
-              /\ (S2.m["A"].mod # S2.m["B"].mod \/ S2.m["A"].srej # S2.m["B"].srej)
+              /\ \/ S2.m["A"].mod # S2.m["B"].mod \/ S2.m["A"].srej # S2.m["B"].srej
+                 \/ Over("A") \/ Over("B")
         SF(x) == x \in sts /\ S2.agreed[x] # <<>> /\ Settings(S2.m[x]) # S2.agreed[x]
         v == CASE r.viol # NoViol -> r.viol
                [] MdlOn("ModulusFixed") /\ MF("A") -> Viol("ModulusFixed", "A", "station A's modulus changed while its link stayed up")
