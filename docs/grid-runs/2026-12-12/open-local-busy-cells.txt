@@ -1,5 +1,5 @@
 # Three local-busy cells that did not finish. Stopped on 12 December 2026 by decision (see README.md).
 # Safety pass, distinct states explored with no violation found; the explorer's verdict on all three is the family's Deadlock.
-g-ab3-ba3-b1-k4-nosrej-drop@local-busy=both  # 3.47 billion states in the first run (checkpoint lost 5 Dec), then 1,976,802,760 in a rerun
-g-ab3-ba3-b1-k4-nosrej-dup@local-busy=both  # about 3.36 billion states (last checkpoint 10 Dec)
-g-ab3-ba3-b1-k4-nosrej-drop+dup@local-busy=both  # 5,402,727,275 states, 545.7 million still queued
+g-ab3-ba3-b1-k4-nosrej-drop@local-busy=both  # 3,470,000,000 states (approximately) in the first run (checkpoint lost 5 Dec), then 1,976,802,760 in a rerun
+g-ab3-ba3-b1-k4-nosrej-dup@local-busy=both  # about 3,360,000,000 states (last checkpoint 10 Dec)
+g-ab3-ba3-b1-k4-nosrej-drop+dup@local-busy=both  # 5,402,727,275 states, 545,700,000 still queued

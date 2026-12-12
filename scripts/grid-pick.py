@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pick one finished record per cell from raw TlaCheck --results files. Stdlib only.
 
-Usage: pick.py RAWDIR OUTDIR
+Usage: python3 scripts/grid-pick.py RAWDIR OUTDIR
 Writes OUTDIR/pick-<grid>.jsonl (lines copied byte for byte) and OUTDIR/coverage-<grid>.jsonl
 (the coverage-only records for cells whose picked record has a cut Coverage pass).
 """
@@ -41,6 +41,11 @@ def rank(r):
 
 def pick(cell):
     cands = [x for x in recs[cell] if not x[3].get("coverageOnly")]
+    for path, i, _, r in cands:
+        if (r.get("mode") != "lockstep" and r.get("done") and not r.get("timedOut") and not r.get("error")
+                and r.get("explorerKind") != r.get("tlcKind")
+                and r.get("explorerKind") not in ("timeout", "error") and r.get("tlcKind") not in ("timeout", "error")):
+            print(f"warning: verdicts differ ({r.get('explorerKind')} vs {r.get('tlcKind')}): {cell} in {path} line {i + 1}", file=sys.stderr)
     best = min(cands, key=lambda x: rank(x[3]), default=None)  # min keeps the first on ties
     return best if best and rank(best[3]) < 9 else None
 

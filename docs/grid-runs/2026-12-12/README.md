@@ -7,7 +7,7 @@ The inj-srej and local-busy grids and the 13 November leftovers, finished and me
 | `inj-srej-b01.jsonl` (`inject=both,inject-frame=srej-command`) | 384 | 384 agree |
 | `local-busy-b01.jsonl` (`local-busy=both`) | 381 of 384 | 336 agree; 45 capped by the explorer, with the same Deadlock in both tools |
 | `leftovers.jsonl` | 14 | all 14 agree |
-| `leftovers-lockstep.jsonl` | 1 | finished: differ, as in the 13 November lockstep grid |
+| `leftovers-lockstep.jsonl` | 1 | finished: differ, on the known D2 and D6 retransmission differences (`docs/tla-independent/differences.md`), like 239 cells of the 13 November lockstep grid |
 | `open-local-busy-cells.txt` | 3 | stopped unfinished, below |
 
 No disagreement and no finding in any finished cell.
@@ -32,8 +32,8 @@ Three local-busy cells (`g-ab3-ba3-b1-k4-nosrej-{drop,dup,drop+dup}`) were stopp
 
 ```
 python3 scripts/grid-pick.py docs/grid-runs/2026-11-14-raw OUT   # raw folder from the #133 branch
-TlaCheck --merge-coverage OUT/pick-inj-srej-b01.jsonl OUT/coverage-inj-srej-b01.jsonl inj-srej-b01.jsonl   # and the same for local-busy-b01
+dotnet run --project codegen/src/Packet.Sdl.TlaCheck -- --merge-coverage OUT/pick-inj-srej-b01.jsonl OUT/coverage-inj-srej-b01.jsonl docs/grid-runs/2026-12-12/inj-srej-b01.jsonl   # and the same for local-busy-b01
 python3 scripts/grid-tally.py docs/grid-runs/2026-11-14-raw docs/grid-runs/2026-12-12
 ```
 
-`grid-tally.py` checks that each cell is in its file once, every record is verbatim or merged, and prints the tally above. `grid-pick.py` also lists the unfinished cells of each grid.
+`grid-tally.py` checks that each cell is in its file once, local-busy plus the open cells make up the same 384 cells as inj-srej, the leftovers match the 13 November list, every record is verbatim or merged, and prints the tally above. `grid-pick.py` also lists the unfinished cells of each grid.
