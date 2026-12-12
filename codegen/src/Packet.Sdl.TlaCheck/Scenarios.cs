@@ -80,6 +80,8 @@ public enum TableSetKind
     MdlXidArmDeleted,
     /// <summary>fixtures/tables-mdl-retry-unbounded (PR 2): the MDL's retransmitting TM201 arm no longer counts.</summary>
     MdlRetryUnbounded,
+    /// <summary>fixtures/tables-mdl-confirm-removed (PR 2): a completed negotiation is never confirmed.</summary>
+    MdlConfirmRemoved,
     /// <summary>fixtures/tables-mdl-dl-srej-dropped (PR 3): every acknowledging I frame arm of Connected ends with Set Implicit Reject.</summary>
     MdlDlSrejDropped,
     /// <summary>fixtures/tables-mdl-dl-k-reset (PR 3): every acknowledging I frame arm of Connected ends with k := 8.</summary>
@@ -1041,6 +1043,7 @@ public static class Scenarios
         Add("mdl-dl-seeded-modulus", "seeded", TableSetKind.MdlDlResponderNormal, o => AfterUa(o), Fails(Invariants.ModulusFixed, Station.B, 3));
         Add("mdl-dl-seeded-xid-lost", "seeded", TableSetKind.MdlXidArmDeleted, o => AfterUa(o, c with { UndrawnIgnore = true }), Fails(Invariants.XidLost, Station.B, 3));
         Add("mdl-dl-seeded-xid-undrawn", "seeded", TableSetKind.MdlXidArmDeleted, o => AfterUa(o), Fails(Invariants.UndrawnInput, Station.B, 3));
+        Add("mdl-dl-seeded-confirm", "seeded", TableSetKind.MdlConfirmRemoved, o => AfterUa(o), Fails(Invariants.Deadlock, null, 4, "the MDL never comes to rest"));
         Add("mdl-dl-seeded-retry", "seeded", TableSetKind.MdlRetryUnbounded, o => BeforeSabme(o, c with { PeerXid = PeerXid.Ignore, Checks = noError }) with { Peer = PeerKind.V20Frmr },
             Fails(Invariants.Termination, Station.A, 4));
     }

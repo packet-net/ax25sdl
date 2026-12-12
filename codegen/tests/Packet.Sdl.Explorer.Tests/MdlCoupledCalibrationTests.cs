@@ -58,6 +58,7 @@ public class MdlCoupledCalibrationTests(ITestOutputHelper output)
         ("mdl-dl-seeded-modulus", "tables-mdl-dl-responder-normal", o => AfterUa(o), "ModulusFixed", Station.B, 3, null),
         ("mdl-dl-seeded-xid-lost", "tables-mdl-xid-arm-deleted", o => AfterUa(o, C with { UndrawnIgnore = true }), "XidLost", Station.B, 3, null),
         ("mdl-dl-seeded-xid-undrawn", "tables-mdl-xid-arm-deleted", o => AfterUa(o), "UndrawnInput", Station.B, 3, null),
+        ("mdl-dl-seeded-confirm", "tables-mdl-confirm-removed", o => AfterUa(o), "Deadlock", null, 4, null),
         ("mdl-dl-seeded-retry", "tables-mdl-retry-unbounded", o => BeforeSabme(o, C with { PeerXid = PeerXid.Ignore, Checks = NoError }) with { Peer = PeerKind.V20Frmr }, "Termination", Station.A, 4, null),
     ];
 
@@ -94,7 +95,7 @@ public class MdlCoupledCalibrationTests(ITestOutputHelper output)
     {
         var names = Rows.Select(r => r.Name).ToList();
         names.Should().OnlyHaveUniqueItems();
-        names.Should().HaveCount(31);
+        names.Should().HaveCount(32);
     }
 
     [Fact]
