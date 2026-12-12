@@ -29,6 +29,8 @@ public sealed record Frame(string Type, bool Command, bool Pf, int? Nr, int? Ns,
         var sb = new StringBuilder(Type)
             .Append(Command ? " cmd " : " rsp ")
             .Append(Command ? "P=" : "F=").Append(Pf ? '1' : '0');
+        // An XID frame's fields travel coded in N(r) (XidCode).
+        if (Type == "XID" && Nr is not null) return sb.Append(" [").Append(XidCode.Decode(Nr.Value).Render()).Append(']').ToString();
         if (Ns is not null) sb.Append(" ns=").Append(Ns.Value.ToString(CultureInfo.InvariantCulture));
         if (Nr is not null) sb.Append(" nr=").Append(Nr.Value.ToString(CultureInfo.InvariantCulture));
         if (Data is not null) sb.Append(" [").Append(Data).Append(']');

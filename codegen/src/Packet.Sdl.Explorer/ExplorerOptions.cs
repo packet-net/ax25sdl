@@ -192,6 +192,23 @@ public enum Invariants
     /// </summary>
     DisconnectKept = 131072,
 
+    /// <summary>
+    /// Not switches: the kinds the Management Data Link's checks are reported
+    /// under in a row coupled to it (<see cref="ExplorerOptions.Mdl"/>,
+    /// packet-net/ax25sdl#158 PR 3). Which of them run is
+    /// <see cref="MdlCoupling.Checks"/>; UndrawnInput is always on there, as
+    /// MachineError is.
+    /// </summary>
+    Agreement = 1 << 18,
+    Termination = 1 << 19,
+    XidLost = 1 << 20,
+    NoMdlError = 1 << 21,
+    KeepUnasked = 1 << 22,
+    ThirdRejectMode = 1 << 23,
+    ModulusFixed = 1 << 24,
+    SettingsFixed = 1 << 25,
+    UndrawnInput = 1 << 26,
+
     /// <summary>Everything except <see cref="SelectiveProgress"/>.</summary>
     Default = DefinedState | SequenceSanity | Delivery | RejectCoherence | AckCoherence | Quiescence | Deadlock | FlowOffDelivery | BusyTracksFlow | PeerBusyHold | BusyIndication | UnitData | FrameError | DisconnectKept,
 }
@@ -574,6 +591,14 @@ public sealed record ExplorerOptions
     public int FlowOffAfterDelivered { get; init; } = 1;
 
     public Invariants Invariants { get; init; } = Invariants.Default;
+
+    /// <summary>
+    /// Each table-driven station's Management Data Link coupled to its Data
+    /// Link (packet-net/ax25sdl#158 PR 3, docs/mdl-lm-policies.md); null for
+    /// none, every row before PR 3. <see cref="MdlCoupling.Idle"/> has the MDL
+    /// present but never triggered (property 7).
+    /// </summary>
+    public MdlCoupling? Mdl { get; init; }
 
     /// <summary>
     /// Triage aid only: count a station in TimerRecovery as quiescent (when

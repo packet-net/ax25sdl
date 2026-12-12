@@ -171,6 +171,40 @@ public sealed record SystemState
     /// <summary>The v2.0 stub playing station B, or null when B is the table-driven machine <see cref="B"/>.</summary>
     public V20Peer? StubPeer { get; init; }
 
+    // ─── The Management Data Link, coupled (ExplorerOptions.Mdl) ──────
+    // All null or zero without a coupling, so the fingerprint is the old one.
+
+    /// <summary>Station A's MDL; null without a coupling.</summary>
+    public ManagementDataLinkMachine? MdlA { get; init; }
+
+    /// <summary>Station B's MDL; null without a coupling or with the v2.0 stub as B.</summary>
+    public ManagementDataLinkMachine? MdlB { get; init; }
+
+    /// <summary>Retransmissions the station's MDL has sent in its current Negotiating episode.</summary>
+    public int MdlTriesA { get; init; }
+    public int MdlTriesB { get; init; }
+
+    /// <summary>TM201 expiries the station's MDL has consumed in its current Negotiating episode.</summary>
+    public int MdlExpA { get; init; }
+    public int MdlExpB { get; init; }
+
+    /// <summary>The station's MDL has consumed an MDL-NEGOTIATE Request not yet answered by a Confirm or an MDL-ERROR.</summary>
+    public bool MdlPendA { get; init; }
+    public bool MdlPendB { get; init; }
+
+    /// <summary>MdlTiming.BeforeSabme: A's layer 3 DL-CONNECT Request waits for its MDL's answer.</summary>
+    public bool ConnectWaitA { get; init; }
+
+    /// <summary>What the station's Data Link was left running by its last completed exchange (SettingsFixed), until the link ends; null for none.</summary>
+    public string? AgreedA { get; init; }
+    public string? AgreedB { get; init; }
+
+    public ManagementDataLinkMachine? Mdl(Station s) => s == Station.A ? MdlA : MdlB;
+    public int MdlTries(Station s) => s == Station.A ? MdlTriesA : MdlTriesB;
+    public int MdlExp(Station s) => s == Station.A ? MdlExpA : MdlExpB;
+    public bool MdlPend(Station s) => s == Station.A ? MdlPendA : MdlPendB;
+    public string? Agreed(Station s) => s == Station.A ? AgreedA : AgreedB;
+
     public DataLinkMachine Machine(Station s) => s == Station.A ? A : B;
 
     public bool FlowOff(Station s) => s == Station.A ? FlowOffA : FlowOffB;
@@ -259,6 +293,13 @@ public sealed record SystemState
           .Append("|e").Append(Inv(ResetA)).Append(Inv(ResetB)).Append(Inv(ToldA)).Append(Inv(ToldB))
           .Append("|i").Append(Inv(InjectedA)).Append(Inv(InjectedB));
         if (StubPeer is not null) sb.Append("|p").Append(StubPeer.Fingerprint());
+        if (MdlA is not null)
+        {
+            sb.Append("|m").Append(MdlA.Fingerprint()).Append('#').Append(MdlB?.Fingerprint() ?? "-")
+              .Append('#').Append(Inv(MdlTriesA)).Append(',').Append(Inv(MdlTriesB)).Append(',').Append(Inv(MdlExpA)).Append(',').Append(Inv(MdlExpB))
+              .Append(MdlPendA ? '1' : '0').Append(MdlPendB ? '1' : '0').Append(ConnectWaitA ? '1' : '0')
+              .Append('#').Append(AgreedA ?? "-").Append('#').Append(AgreedB ?? "-");
+        }
         return sb.ToString();
     }
 

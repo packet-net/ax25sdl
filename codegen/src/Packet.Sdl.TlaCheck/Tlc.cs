@@ -137,7 +137,7 @@ public sealed class Tlc
     /// rewriting the one EXTENDS line of Ax25Semantics.tla, so TLC sees the same modules as
     /// for the default, under another name, with no runtime indirection.
     /// </summary>
-    public void Prepare(string workDir, string tablesDir)
+    public void Prepare(string workDir, string tablesDir, string? mdlTablesDir = null)
     {
         Directory.CreateDirectory(workDir);
         // The tables are rendered afresh from the row's tables. No generated tables module
@@ -147,6 +147,15 @@ public sealed class Tlc
         File.WriteAllText(Path.Combine(workDir, TlaEmitter.FileName), TlaEmitter.EmitFromJsonDir(tablesDir));
         if (Machine != TlaEmitter.DataLink)
             File.WriteAllText(Path.Combine(workDir, TlaEmitter.FileNameFor(Machine)), TlaEmitter.EmitFromJsonDir(tablesDir, Machine));
+        else
+        {
+            // TwoStation.tla instantiates the MDL's semantics (packet-net/ax25sdl#158 PR 3): its
+            // tables come from the row's MDL tables, else the row's own when they carry the MDL,
+            // else MdlTablesFallback (an older Data Link fixture carries none).
+            var mdlDir = mdlTablesDir ?? (HasMdlTables(tablesDir) ? tablesDir : MdlTablesFallback
+                ?? throw new InvalidOperationException($"{tablesDir} carries no MDL tables and no fallback is set"));
+            File.WriteAllText(Path.Combine(workDir, TlaEmitter.FileNameFor(MdlMachine)), TlaEmitter.EmitFromJsonDir(mdlDir, MdlMachine));
+        }
         foreach (var file in Directory.GetFiles(_tlaDir, "*.tla"))
         {
             var name = Path.GetFileName(file);
@@ -178,6 +187,14 @@ public sealed class Tlc
     }
 
     private const string SemanticsFile = TlaEmitter.SemanticsModule + ".tla";
+
+    private const string MdlMachine = "management_data_link";
+
+    /// <summary>The MDL tables a Data Link model renders when the row's tables carry none (spec/json).</summary>
+    public string? MdlTablesFallback { get; init; }
+
+    /// <summary>Whether a JSON table directory carries the Management Data Link's pages.</summary>
+    public static bool HasMdlTables(string jsonDir) => File.Exists(Path.Combine(jsonDir, "negotiating.g.json"));
 
     /// <summary>Whether <paramref name="name"/> is the file name of a generated tables module.</summary>
     private static bool IsGeneratedTables(string name) =>
@@ -388,6 +405,22 @@ public sealed class Tlc
         C("TimerRecoveryQuiescent", Bool(o.TimerRecoveryIsQuiescent));
         C("RejMayEqualVs", Bool(o.RejMayEqualVs));
         C("MaxDepth", Inv(o.MaxDepth));
+        // The coupled MDL (packet-net/ax25sdl#158 PR 3); constants of no effect without one.
+        var mc = o.Mdl ?? new MdlCoupling();
+        IEnumerable<string> CapsSet(Station st, bool on) =>
+            Packet.Sdl.Interpreter.ManagementDataLinkMachine.CapabilityAtoms.Where(a => mc.Caps(st)[a] == on && Packet.Sdl.Interpreter.ManagementDataLinkMachine.DefaultCapability(a) != on);
+        C("Coupled", Bool(o.Mdl is not null));
+        C("MdlTiming", mc.Timing switch { MdlTiming.Idle => "\"idle\"", MdlTiming.AfterUa => "\"after-ua\"", _ => "\"before-sabme\"" });
+        C("XidRouting", mc.Routing == XidRouting.Demux ? "\"demux\"" : "\"as-drawn\"");
+        C("PeerXid", mc.PeerXid switch { PeerXid.Mdl => "\"mdl\"", PeerXid.Frmr => "\"frmr\"", PeerXid.Ignore => "\"ignore\"", _ => "\"dm\"" });
+        C("NM201", Inv(mc.Nm201));
+        C("MdlLowAt", Set(mc.LowLimitAt.Select(ch => ch.ToString())));
+        C("MdlCapOnA", Set(CapsSet(Station.A, true)));
+        C("MdlCapOffA", Set(CapsSet(Station.A, false)));
+        C("MdlCapOnB", Set(CapsSet(Station.B, true)));
+        C("MdlCapOffB", Set(CapsSet(Station.B, false)));
+        C("MdlChecks", Set(Enum.GetValues<MdlChecks>().Where(c => c is not (MdlChecks.None or MdlChecks.Default or MdlChecks.CoupledDefault) && mc.Checks.HasFlag(c)).Select(c => c.ToString())));
+        C("MdlUndrawnIgnore", Bool(mc.UndrawnIgnore));
         if (phase == Phase.Lockstep) C("LockstepKnown", Set(known ?? Array.Empty<string>()));
 
         switch (phase)

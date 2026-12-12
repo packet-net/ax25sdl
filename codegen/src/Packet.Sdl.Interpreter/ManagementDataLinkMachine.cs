@@ -345,6 +345,16 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
         ApplyTimerExpiry(input.Event);
     }
 
+    /// <summary>
+    /// Coupled to a Data Link (ax25sdl#158 PR 3): the link's modulus and reject
+    /// mode are one value per link and the Data Link holds them, so before each
+    /// dispatch this station's views take them from it. The third reject mode
+    /// (ax25spec#157) is kept while the Data Link has selective reject on,
+    /// since its one SREJ Enabled flag cannot tell the two apart.
+    /// </summary>
+    public void SetLinkValues(int modulo, bool srej) =>
+        Views = Views with { Modulo = modulo, Reject = !srej ? "implicit" : Views.Reject == "srej/rej" ? "srej/rej" : "srej" };
+
     /// <summary>The first held input, from the head, the current state does not save, removed; null when it saves them all.</summary>
     public MdlInput? TakeReleasable()
     {
