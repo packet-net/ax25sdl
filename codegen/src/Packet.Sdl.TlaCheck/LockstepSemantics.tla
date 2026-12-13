@@ -63,6 +63,9 @@ Handles(st, ev) == RA!Handles(st, ev)
 SavedIn(st, ev) == RA!SavedIn(st, ev)
 ReleaseIndex(st, held) == RA!ReleaseIndex(st, held)
 Unheld(held, i) == RA!Unheld(held, i)
+\* The tables, which the harness reads for the arms that issue MDL-NEGOTIATE
+\* Request (TwoStation.tla's NegotiateArms, packet-net/ax25sdl#158 PR 3).
+Pages == RA!Pages
 
 \* The fixed fields compared one by one, in a fixed order for the report:
 \* all of FixedFields but q.
