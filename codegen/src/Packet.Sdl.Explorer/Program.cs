@@ -32,10 +32,12 @@ usage: dotnet run --project codegen/src/Packet.Sdl.Explorer -- [options]
   --lm                   each table-driven station's Link Multiplexer between its Data Link and an abstract physical
                          layer, instead of the seize stub (docs/mdl-lm-policies.md, "The Link Multiplexer")
   --lm-phy immediate|move   with the LM: the physical layer grants PH-SEIZE at once (default) or by a move of its own
-  --lm-as-drawn LIST     with the LM: readings as drawn, a comma list of note (the 1998 Idle note), halt (#192 item 4)
-                         and 122 (Seized's All Other Primitives goes to Idle)
+  --lm-as-drawn LIST     with the LM: readings as drawn, a comma list of note (the 1998 Idle note), halt (#192 item 4),
+                         122 (Seized's All Other Primitives goes to Idle) and mdl (a turn the MDL started confirms to it)
   --lm-busy A|B|AB       with the LM: that station's physical layer reports one busy period (PH-BUSY, then PH-QUIET)
-  --lm-checks LIST       LM checks on (+name) or off (-name): Unseized, Fifo
+  --lm-checks LIST       LM checks on (+name) or off (-name): Unseized, Fifo, Held, Timing, Exclusive, Starved
+  --lm-link2 AC[,CA]     with the LM: a second link at A, A's second Data Link to its own peer C on A's one LM, with
+                         AC frames A to C and CA frames C to A (docs/mdl-lm-policies.md, "Two clients")
   --lm-no-dl-release     with the LM: the Data Link's LM-RELEASE Requests do not reach it (5.4 and C4.2's direction,
                          ax25spec#123)
   --peer-declines-sabme  the table-driven B answers SABME with DM but accepts SABM (able_to_establish = false)
@@ -392,13 +394,23 @@ try
                         "note" => r with { ServeQueues = false },
                         "halt" => r with { HaltOnReplace = false },
                         "122" => r with { SeizedStays = false },
-                        _ => throw new ArgumentException($"unknown LM reading `{part}` (note, halt, 122)"),
+                        "mdl" => r with { ConfirmToDl = false },
+                        _ => throw new ArgumentException($"unknown LM reading `{part}` (note, halt, 122, mdl)"),
                     };
                 }
                 lm = (lm ?? new LmCoupling()) with { Readings = r };
                 break;
             }
             case "--lm-no-dl-release": lm = (lm ?? new LmCoupling()) with { DlRelease = false }; break;
+            case "--lm-link2":
+            {
+                var parts = Next(args, ref i).Split(',');
+                lm = (lm ?? new LmCoupling()) with
+                {
+                    Link2 = new Link2Options(int.Parse(parts[0], CultureInfo.InvariantCulture), parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 0),
+                };
+                break;
+            }
             case "--lm-busy": lm = (lm ?? new LmCoupling()) with { BusyAt = Next(args, ref i) }; break;
             case "--lm-checks":
             {

@@ -222,6 +222,10 @@ public enum Invariants : long
     LmHeld = 1L << 30,
     /// <summary>A station's link layer timing is suspended exactly while its physical layer reports the channel busy (<see cref="LmChecks.Timing"/>).</summary>
     LmTiming = 1L << 31,
+    /// <summary>A frame of a client other than Current DL reached the physical layer, or the turn passed while the channel was held (<see cref="LmChecks.Exclusive"/>).</summary>
+    LmExclusive = 1L << 32,
+    /// <summary>A client with work waiting saw more than one turn of each other client before its own (<see cref="LmChecks.Starved"/>).</summary>
+    LmStarved = 1L << 33,
 
     /// <summary>Everything except <see cref="SelectiveProgress"/>.</summary>
     Default = DefinedState | SequenceSanity | Delivery | RejectCoherence | AckCoherence | Quiescence | Deadlock | FlowOffDelivery | BusyTracksFlow | PeerBusyHold | BusyIndication | UnitData | FrameError | DisconnectKept,

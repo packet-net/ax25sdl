@@ -41,6 +41,13 @@ its expectation fails, even where the two tools agree.
                     state counts that differ are listed. TLC is compared with
                     the explorer as usual. Not with --mdl, --mdl-idle, a grid
                     or --lockstep
+  --lm2-equiv       the Link Multiplexer with one client active (packet-net/ax25sdl#158
+                    PR 5): every one-link LM row on the connected seed (PR 4's)
+                    runs with a second link at A that has nothing to send, and
+                    must meet its own expected verdict, station, length and
+                    state count unchanged. TLC is compared with the explorer
+                    as usual. Not with --mdl, --mdl-idle, --lm-equiv, a grid
+                    or --lockstep
   --grid            the explorer's 576-cell data-phase grid instead of the calibration suite
   --grid-flow       the same grid with B's layer 3 flow-controlling
   --grid-stub       the explorer's 72-cell v2.0 stub-peer grid (connect phase)
@@ -173,6 +180,7 @@ var progress = false;
 var mdlOnly = false;
 var mdlIdle = false;
 var lmEquiv = false;
+var lm2Equiv = false;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -187,6 +195,7 @@ for (var i = 0; i < args.Length; i++)
         case "--mdl": mdlOnly = true; break;
         case "--mdl-idle": mdlIdle = true; break;
         case "--lm-equiv": lmEquiv = true; break;
+        case "--lm2-equiv": lm2Equiv = true; break;
         case "--grid": grid = true; break;
         case "--grid-flow": grid = true; gridFlow = true; break;
         case "--grid-stub": gridStub = true; break;
@@ -289,6 +298,8 @@ string Dir(TableSetKind t) => t switch
     TableSetKind.LmLateConfirmKept => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-late-confirm-kept"),
     TableSetKind.LmReleaseNoop => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-release-noop"),
     TableSetKind.LmBusyUnsuspended => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-busy-unsuspended"),
+    TableSetKind.LmSeizedPushesOther => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-seized-pushes-other"),
+    TableSetKind.LmPendingDrops => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-pending-drops"),
     _ => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-livelock"),
 };
 
@@ -373,6 +384,11 @@ if (lmEquiv && (mdlOnly || mdlIdle || gridMode || lockstep || coverageOnly))
     Console.Error.WriteLine("--lm-equiv reruns the calibration rows without a Link Multiplexer: not with --mdl, --mdl-idle, a grid, --lockstep or --coverage-only");
     return 1;
 }
+if (lm2Equiv && (mdlOnly || mdlIdle || lmEquiv || gridMode || lockstep || coverageOnly))
+{
+    Console.Error.WriteLine("--lm2-equiv reruns the one-link LM rows: not with --mdl, --mdl-idle, --lm-equiv, a grid, --lockstep or --coverage-only");
+    return 1;
+}
 if (mdlOnly && (gridMode || lockstep || coverageOnly))
 {
     Console.Error.WriteLine("--mdl runs the MDL calibration rows: not with a grid, --lockstep or --coverage-only");
@@ -401,12 +417,20 @@ if (lmEquiv)
                 : s.Expect is null ? null : s.Expect with { Steps = null, States = null },
         })
         .ToList();
+// With one client active (PR 5): the one-link LM rows on the connected seed
+// (with the disconnected seed the second link would connect too), with a
+// second link at A that has nothing to send. Each keeps its expectation:
+// verdict, station, length and state count, unchanged.
+if (lm2Equiv)
+    scenarios = scenarios.Where(s => s.Options.Lm is { Link2: null } && s.Options.Mdl is null && s.Options.Seed == SeedKind.Connected)
+        .Select(s => s with { Options = s.Options with { Lm = s.Options.Lm! with { Link2 = new Link2Options(0, 0) } } })
+        .ToList();
 var lmDiffs = new ConcurrentDictionary<string, (bool Verdict, string Text)>(StringComparer.Ordinal);
 var idleDiffs = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
 string MdlDir(MdlTables t) => t == MdlTables.Current
     ? Path.Combine(root, "spec", "json")
     : Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", MdlCheck.FixtureName(t));
-var mdlScenarios = gridMode || lockstep || coverageOnly || mdlIdle || lmEquiv ? new List<MdlScenario>()
+var mdlScenarios = gridMode || lockstep || coverageOnly || mdlIdle || lmEquiv || lm2Equiv ? new List<MdlScenario>()
     : MdlCheck.Calibration(MdlDir).Where(s => only is null || only.Contains(s.Name)).ToList();
 if (gridMode)
 {
@@ -546,7 +570,7 @@ if (!mdlOnly)
 // subset or the grid fires less, so it is skipped then.
 var accounted = true;
 // --mdl-idle leaves out the coupled rows, which fire rows the others do not.
-if (only is null && !gridMode && !mdlOnly && !mdlIdle && !lmEquiv)
+if (only is null && !gridMode && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv)
 {
     var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), Coverage.DataLink,
         Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), Coverage.DataLink, currentRuns));
@@ -561,7 +585,7 @@ if (lmRuns.Count > 0 && !gridMode)
 {
     Console.WriteLine($"Link Multiplexer rows fired by the {lmRuns.Count} row(s) with one:");
     Console.WriteLine(Coverage.Report(Dir(TableSetKind.Current), LinkMultiplexer.Machine, lmRuns, explorerReportsPaths: true));
-    if (only is null && !mdlOnly && !mdlIdle && !lmEquiv)
+    if (only is null && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv)
     {
         var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), LinkMultiplexer.Machine,
             Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), LinkMultiplexer.Machine, lmRuns));
@@ -974,6 +998,8 @@ static string Tables(TableSetKind t) => t switch
     TableSetKind.LmLateConfirmKept => "seeded lm-late-confirm-kept",
     TableSetKind.LmReleaseNoop => "seeded lm-release-noop",
     TableSetKind.LmBusyUnsuspended => "seeded lm-busy-unsuspended",
+    TableSetKind.LmSeizedPushesOther => "seeded lm-seized-pushes-other",
+    TableSetKind.LmPendingDrops => "seeded lm-pending-drops",
     _ => "seeded livelock",
 };
 

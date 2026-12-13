@@ -78,6 +78,8 @@ public sealed partial class Stepper
         public bool Answered { get; set; }
         public List<string> Effects { get; } = new();
         public List<string> Arms { get; } = new();
+        /// <summary>With a Link Multiplexer: the MDL's XID frames, as LM-DATA Requests of its client (packet-net/ax25sdl#158 PR 5).</summary>
+        public List<LmPrim> LmIn { get; } = new();
     }
 
     /// <summary>
@@ -103,13 +105,31 @@ public sealed partial class Stepper
         while (moved && violation is null && c.M.TakeReleasable() is { } released)
             violation = MdlProcess(c, s, st, released).Violation;
 
+        // With a Link Multiplexer the MDL is one of its clients: its XID
+        // frames go to it as LM-DATA Requests, in order, after the MDL's own
+        // work; the LM's check comes after the MDL's.
+        var lm = s.Lm(st);
+        var owed = s.SeizeOwed(st);
+        IReadOnlyList<string> lmArms = Array.Empty<string>();
+        if (lm is not null && c.LmIn.Count > 0)
+        {
+            var (lmNext, run, lmViolation) = LmRun(lm, st, c.LmIn);
+            lm = lmNext;
+            c.Out.AddRange(OwnOut(s, st, run));
+            owed = owed || run.OwedTo(DlClient(s, st));
+            violation ??= lmViolation;
+            violation ??= MdlConfirmed(c.M, st, run);
+            lmArms = LmArmsOf(run);
+        }
+
         var next = (st == Station.A
-            ? s with { A = c.Dl, MdlA = c.M, MdlTriesA = c.Tries, MdlExpA = c.Exp, MdlPendA = c.Pend, AgreedA = c.Agreed, ToA = newIncoming, ToB = c.Out }
-            : s with { B = c.Dl, MdlB = c.M, MdlTriesB = c.Tries, MdlExpB = c.Exp, MdlPendB = c.Pend, AgreedB = c.Agreed, ToB = newIncoming, ToA = c.Out })
+            ? s with { A = c.Dl, MdlA = c.M, MdlTriesA = c.Tries, MdlExpA = c.Exp, MdlPendA = c.Pend, AgreedA = c.Agreed, ToA = newIncoming, ToB = c.Out, LmA = lm, SeizeOwedA = owed }
+            : s with { B = c.Dl, MdlB = c.M, MdlTriesB = c.Tries, MdlExpB = c.Exp, MdlPendB = c.Pend, AgreedB = c.Agreed, ToB = newIncoming, ToA = c.Out, LmB = lm, SeizeOwedB = owed })
             with { Budget = newBudget };
         var record = new StepRecord(number, st.ToString(), action, tid is null ? null : MdlArmPrefix + tid, c.Effects, SummaryOf(next, Station.A), SummaryOf(next, Station.B))
         {
             MdlArms = c.Arms,
+            LmArms = lmArms,
         };
         // The Data Link the MDL wrote must still be sane (a window that shrinks
         // below what is outstanding, a modulus below V(s)): the state invariant
@@ -127,6 +147,22 @@ public sealed partial class Stepper
             outcome = Merge(outcome, connect, connect.Record.Transition is { } t && t != DataLinkMachine.SaveTransitionId ? waited.A.State + "/" + t : null);
         }
         return outcome;
+    }
+
+    /// <summary>
+    /// A turn the MDL started ends in LM-SEIZE Confirm to Current DL, the MDL.
+    /// Pinned (<see cref="LmReadings.ConfirmToDl"/>): the confirm goes only to
+    /// a Data Link, so to nobody. As drawn it reaches the MDL, whose figures
+    /// have no input for it: an undrawn input (ax25spec#133), or ignored with
+    /// <see cref="MdlCoupling.UndrawnIgnore"/>. Null when nothing is wrong.
+    /// </summary>
+    private Violation? MdlConfirmed(ManagementDataLinkMachine? m, Station st, LmRunResult run)
+    {
+        if (!run.OwedTo(LinkMultiplexer.Mdl) || _o.Lm!.Readings.ConfirmToDl || m is null) return null;
+        if (m.HandlesHere("LM_SEIZE_confirm") || m.IsSavedHere("LM_SEIZE_confirm"))
+            return new Violation(Invariants.MachineError, st, $"MDL at station {st}: the harness does not hand LM-SEIZE Confirm to an MDL that has an arm for it");
+        return _o.Mdl!.UndrawnIgnore ? null
+            : new Violation(Invariants.UndrawnInput, st, $"undrawn input: MDL {m.State} has no arm for LM_SEIZE_confirm and does not save it (a turn the MDL started confirms to it, as drawn; ax25spec#133)");
     }
 
     /// <summary>The second outcome after the first, in one step: its state, the first's record with the second's effects appended and the second's table rows (<paramref name="dlArm"/>, its own transition as "State/id", and its released ones) recorded, the first violation.</summary>
@@ -181,7 +217,8 @@ public sealed partial class Stepper
             c.Effects.Add("mdl " + e.Render());
             if (e is XidFrameEffect x)
             {
-                c.Out.Add(XidCode.ToFrame(x.Frame));
+                if (s.Lm(st) is not null) c.LmIn.Add(new LmPrim("LM_DATA_request", XidCode.ToFrame(x.Frame), LinkMultiplexer.Mdl));
+                else c.Out.Add(XidCode.ToFrame(x.Frame));
                 if (!x.Frame.Command) sentResponse = true;
             }
         }

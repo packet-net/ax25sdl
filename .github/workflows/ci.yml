@@ -366,7 +366,8 @@ jobs:
   #     layer that always grants at once; the explorer's verdict and station
   #     must equal the row's with the stub, except the rows Scenarios.cs lists
   #     with their reason, and TLC must agree with the explorer (TlaCheck
-  #     --lm-equiv; docs/tla.md). Like the MDL idle job, not on pull requests:
+  #     --lm-equiv; docs/tla.md), then the one-link LM rows with an idle second
+  #     client (--lm2-equiv, PR 5). Like the MDL idle job, not on pull requests:
   #     on pushes to main and on demand (gh workflow run ci.yml --ref BRANCH). ───
   semantic-tla-lm-equiv:
     name: semantic validation - TLA+ LM equivalence
@@ -409,6 +410,17 @@ jobs:
           parallel=$(( cores >= 8 ? 4 : 2 ))
           dotnet run --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 2g \
             --work "$RUNNER_TEMP/tlacheck-lm" --lm-equiv
+      # PR 5 of packet-net/ax25sdl#158: with one client active, every one-link
+      # LM row on the connected seed again with a second link at A that has
+      # nothing to send; each must meet its own verdict, station, length and
+      # state count unchanged (TlaCheck --lm2-equiv).
+      - name: the one-link LM rows with an idle second client
+        run: |
+          set -euo pipefail
+          cores=$(nproc)
+          parallel=$(( cores >= 8 ? 4 : 2 ))
+          dotnet run --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 2g \
+            --work "$RUNNER_TEMP/tlacheck-lm2" --lm2-equiv
 
   rust-drift:
     name: codegen drift — Rust + cargo build/test/fmt

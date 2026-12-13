@@ -92,14 +92,14 @@ public class CoverageTests
         rows.Should().HaveCount(42);
         AllKeys(Coverage.DataLink).Should().Contain(rows);
         var lm = all.Where(r => r.StartsWith("link_mux:", StringComparison.Ordinal)).ToList();
-        lm.Should().HaveCount(11);
+        lm.Should().HaveCount(10);
         AllKeys("link_mux").Should().Contain(lm);
     }
 
     [Fact]
     public void The_LM_accounting_holds_when_exactly_the_listed_rows_are_unfired()
     {
-        // packet-net/ax25sdl#158 PR 4: the Link Multiplexer's rows are accounted like the Data Link's.
+        // packet-net/ax25sdl#158 PR 4 and PR 5: the Link Multiplexer's rows are accounted like the Data Link's.
         const string lm = "link_mux";
         var all = AllKeys(lm);
         all.Should().HaveCount(40);
@@ -108,7 +108,7 @@ public class CoverageTests
         var exact = Coverage.NeverFired(CurrentDir, lm, [(Recorded(all.Where(k => !listed.Contains(k))), None)]);
         var (ok, text) = Coverage.CheckExpectedUnfired(CurrentDir, lm, UnfiredList, exact);
         ok.Should().BeTrue(text);
-        text.Should().StartWith("Accounting: 29 of 40 rows fired, 11 not fired");
+        text.Should().StartWith("Accounting: 30 of 40 rows fired, 10 not fired");
         var everything = Coverage.NeverFired(CurrentDir, lm, [(Recorded(all), None)]);
         (ok, text) = Coverage.CheckExpectedUnfired(CurrentDir, lm, UnfiredList, everything);
         ok.Should().BeFalse();

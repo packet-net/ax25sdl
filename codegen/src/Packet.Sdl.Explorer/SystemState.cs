@@ -9,6 +9,8 @@ public enum Station
 {
     A,
     B,
+    /// <summary>The second link's peer in a two-link row (<see cref="LmCoupling.Link2"/>): only ever a violation's station; the second link's stepper plays it as B.</summary>
+    C,
 }
 
 /// <summary>
@@ -208,6 +210,25 @@ public sealed record SystemState
     public LinkMultiplexer? LmB { get; init; }
 
     public LinkMultiplexer? Lm(Station s) => s == Station.A ? LmA : LmB;
+
+    // ─── Two links at station A (LmCoupling.Link2, packet-net/ax25sdl#158 PR 5) ──
+
+    /// <summary>
+    /// The second link (station A's second Data Link and its peer C, which
+    /// plays this record's station B), with every field of its own; its LmA is
+    /// null, since station A's one Link Multiplexer is this record's
+    /// <see cref="LmA"/>. Null in a one-link row.
+    /// </summary>
+    public SystemState? Link2 { get; init; }
+
+    /// <summary>Which link this record is a view of (1, or 2 for <see cref="Link2"/> with station A's LM put back): the LM client station A's Data Link is. Not part of the state.</summary>
+    public int LmLink { get; init; } = 1;
+
+    /// <summary>Within one step only: frames station A's LM gave the other link's Data Link, for its channel. Always empty in a stored state.</summary>
+    public IReadOnlyList<Frame> SpillFrames { get; init; } = Array.Empty<Frame>();
+
+    /// <summary>Within one step only: station A's LM confirmed the other link's Data Link's seize. Always false in a stored state.</summary>
+    public bool SpillOwed { get; init; }
     public int MdlTries(Station s) => s == Station.A ? MdlTriesA : MdlTriesB;
     public int MdlExp(Station s) => s == Station.A ? MdlExpA : MdlExpB;
     public bool MdlPend(Station s) => s == Station.A ? MdlPendA : MdlPendB;
@@ -301,7 +322,7 @@ public sealed record SystemState
           .Append("|e").Append(Inv(ResetA)).Append(Inv(ResetB)).Append(Inv(ToldA)).Append(Inv(ToldB))
           .Append("|i").Append(Inv(InjectedA)).Append(Inv(InjectedB));
         if (StubPeer is not null) sb.Append("|p").Append(StubPeer.Fingerprint());
-        if (LmA is not null) sb.Append("|lm").Append(LmA.Fingerprint()).Append('#').Append(LmB?.Fingerprint() ?? "-");
+        if (LmA is not null || LmB is not null) sb.Append("|lm").Append(LmA?.Fingerprint() ?? "-").Append('#').Append(LmB?.Fingerprint() ?? "-");
         if (MdlA is not null)
         {
             sb.Append("|m").Append(MdlA.Fingerprint()).Append('#').Append(MdlB?.Fingerprint() ?? "-")
@@ -309,6 +330,7 @@ public sealed record SystemState
               .Append(MdlPendA ? '1' : '0').Append(MdlPendB ? '1' : '0').Append(ConnectWaitA ? '1' : '0')
               .Append('#').Append(AgreedA ?? "-").Append('#').Append(AgreedB ?? "-");
         }
+        if (Link2 is not null) sb.Append("||2:").Append(Link2.Fingerprint());
         return sb.ToString();
     }
 

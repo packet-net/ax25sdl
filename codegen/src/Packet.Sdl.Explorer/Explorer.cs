@@ -137,7 +137,7 @@ public static class Explorer
                     && !tid.StartsWith(Stepper.MdlArmPrefix, StringComparison.Ordinal) && !tid.StartsWith(Stepper.LmArmPrefix, StringComparison.Ordinal)
                     && !tid.StartsWith("peer-xid:", StringComparison.Ordinal)
                     && tid != DataLinkMachine.SaveTransitionId)
-                    fired.Add(state.Machine(move.Station).State + "/" + tid);
+                    fired.Add(Stepper.StateBefore(state, move) + "/" + tid);
                 foreach (var replayed in outcome.Record.Replayed) fired.Add(replayed);
                 // The coupled MDL's rows, and Data Link rows a coupled step ran after its own.
                 fired.UnionWith(outcome.Record.MdlArms);
