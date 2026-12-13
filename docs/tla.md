@@ -726,10 +726,39 @@ All 25 agree in both tools and meet their expected verdicts. Each LM check has a
 
 **Remove-a-clause checks** (before the review added LmHeld, LmTiming, the confirm-time channel and the narrowed reading 3, each of which has its seeded row above). Each LM clause was taken out of `TwoStation.tla` in turn (not committed; one CI run on a scratch branch, `scripts/lm-mutate.py` there) and TLC rerun on the rows that rely on it. Without LmUnseized, `lm-seeded-unseized` becomes LmFifo (the early frame is then sent twice). Without LmFifo's order clause, `lm-seeded-twice` is clean (52 states). Without its lost-frame clause, `lm-note-as-drawn`, `lm-122-as-drawn` and `lm-seeded-replace-drops` become Deadlock (13, 7 and 19 steps). Without the rest rule's seize clause, its channel clause, or the whole LM rest, `lm-seeded-no-confirm` and `lm-seeded-no-release` are clean. Without the quiescent-timeout rule's LM clause, `lm-move` is a Deadlock in 21 steps: A's T1 runs out while its I frame still waits for the channel, A gives up and leaves B up, so a frame the LM holds must count as in flight. Without the Seized reading, `lm-base` and `lm-123-figures` become `lm-122-as-drawn`'s LmFifo at B in 3 steps; without the halt, `lm-move` is `lm-192-as-drawn`'s LmLivelock. Without the receive path through the LM, `lm-base` keeps its verdict and state count but fires 19 rows, not 22, so the comparison of rows fired fails it.
 
+### Two clients (PR 5)
+
+packet-net/ax25sdl#158 PR 5 gives the LM more than one client per station, in both tools: station A's two Data Links, each linked to its own peer (B, and C, which has its own LM), on A's one LM and physical layer (`LmCoupling.Link2`, `Stepper.Link2.cs`; in `TwoStation.tla` the constants `Link2On`, `Link2AB`, `Link2BA`, the second link's record `sys.l2` and its section "Two links at station A"), and the coupled MDL as a client beside its station's Data Link. Every action of `TwoStation.tla` now takes the link it moves (`Sys(L)` is the record it sees, `Take(L, ...)` puts the result back), and `Next` is the first link's moves, then the second's. Why this topology, the readings and the checks are `docs/mdl-lm-policies.md`, "Two clients". The 20 rows (`AddLmClients` in `Scenarios.cs`, mirrored in `LmCalibrationTests.cs`) are k = 1 with one frame from each of A's Data Links (`lm2-*`), or the MDL-coupled `awaiting-v22` seed at k = 2 (`lm-mdl-*`), unless the row says otherwise.
+
+| Row | Shows | Tables | Explorer and TLC (expected) |
+| --- | --- | --- | --- |
+| `lm2-base` | A's two Data Links on one LM, a physical layer that grants at once | current | clean, 841 states |
+| `lm2-back` | B and C each send A one frame: both of A's Data Links seize to acknowledge | current | clean, 619 states |
+| `lm2-move` | a physical layer that grants by a move | current | clean, 1481 states |
+| `lm2-two` | two frames from A's first Data Link: it takes two turns | current | clean, 1881 states |
+| `lm2-loss` | one drop | current | clean, 1740 states |
+| `lm2-cold` | both links connect (disconnected seed, no data) | current | clean, 448 states |
+| `lm2-busy` | A's channel busy once, a physical layer that grants by a move | current | clean, 4443 states |
+| `lm2-note-as-drawn` | #118 item 4, #119 as drawn, LmFifo off: Seized sends the other Data Link's frame in this one's turn | current | LmExclusive at A, 2 steps |
+| `lm2-note-as-drawn-starved` | the same, LmExclusive off too: the first Data Link's frame waits while the second takes turn after turn | current | LmStarved at A, 5 steps |
+| `lm2-122-as-drawn` | #122 as drawn, LmHeld off: the next turn starts on a channel still held | current | LmExclusive at A, 2 steps |
+| `lm2-seeded-pushes-other` | LmExclusive | seeded `tables-lm-seized-pushes-other` | LmExclusive at A, 2 steps |
+| `lm2-seeded-pending-drops` | LmFifo per client, a lost frame (PH by a move) | seeded `tables-lm-pending-drops` | LmFifo at A, 2 steps |
+| `lm2-seeded-pending-starved` | LmStarved: two frames from the first Data Link, LmFifo off | seeded `tables-lm-pending-drops` | LmStarved at A, 18 steps |
+| `lm2-seeded-pending-rest` | no starvation's liveness form, the rest rule (LmFifo off) | seeded `tables-lm-pending-drops` | Deadlock, 25 steps |
+| `lm-mdl-after-ua` | the MDL's XID frames through the LM | current | clean, 44 states |
+| `lm-mdl-move` | a physical layer that grants by a move | current | clean, 60 states |
+| `lm-mdl-data` | an XID exchange and an I frame share the LM (data after the confirm) | current | clean, 336 states |
+| `lm-mdl-loss` | one drop (NoMdlError off) | current | clean, 268 states |
+| `lm-mdl-before-sabme` | XID before SABME, cold at modulo 128 | current | clean, 74 states |
+| `lm-mdl-confirm-as-drawn` | reading 4 as drawn: a turn the MDL started confirms to it | current | UndrawnInput at A, 2 steps |
+
+RESULTS_PR5
+
 ## Not covered yet
 
 - The 45 rows of "Rows not fired" above, each with its status and what would reach it.
-- The Link Multiplexer with two Data Links per station, and the MDL as a client of it: packet-net/ax25sdl#158 PR 5. The coupled MDL's envelope is small: no data in the after-UA rows (the `awaiting-v22` seed carries none), so a window that shrinks while frames are outstanding was not reached until the review added data after the confirm to that seed (`mdl-dl-data-low-k`); no reset of a negotiated link; N1 and T1 recorded only in the MDL. The MDL against itself is above ("The Management Data Link"); figc5.2's saves are checked there.
+- The Link Multiplexer's two kinds of second client (PR 5) never combine, and C and B do not contend with A for one radio channel ("Two clients", `docs/mdl-lm-policies.md`). The coupled MDL's envelope is small: no data in the after-UA rows (the `awaiting-v22` seed carries none), so a window that shrinks while frames are outstanding was not reached until the review added data after the confirm to that seed (`mdl-dl-data-low-k`); no reset of a negotiated link; N1 and T1 recorded only in the MDL. The MDL against itself is above ("The Management Data Link"); figc5.2's saves are checked there.
 - Anything the explorer's envelope leaves out (docs/explorer.md): numeric timers, T3 firing while a T1 runs at either station (T3 is modelled from coverage batch 4, but only once no T1 runs anywhere; the peer's half of that is a modelling assumption that T3 outlasts the peer's N2 x T1 retry loop, where §6.7.1.3 only requires T3 > T1, see pinned semantic 15), data arriving after recovery has begun, premature T1, and most of the modulo 128 data phase. `cold-v22-data` and `d54-cold-v22-wrap` run A at modulo 128 in the data phase (fault-free, at most 9 frames, A seeded at modulo 128 by hand, B left at modulo 8 by the tables); a link where both stations run modulo 128, SREJ at modulo 128, windows above 7 and faults at modulo 128 are not covered. The TLA+ model shares the envelope, by design, so that the two can be compared; widening it is the next step for both.
 - Liveness under strong (per-move) fairness, which would make TLC's liveness verdict exact rather than sound in one direction, is out of reach of TLC at these sizes.
 - The calibration cross-check runs in CI (the `semantic validation - TLA+ cross-check` job): it installs Temurin 21, fetches `tla2tools.jar` from the pinned tlaplus v1.7.4 release and verifies its SHA-256, then runs the suite with `--heap 1g` and `--parallel 4` on a runner with 8 or more cores (`--parallel 2` otherwise; coverage batch 4 doubled the job on an 8-core runner, to about 14 minutes, most of it `busy-both-trq`), failing on any row where the explorer and TLC disagree or the verdict differs from the row's expectation. The grids are not in CI (hours of wall time); run them on a large box ("Runbook" above). The drift test is in `dotnet test`.

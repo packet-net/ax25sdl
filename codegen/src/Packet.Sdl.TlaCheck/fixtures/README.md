@@ -566,3 +566,48 @@ def f10(d):
     note(t, 'Suspend All Link Layer Timing removed.')
 edit(os.path.join(d, 'link_mux_sieze_pending.g.json'), f10)
 ```
+
+## The Link Multiplexer with two clients (packet-net/ax25sdl#158 PR 5)
+
+Two copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at ad2a212), each with one edit to the Link Multiplexer's tables, so that the new rules of the `lm2-*` rows (mutual exclusion and no starvation) each have a row both tools must catch (`Scenarios.cs`; `docs/tla.md`, "Two clients (PR 5)"; `docs/mdl-lm-policies.md`, "Two clients"). Every edited row carries a `notes` field starting `SEEDED DEFECT`. Each row is station A's two Data Links on its one LM, k = 1, one frame from each (`lm2-base` on the real tables, clean, 841 states; `lm2-move` with a physical layer that grants by a move, clean, 1481).
+
+| Fixture | Edit | Scenario (`TlaCheck` row) | What fires, in both tools |
+| --- | --- | --- | --- |
+| `tables-lm-seized-pushes-other` | In `link_mux_seized.g.json`, `t06_all_other_primitives__from_upper_layer` does `Push On Current Queue` instead of Queue Event: another client's primitive joins this turn. | `lm2-seeded-pushes-other` (`lm2-base`) | LmExclusive at A, 2 steps |
+| `tables-lm-pending-drops` | In `link_mux_sieze_pending.g.json`, `t05_all_other_primitives__from_upper_layer` loses Queue Event: the primitive is taken and not kept. | `lm2-seeded-pending-drops` (`lm2-move`); `lm2-seeded-pending-starved` (two frames from A's first Data Link, LmFifo off); `lm2-seeded-pending-rest` (LmFifo off) | LmFifo at A, 2 steps; LmStarved at A, 18 steps; Deadlock, 25 steps |
+
+The script, run from the repository root:
+
+```python
+import json, shutil, os
+root = '.'
+src = os.path.join(root, 'spec', 'json')
+fx = os.path.join(root, 'codegen', 'src', 'Packet.Sdl.TlaCheck', 'fixtures')
+def copy(name):
+    dst = os.path.join(fx, name)
+    if os.path.exists(dst): shutil.rmtree(dst)
+    os.makedirs(dst)
+    for f in os.listdir(src): shutil.copy(os.path.join(src, f), dst)
+    return dst
+def edit(path, fn):
+    d = json.load(open(path)); fn(d)
+    with open(path, 'w') as fh: json.dump(d, fh, indent=2, ensure_ascii=False); fh.write('\n')
+def tr(d, tid):
+    return next(t for t in d['transitions'] if t['id'] == tid)
+def note(t, text):
+    t['notes'] = 'SEEDED DEFECT (TlaCheck fixture): ' + text
+# LmExclusive: Seized pushes another client's primitive onto the Current Queue instead of queueing it by its requestor.
+d = copy('tables-lm-seized-pushes-other')
+def g1(d):
+    t = tr(d, 't06_all_other_primitives__from_upper_layer')
+    t['actions'] = [{'verb': 'Push On Current Queue', 'kind': 'internal_out'}]
+    note(t, 'Push On Current Queue instead of Queue Event.')
+edit(os.path.join(d, 'link_mux_seized.g.json'), g1)
+# Starvation: Seize Pending queues nothing for another client's primitive.
+d = copy('tables-lm-pending-drops')
+def g2(d):
+    t = tr(d, 't05_all_other_primitives__from_upper_layer')
+    t['actions'] = []
+    note(t, 'Queue Event removed: the primitive is consumed and not kept.')
+edit(os.path.join(d, 'link_mux_sieze_pending.g.json'), g2)
+```
