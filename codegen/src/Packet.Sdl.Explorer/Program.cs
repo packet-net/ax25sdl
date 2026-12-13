@@ -29,6 +29,15 @@ usage: dotnet run --project codegen/src/Packet.Sdl.Explorer -- [options]
   --mdl-undrawn-ignore   with the MDL coupled: an undrawn MDL input is ignored (ax25spec#133), not reported
   --mdl-checks LIST      coupled MDL checks on (+name) or off (-name): Agreement, Termination, XidLost, NoMdlError,
                          KeepUnasked, ThirdRejectMode, ModulusFixed, SettingsFixed
+  --lm                   each table-driven station's Link Multiplexer between its Data Link and an abstract physical
+                         layer, instead of the seize stub (docs/mdl-lm-policies.md, "The Link Multiplexer")
+  --lm-phy immediate|move   with the LM: the physical layer grants PH-SEIZE at once (default) or by a move of its own
+  --lm-as-drawn LIST     with the LM: readings as drawn, a comma list of note (the 1998 Idle note), halt (#192 item 4)
+                         and 122 (Seized's All Other Primitives goes to Idle)
+  --lm-busy A|B|AB       with the LM: that station's physical layer reports one busy period (PH-BUSY, then PH-QUIET)
+  --lm-checks LIST       LM checks on (+name) or off (-name): Unseized, Fifo
+  --lm-no-dl-release     with the LM: the Data Link's LM-RELEASE Requests do not reach it (5.4 and C4.2's direction,
+                         ax25spec#123)
   --peer-declines-sabme  the table-driven B answers SABME with DM but accepts SABM (able_to_establish = false)
   --mod128               seed A at modulo 128 so DL_CONNECT_request sends SABME
   --mod128b              disconnected seed: seed B at modulo 128 (a SABM it accepts must bring it to modulo 8)
@@ -112,6 +121,7 @@ var reconnect = ReconnectBy.None;
 var abandon = ReleaseBy.None;
 var invariants = Invariants.Default;
 MdlCoupling? mdl = null;
+LmCoupling? lm = null;
 
 try
 {
@@ -360,6 +370,50 @@ try
                 mdl = (mdl ?? new MdlCoupling()) with { Checks = c };
                 break;
             }
+            case "--lm": lm ??= new LmCoupling(); break;
+            case "--lm-phy":
+                lm = (lm ?? new LmCoupling()) with
+                {
+                    Phy = Next(args, ref i) switch
+                    {
+                        "immediate" => PhyKind.Immediate,
+                        "move" => PhyKind.Move,
+                        var v => throw new ArgumentException($"unknown physical layer `{v}` (immediate, move)"),
+                    },
+                };
+                break;
+            case "--lm-as-drawn":
+            {
+                var r = LmReadings.Pinned;
+                foreach (var part in Next(args, ref i).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    r = part switch
+                    {
+                        "note" => r with { ServeQueues = false },
+                        "halt" => r with { HaltOnReplace = false },
+                        "122" => r with { SeizedStays = false },
+                        _ => throw new ArgumentException($"unknown LM reading `{part}` (note, halt, 122)"),
+                    };
+                }
+                lm = (lm ?? new LmCoupling()) with { Readings = r };
+                break;
+            }
+            case "--lm-no-dl-release": lm = (lm ?? new LmCoupling()) with { DlRelease = false }; break;
+            case "--lm-busy": lm = (lm ?? new LmCoupling()) with { BusyAt = Next(args, ref i) }; break;
+            case "--lm-checks":
+            {
+                var c = lm?.Checks ?? LmChecks.Default;
+                foreach (var part in Next(args, ref i).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var on = !part.StartsWith('-');
+                    var name = part.TrimStart('-', '+');
+                    if (!Enum.TryParse<LmChecks>(name, ignoreCase: true, out var flag) || flag is LmChecks.None or LmChecks.Default)
+                        throw new ArgumentException($"unknown LM check `{name}`");
+                    c = on ? c | flag : c & ~flag;
+                }
+                lm = (lm ?? new LmCoupling()) with { Checks = c };
+                break;
+            }
             case "--disable":
                 foreach (var name in Next(args, ref i).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
@@ -432,6 +486,7 @@ try
         MaxDepth = maxDepth,
         MaxStates = maxStates,
         Mdl = mdl,
+        Lm = lm,
     };
 
     var result = Explorer.Run(options);

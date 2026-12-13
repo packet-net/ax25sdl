@@ -97,7 +97,7 @@ public enum PeerKind
 
 /// <summary>The invariants, each individually switchable so the calibration suite can say which one fires.</summary>
 [Flags]
-public enum Invariants
+public enum Invariants : long
 {
     None = 0,
     /// <summary>Both stations are in a state the tables define.</summary>
@@ -208,6 +208,20 @@ public enum Invariants
     ModulusFixed = 1 << 24,
     SettingsFixed = 1 << 25,
     UndrawnInput = 1 << 26,
+
+    /// <summary>
+    /// Not switches: the kinds the Link Multiplexer's checks are reported under
+    /// in a row with it (<see cref="ExplorerOptions.Lm"/>, packet-net/ax25sdl#158
+    /// PR 4, docs/mdl-lm-policies.md). Which of the first two run is
+    /// <see cref="LmCoupling.Checks"/>; LmLivelock is always on, as MachineError is.
+    /// </summary>
+    LmUnseized = 1 << 27,
+    LmFifo = 1 << 28,
+    LmLivelock = 1 << 29,
+    /// <summary>A station's LM is back in Idle while the station still holds the physical channel (<see cref="LmChecks.Held"/>).</summary>
+    LmHeld = 1L << 30,
+    /// <summary>A station's link layer timing is suspended exactly while its physical layer reports the channel busy (<see cref="LmChecks.Timing"/>).</summary>
+    LmTiming = 1L << 31,
 
     /// <summary>Everything except <see cref="SelectiveProgress"/>.</summary>
     Default = DefinedState | SequenceSanity | Delivery | RejectCoherence | AckCoherence | Quiescence | Deadlock | FlowOffDelivery | BusyTracksFlow | PeerBusyHold | BusyIndication | UnitData | FrameError | DisconnectKept,
@@ -599,6 +613,14 @@ public sealed record ExplorerOptions
     /// present but never triggered (property 7).
     /// </summary>
     public MdlCoupling? Mdl { get; init; }
+
+    /// <summary>
+    /// Each table-driven station's Link Multiplexer between its Data Link and
+    /// an abstract physical layer (packet-net/ax25sdl#158 PR 4,
+    /// docs/mdl-lm-policies.md, "The Link Multiplexer"); null for the seize
+    /// stub (pinned semantic 2), every row before PR 4.
+    /// </summary>
+    public LmCoupling? Lm { get; init; }
 
     /// <summary>
     /// Triage aid only: count a station in TimerRecovery as quiescent (when

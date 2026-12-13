@@ -200,6 +200,14 @@ public sealed record SystemState
     public string? AgreedB { get; init; }
 
     public ManagementDataLinkMachine? Mdl(Station s) => s == Station.A ? MdlA : MdlB;
+
+    /// <summary>Station A's Link Multiplexer (<see cref="ExplorerOptions.Lm"/>); null with the seize stub.</summary>
+    public LinkMultiplexer? LmA { get; init; }
+
+    /// <summary>Station B's; null with the seize stub or the v2.0 stub peer.</summary>
+    public LinkMultiplexer? LmB { get; init; }
+
+    public LinkMultiplexer? Lm(Station s) => s == Station.A ? LmA : LmB;
     public int MdlTries(Station s) => s == Station.A ? MdlTriesA : MdlTriesB;
     public int MdlExp(Station s) => s == Station.A ? MdlExpA : MdlExpB;
     public bool MdlPend(Station s) => s == Station.A ? MdlPendA : MdlPendB;
@@ -293,6 +301,7 @@ public sealed record SystemState
           .Append("|e").Append(Inv(ResetA)).Append(Inv(ResetB)).Append(Inv(ToldA)).Append(Inv(ToldB))
           .Append("|i").Append(Inv(InjectedA)).Append(Inv(InjectedB));
         if (StubPeer is not null) sb.Append("|p").Append(StubPeer.Fingerprint());
+        if (LmA is not null) sb.Append("|lm").Append(LmA.Fingerprint()).Append('#').Append(LmB?.Fingerprint() ?? "-");
         if (MdlA is not null)
         {
             sb.Append("|m").Append(MdlA.Fingerprint()).Append('#').Append(MdlB?.Fingerprint() ?? "-")

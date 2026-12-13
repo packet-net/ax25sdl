@@ -87,3 +87,27 @@ data_link:TimerRecovery/t24_srej_received_yes_yes_no_yes
 
 group tr-srej-out-of-sequence: not-yet: an out-of-sequence I frame two or more ahead reaching a station in Timer Recovery with SREJ and no SREJ outstanding; it fired in the explorer with reject coherence, sequence sanity and delivery off at 1 + 3 frames, SREJ, four drops (38 621 states) only through #47's V(r) step-back: since ax25spec#107 that scenario does not reach it (33 582 states), nor did a bounded sweep at k 2, 3 and 4 (1 + 2, 1 + 3, 0 + 3, 2 + 2 and 2 + 3 frames; four or five drops, or three drops and duplicates; some cut at 300 000 states); at k = 7 it is reached on the way to an incoherent reject (#13) (its sibling with an SREJ outstanding fires in tr-srej-rc-off)
 data_link:TimerRecovery/t22_i_received_yes_yes_yes_no_no_yes_no_yes_no_yes
+
+# link_mux: the Link Multiplexer's rows (packet-net/ax25sdl#158 PR 4), fired by
+# the lm-* rows (docs/tla.md, "The Link Multiplexer"; docs/mdl-lm-policies.md).
+
+group lm-expedited: harness: LM-EXPEDITED-DATA Request; every Data Link frame is handed to the LM as an LM-DATA Request (pinned, docs/mdl-lm-policies.md), so the figures' Expedited UA and DM are not told apart (ax25spec#117, #192 items 2 and 3)
+link_mux:Idle/t03_lm_expedited_data_request
+link_mux:SiezePending/t03_lm_expedited_data_request
+link_mux:Seized/t01_lm_expedited_data_request
+
+group lm-frame-received: harness: Frame Received's other paths; nothing is digipeated (out of scope, packet-net/ax25sdl#158), every frame is addressed to the station that receives it, and a frame that fails its FCS is a channel drop
+link_mux:Frame_Received:t01_frame_received_yes_yes_yes
+link_mux:Frame_Received:t02_frame_received_yes_yes_no_yes
+link_mux:Frame_Received:t03_frame_received_yes_yes_no_no
+link_mux:Frame_Received:t05_frame_received_yes_no_no
+link_mux:Frame_Received:t06_frame_received_no
+
+group lm-stutter: harness: Seize Pending's Current Queue Empty draws no action and stays; the harness offers no input that changes nothing
+link_mux:SiezePending/t06_current_queue_empty
+
+group lm-one-grant: harness: the abstract physical layer answers the PH-SEIZE Requests outstanding with one PH-SEIZE Confirm, and the LM asks only from Idle, so none reaches Seized
+link_mux:Seized/t07_ph_seize_confirm
+
+group lm-served-list: not-yet: Queue Event for a requestor on the Served List; with one Data Link, Idle's Queue Empty clears the list in the same step as Finish Current Transmission sets it, so no primitive finds it set; two Data Links per station is packet-net/ax25sdl#158 PR 5
+link_mux:Queue_Event:t02_queue_event_no_yes

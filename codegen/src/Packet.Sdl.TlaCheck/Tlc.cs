@@ -137,7 +137,7 @@ public sealed class Tlc
     /// rewriting the one EXTENDS line of Ax25Semantics.tla, so TLC sees the same modules as
     /// for the default, under another name, with no runtime indirection.
     /// </summary>
-    public void Prepare(string workDir, string tablesDir, string? mdlTablesDir = null)
+    public void Prepare(string workDir, string tablesDir, string? mdlTablesDir = null, string? lmTablesDir = null)
     {
         Directory.CreateDirectory(workDir);
         // The tables are rendered afresh from the row's tables. No generated tables module
@@ -155,6 +155,10 @@ public sealed class Tlc
             var mdlDir = mdlTablesDir ?? (HasMdlTables(tablesDir) ? tablesDir : MdlTablesFallback
                 ?? throw new InvalidOperationException($"{tablesDir} carries no MDL tables and no fallback is set"));
             File.WriteAllText(Path.Combine(workDir, TlaEmitter.FileNameFor(MdlMachine)), TlaEmitter.EmitFromJsonDir(mdlDir, MdlMachine));
+            // And the Link Multiplexer's (packet-net/ax25sdl#158 PR 4), the same way.
+            var lmDir = lmTablesDir ?? (HasLmTables(tablesDir) ? tablesDir : MdlTablesFallback
+                ?? throw new InvalidOperationException($"{tablesDir} carries no LM tables and no fallback is set"));
+            File.WriteAllText(Path.Combine(workDir, TlaEmitter.FileNameFor(LmMachine)), TlaEmitter.EmitFromJsonDir(lmDir, LmMachine));
         }
         foreach (var file in Directory.GetFiles(_tlaDir, "*.tla"))
         {
@@ -189,6 +193,11 @@ public sealed class Tlc
     private const string SemanticsFile = TlaEmitter.SemanticsModule + ".tla";
 
     private const string MdlMachine = "management_data_link";
+
+    private const string LmMachine = "link_mux";
+
+    /// <summary>Whether a JSON table directory carries the Link Multiplexer's pages.</summary>
+    public static bool HasLmTables(string jsonDir) => File.Exists(Path.Combine(jsonDir, "link_mux_idle.g.json"));
 
     /// <summary>The MDL tables a Data Link model renders when the row's tables carry none (spec/json).</summary>
     public string? MdlTablesFallback { get; init; }
@@ -421,6 +430,16 @@ public sealed class Tlc
         C("MdlCapOffB", Set(CapsSet(Station.B, false)));
         C("MdlChecks", Set(Enum.GetValues<MdlChecks>().Where(c => c is not (MdlChecks.None or MdlChecks.Default or MdlChecks.CoupledDefault) && mc.Checks.HasFlag(c)).Select(c => c.ToString())));
         C("MdlUndrawnIgnore", Bool(mc.UndrawnIgnore));
+        // The Link Multiplexer (packet-net/ax25sdl#158 PR 4); constants of no effect without one.
+        var lc = o.Lm ?? new LmCoupling();
+        C("LmOn", Bool(o.Lm is not null));
+        C("LmPhy", lc.Phy == PhyKind.Immediate ? "\"immediate\"" : "\"move\"");
+        C("LmServe", Bool(lc.Readings.ServeQueues));
+        C("LmHalt", Bool(lc.Readings.HaltOnReplace));
+        C("LmSeizedStays", Bool(lc.Readings.SeizedStays));
+        C("LmBusyAt", Set(lc.BusyAt.Select(ch => ch.ToString())));
+        C("LmDlRelease", Bool(lc.DlRelease));
+        C("LmChecks", Set(Enum.GetValues<LmChecks>().Where(c => c is not (LmChecks.None or LmChecks.Default) && lc.Checks.HasFlag(c)).Select(c => c.ToString())));
         if (phase == Phase.Lockstep) C("LockstepKnown", Set(known ?? Array.Empty<string>()));
 
         switch (phase)

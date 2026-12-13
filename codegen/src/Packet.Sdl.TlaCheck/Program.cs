@@ -31,6 +31,16 @@ its expectation fails, even where the two tools agree.
                     transitions, rows fired and state count must equal those
                     of the same row without the MDL (TLC is compared with the
                     explorer as usual). Not with --mdl, a grid or --lockstep
+  --lm-equiv        the Link Multiplexer's equivalence check (packet-net/ax25sdl#158
+                    PR 4): every calibration row without a Link Multiplexer,
+                    the MDL-coupled ones included, runs with each station's LM
+                    in place of the seize stub (pinned readings, a physical
+                    layer that always grants at once), and its explorer
+                    verdict and station must equal those of the same row
+                    without it; the lengths, transitions, rows fired and
+                    state counts that differ are listed. TLC is compared with
+                    the explorer as usual. Not with --mdl, --mdl-idle, a grid
+                    or --lockstep
   --grid            the explorer's 576-cell data-phase grid instead of the calibration suite
   --grid-flow       the same grid with B's layer 3 flow-controlling
   --grid-stub       the explorer's 72-cell v2.0 stub-peer grid (connect phase)
@@ -162,6 +172,7 @@ int? checkpointMinutes = null;
 var progress = false;
 var mdlOnly = false;
 var mdlIdle = false;
+var lmEquiv = false;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -175,6 +186,7 @@ for (var i = 0; i < args.Length; i++)
         case "--list": list = true; break;
         case "--mdl": mdlOnly = true; break;
         case "--mdl-idle": mdlIdle = true; break;
+        case "--lm-equiv": lmEquiv = true; break;
         case "--grid": grid = true; break;
         case "--grid-flow": grid = true; gridFlow = true; break;
         case "--grid-stub": gridStub = true; break;
@@ -267,6 +279,16 @@ string Dir(TableSetKind t) => t switch
     TableSetKind.MdlDlKReset => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-dl-k-reset"),
     TableSetKind.MdlDlT3K8 => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-dl-t3-k8"),
     TableSetKind.MdlDlResponderNormal => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-mdl-dl-responder-normal"),
+    TableSetKind.LmDataUnseized => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-data-unseized"),
+    TableSetKind.LmDataTwice => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-data-twice"),
+    TableSetKind.LmReplaceDrops => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-replace-drops"),
+    TableSetKind.LmNoConfirm => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-no-confirm"),
+    TableSetKind.LmNoRelease => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-no-release"),
+    TableSetKind.LmSeizedOtherPending => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-seized-other-pending"),
+    TableSetKind.LmDataAfterAsk => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-data-after-ask"),
+    TableSetKind.LmLateConfirmKept => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-late-confirm-kept"),
+    TableSetKind.LmReleaseNoop => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-release-noop"),
+    TableSetKind.LmBusyUnsuspended => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-busy-unsuspended"),
     _ => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-livelock"),
 };
 
@@ -346,6 +368,11 @@ if (mdlIdle && (mdlOnly || gridMode || lockstep || coverageOnly))
     Console.Error.WriteLine("--mdl-idle reruns the Data Link calibration rows: not with --mdl, a grid, --lockstep or --coverage-only");
     return 1;
 }
+if (lmEquiv && (mdlOnly || mdlIdle || gridMode || lockstep || coverageOnly))
+{
+    Console.Error.WriteLine("--lm-equiv reruns the calibration rows without a Link Multiplexer: not with --mdl, --mdl-idle, a grid, --lockstep or --coverage-only");
+    return 1;
+}
 if (mdlOnly && (gridMode || lockstep || coverageOnly))
 {
     Console.Error.WriteLine("--mdl runs the MDL calibration rows: not with a grid, --lockstep or --coverage-only");
@@ -359,11 +386,27 @@ if (mdlIdle)
     scenarios = scenarios.Where(s => s.Options.Mdl is null)
         .Select(s => s with { Options = s.Options with { Mdl = MdlCoupling.Idle with { TablesDir = Tlc.HasMdlTables(s.Options.TablesDir) ? null : Dir(TableSetKind.Current) } } })
         .ToList();
+// The Link Multiplexer's equivalence check: the rows without an LM, with it.
+// A row whose tables carry no LM (an older fixture) takes them from spec/json.
+// The expectations keep their verdict and station: the LM adds states, so
+// lengths and state counts are compared with the stub's run instead (LmDiff).
+if (lmEquiv)
+    scenarios = scenarios.Where(s => s.Options.Lm is null)
+        .Select(s => s with
+        {
+            Options = s.Options with { Lm = LmCoupling.Equivalence with { TablesDir = Tlc.HasLmTables(s.Options.TablesDir) ? null : Dir(TableSetKind.Current) } },
+            // A row whose verdict differs with the LM, for the reason Scenarios.LmEquivalenceDifferences
+            // gives, is held to the verdict pinned there, not to its stub expectation.
+            Expect = Scenarios.LmEquivalenceDifferences.TryGetValue(s.Name, out var known) ? known.Expect
+                : s.Expect is null ? null : s.Expect with { Steps = null, States = null },
+        })
+        .ToList();
+var lmDiffs = new ConcurrentDictionary<string, (bool Verdict, string Text)>(StringComparer.Ordinal);
 var idleDiffs = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
 string MdlDir(MdlTables t) => t == MdlTables.Current
     ? Path.Combine(root, "spec", "json")
     : Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", MdlCheck.FixtureName(t));
-var mdlScenarios = gridMode || lockstep || coverageOnly || mdlIdle ? new List<MdlScenario>()
+var mdlScenarios = gridMode || lockstep || coverageOnly || mdlIdle || lmEquiv ? new List<MdlScenario>()
     : MdlCheck.Calibration(MdlDir).Where(s => only is null || only.Contains(s.Name)).ToList();
 if (gridMode)
 {
@@ -477,6 +520,7 @@ Each(idx =>
         row = Compare(s);
     }
     if (mdlIdle && IdleDiff(s) is { } diff) idleDiffs[s.Name] = diff;
+    if (lmEquiv && LmDiff(s) is { } lmDiff) lmDiffs[s.Name] = lmDiff;
     results[idx] = row;
     var label = gridMode ? GridVerdict.Label(row) : row.Agree ? "agree   " : "DISAGREE";
     Console.Error.WriteLine($"{label} {scenarios[idx].Name}: explorer {row.Explorer}; TLC {row.Tlc}{(row.Why.Length > 0 ? " (" + row.Why + ")" : "")}{(row.Resumed.Length > 0 ? " [resumed: " + row.Resumed + "]" : "")}{(row.CoverageSkipped ? " [coverage skipped: capped]" : "")}");
@@ -502,12 +546,45 @@ if (!mdlOnly)
 // subset or the grid fires less, so it is skipped then.
 var accounted = true;
 // --mdl-idle leaves out the coupled rows, which fire rows the others do not.
-if (only is null && !gridMode && !mdlOnly && !mdlIdle)
+if (only is null && !gridMode && !mdlOnly && !mdlIdle && !lmEquiv)
 {
     var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), Coverage.DataLink,
         Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), Coverage.DataLink, currentRuns));
     Console.WriteLine(text);
     accounted = ok;
+}
+// The Link Multiplexer's rows (packet-net/ax25sdl#158 PR 4): its coverage, and
+// on a full run its accounting.
+var lmRuns = scenarios.Select((s, i) => (s, results[i])).Where(x => x.s.Options.Lm is not null && x.s.Tables == TableSetKind.Current)
+    .Select(x => (LmOf(x.Item2.ExplorerArms), LmOf(x.Item2.TlcArms))).ToList();
+if (lmRuns.Count > 0 && !gridMode)
+{
+    Console.WriteLine($"Link Multiplexer rows fired by the {lmRuns.Count} row(s) with one:");
+    Console.WriteLine(Coverage.Report(Dir(TableSetKind.Current), LinkMultiplexer.Machine, lmRuns, explorerReportsPaths: true));
+    if (only is null && !mdlOnly && !mdlIdle && !lmEquiv)
+    {
+        var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), LinkMultiplexer.Machine,
+            Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), LinkMultiplexer.Machine, lmRuns));
+        Console.WriteLine(text);
+        accounted &= ok;
+    }
+}
+var lmOk = true;
+if (lmEquiv)
+{
+    // A verdict that differs must be one Scenarios.LmEquivalenceDifferences
+    // explains, and every row it lists that ran must still differ.
+    var known = Scenarios.LmEquivalenceDifferences;
+    var unexplained = lmDiffs.Where(kv => kv.Value.Verdict && !known.ContainsKey(kv.Key)).Select(kv => kv.Key).Order(StringComparer.Ordinal).ToList();
+    var stale = scenarios.Select(s => s.Name).Where(n => known.ContainsKey(n) && !(lmDiffs.TryGetValue(n, out var d) && d.Verdict)).Order(StringComparer.Ordinal).ToList();
+    var verdicts = lmDiffs.Count(kv => kv.Value.Verdict);
+    Console.WriteLine($"Link Multiplexer equivalence: {scenarios.Count} row(s) run with each station's LM in place of the seize stub (pinned readings, a physical layer that always grants at once); "
+        + (verdicts == 0 ? "every explorer verdict and station is the same as with the stub." : $"{verdicts} verdict(s) differ, {verdicts - unexplained.Count} of them explained (Scenarios.LmEquivalenceDifferences).")
+        + (lmDiffs.IsEmpty ? "" : " What differs, row by row:"));
+    foreach (var (name, diff) in lmDiffs.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        Console.WriteLine($"  {name}: {(diff.Verdict ? (known.TryGetValue(name, out var why) ? "VERDICT (explained: " + why.Why + ") " : "VERDICT (UNEXPLAINED) ") : "")}{diff.Text}");
+    foreach (var name in stale) Console.WriteLine($"  {name}: listed in Scenarios.LmEquivalenceDifferences, but its verdict no longer differs");
+    lmOk = unexplained.Count == 0 && stale.Count == 0;
 }
 var idleOk = true;
 if (mdlIdle)
@@ -521,7 +598,33 @@ var unexpectedRows = results.Values.Count(r => r.Unexpected is not null);
 if (unexpectedRows > 0) Console.WriteLine($"{unexpectedRows} row(s) differ from their expected verdict (the Expected column).");
 if (gridMode) Console.WriteLine(GridRecords.Summary(scenarios.Select((s, i) => (s.Name, results[i])).ToList(), skipped));
 var mdlOk = mdlScenarios.Count == 0 || RunMdl();
-return results.Values.All(r => GridVerdict.Passes(r) && r.Unexpected is null) && accounted && mdlOk && idleOk ? 0 : 1;
+return results.Values.All(r => GridVerdict.Passes(r) && r.Unexpected is null) && accounted && mdlOk && idleOk && lmOk ? 0 : 1;
+
+static IReadOnlySet<string> LmOf(IReadOnlySet<string> arms) => arms.Where(a => a.StartsWith(Stepper.LmArmPrefix, StringComparison.Ordinal))
+    .Select(a => a[Stepper.LmArmPrefix.Length..]).ToHashSet(StringComparer.Ordinal);
+
+// ─── The Link Multiplexer's equivalence check ─────────────────────────
+
+// Where the explorer's run with the LM differs from the same row's run with
+// the seize stub. A different verdict or station fails the check; the rest
+// (length, transitions, Data Link rows fired, states) is reported.
+(bool Verdict, string Text)? LmDiff(Scenario s)
+{
+    var withLm = Explorer.Run(s.Options, TableLoader.Load(s.Options.TablesDir));
+    var stub = Explorer.Run(s.Options with { Lm = null }, TableLoader.Load(s.Options.TablesDir));
+    var diffs = new List<string>();
+    var verdict = withLm.Outcome != stub.Outcome || withLm.Violation?.Kind != stub.Violation?.Kind || withLm.Violation?.Station != stub.Violation?.Station;
+    if (verdict) diffs.Add($"verdict {stub.Violation?.Kind.ToString() ?? stub.Outcome.ToString()}{(stub.Violation?.Station is { } a ? " at " + a : "")} with the stub, {withLm.Violation?.Kind.ToString() ?? withLm.Outcome.ToString()}{(withLm.Violation?.Station is { } b ? " at " + b : "")} with the LM");
+    static IEnumerable<string> DlSteps(ExplorationResult r) => r.Trace.Select(t => t.Transition).Where(t => t is null || !t.StartsWith(Stepper.LmArmPrefix, StringComparison.Ordinal) && t != "t23_lm_seize_confirm_no" && t != "t20_lm_seize_confirm_no").Select(t => t ?? "");
+    if (withLm.CounterexampleLength != stub.CounterexampleLength) diffs.Add($"length {stub.CounterexampleLength} vs {withLm.CounterexampleLength}");
+    if (!withLm.Trace.Select(t => t.Transition).SequenceEqual(stub.Trace.Select(t => t.Transition)))
+        diffs.Add(DlSteps(withLm).SequenceEqual(DlSteps(stub)) ? "transitions (the same once the LM's moves and the Data Link's unanswered-seize confirms are left out)" : "transitions");
+    if (withLm.StatesExplored != stub.StatesExplored) diffs.Add($"states {stub.StatesExplored} vs {withLm.StatesExplored}");
+    var dlFired = withLm.FiredTransitions.Where(a => !a.StartsWith(Stepper.LmArmPrefix, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+    if (!dlFired.SetEquals(stub.FiredTransitions))
+        diffs.Add($"rows fired: with the LM only {string.Join(" ", dlFired.Except(stub.FiredTransitions).Order(StringComparer.Ordinal))}; with the stub only {string.Join(" ", stub.FiredTransitions.Except(dlFired).Order(StringComparer.Ordinal))}");
+    return diffs.Count == 0 ? null : (verdict, string.Join(", ", diffs));
+}
 
 // ─── Property 7 ───────────────────────────────────────────────────────
 
@@ -612,7 +715,7 @@ Row Compare(Scenario s)
     var resumed = new List<string>();
     var build = explorerBuild.Value;
     ExplorerSummary? ex = null;
-    if (gridMode && Checkpoint.OpenCell(dir, (o with { TablesDir = "" }).ToString(), resume, () => tlc.Prepare(dir, o.TablesDir, o.Mdl?.TablesDir)))
+    if (gridMode && Checkpoint.OpenCell(dir, (o with { TablesDir = "" }).ToString(), resume, () => tlc.Prepare(dir, o.TablesDir, o.Mdl?.TablesDir, o.Lm?.TablesDir)))
     {
         ex = Checkpoint.ReadExplorer(dir, build);
         if (ex is not null) resumed.Add("explorer reused");
@@ -654,7 +757,7 @@ Row Compare(Scenario s)
     if (!gridMode)
     {
         if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-        tlc.Prepare(dir, o.TablesDir, o.Mdl?.TablesDir);
+        tlc.Prepare(dir, o.TablesDir, o.Mdl?.TablesDir, o.Lm?.TablesDir);
     }
     TlcResult Pass(Phase phase, bool bound)
     {
@@ -744,7 +847,7 @@ Row Compare(Scenario s)
         if (kind == "clean")
         {
             // The explorer reports the Data Link's transitions, and a coupled MDL's transitions and paths.
-            var tlcTransitions = tlcArms.Where(a => a.Contains('/', StringComparison.Ordinal) || a.StartsWith(Stepper.MdlArmPrefix, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+            var tlcTransitions = tlcArms.Where(a => a.Contains('/', StringComparison.Ordinal) || a.StartsWith(Stepper.MdlArmPrefix, StringComparison.Ordinal) || a.StartsWith(Stepper.LmArmPrefix, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
             if (!tlcTransitions.SetEquals(exFired))
                 why.Add($"transitions fired: {exFired.Count} by the explorer, {tlcTransitions.Count} by TLC, {exFired.Except(tlcTransitions).Union(tlcTransitions.Except(exFired)).Count()} differ");
         }
@@ -861,6 +964,16 @@ static string Tables(TableSetKind t) => t switch
     TableSetKind.MdlDlKReset => "seeded mdl-dl-k-reset",
     TableSetKind.MdlDlT3K8 => "seeded mdl-dl-t3-k8",
     TableSetKind.MdlDlResponderNormal => "seeded mdl-dl-responder-normal",
+    TableSetKind.LmDataUnseized => "seeded lm-data-unseized",
+    TableSetKind.LmDataTwice => "seeded lm-data-twice",
+    TableSetKind.LmReplaceDrops => "seeded lm-replace-drops",
+    TableSetKind.LmNoConfirm => "seeded lm-no-confirm",
+    TableSetKind.LmNoRelease => "seeded lm-no-release",
+    TableSetKind.LmSeizedOtherPending => "seeded lm-seized-other-pending",
+    TableSetKind.LmDataAfterAsk => "seeded lm-data-after-ask",
+    TableSetKind.LmLateConfirmKept => "seeded lm-late-confirm-kept",
+    TableSetKind.LmReleaseNoop => "seeded lm-release-noop",
+    TableSetKind.LmBusyUnsuspended => "seeded lm-busy-unsuspended",
     _ => "seeded livelock",
 };
 

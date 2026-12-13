@@ -136,6 +136,7 @@ public sealed partial class Stepper
             {
                 Effects = first.Record.Effects.Concat(second.Record.Effects).ToList(),
                 MdlArms = first.Record.MdlArms.Concat(second.Record.MdlArms).ToList(),
+                LmArms = first.Record.LmArms.Concat(second.Record.LmArms).ToList(),
                 DlArms = first.Record.DlArms.Concat(dlArm is null ? Array.Empty<string>() : new[] { dlArm }).Concat(second.Record.Replayed).Concat(second.Record.DlArms).ToList(),
                 SummaryA = second.Record.SummaryA,
                 SummaryB = second.Record.SummaryB,

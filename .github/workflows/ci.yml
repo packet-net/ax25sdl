@@ -360,6 +360,56 @@ jobs:
           dotnet run --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 1g \
             --work "$RUNNER_TEMP/tlacheck-idle" --mdl-idle
 
+  # ─── The Link Multiplexer's equivalence check (packet-net/ax25sdl#158 PR 4):
+  #     every calibration row without a Link Multiplexer again with each
+  #     station's LM in place of the seize stub, pinned readings and a physical
+  #     layer that always grants at once; the explorer's verdict and station
+  #     must equal the row's with the stub, except the rows Scenarios.cs lists
+  #     with their reason, and TLC must agree with the explorer (TlaCheck
+  #     --lm-equiv; docs/tla.md). Like the MDL idle job, not on pull requests:
+  #     on pushes to main and on demand (gh workflow run ci.yml --ref BRANCH). ───
+  semantic-tla-lm-equiv:
+    name: semantic validation - TLA+ LM equivalence
+    if: github.event_name != 'pull_request'
+    runs-on: [self-hosted, Linux, X64]
+    needs: csharp
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+      - name: Choose where setup-dotnet installs
+        if: runner.environment == 'self-hosted'
+        run: echo "DOTNET_INSTALL_DIR=$HOME/.dotnet" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: ${{ runner.environment == 'github-hosted' }}
+          cache-dependency-path: Directory.Packages.props
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Fetch tla2tools.jar (TLC 2.19, tlaplus v1.7.4)
+        run: |
+          set -euo pipefail
+          TLA_VERSION=1.7.4
+          TLA_SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+          jar="$RUNNER_TEMP/tla2tools.jar"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$jar" "https://github.com/tlaplus/tlaplus/releases/download/v$TLA_VERSION/tla2tools.jar"
+          if ! echo "$TLA_SHA256  $jar" | sha256sum -c -; then
+            echo "::error::tla2tools.jar v$TLA_VERSION SHA-256 does not match the pinned checksum"
+            exit 1
+          fi
+          echo "TLA2TOOLS_JAR=$jar" >> "$GITHUB_ENV"
+      - name: the calibration rows with the Link Multiplexer
+        run: |
+          set -euo pipefail
+          cores=$(nproc)
+          parallel=$(( cores >= 8 ? 4 : 2 ))
+          dotnet run --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 2g \
+            --work "$RUNNER_TEMP/tlacheck-lm" --lm-equiv
+
   rust-drift:
     name: codegen drift — Rust + cargo build/test/fmt
     runs-on: [self-hosted, Linux, X64]
