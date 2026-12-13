@@ -74,6 +74,8 @@ public class LmCalibrationTests(ITestOutputHelper output)
         ("lm2-note-as-drawn-starved", "", o => Two(o, L2 with { Readings = NoteOff, Checks = LmChecks.Default & ~(LmChecks.Fifo | LmChecks.Exclusive) }), "LmStarved", Station.A, 5, null),
         ("lm2-122-as-drawn", "", o => Two(o, L2 with { Readings = LmReadings.Pinned with { SeizedStays = false }, Checks = LmChecks.Default & ~LmChecks.Held }), "LmExclusive", Station.A, 2, null),
         ("lm2-seeded-pushes-other", "tables-lm-seized-pushes-other", o => Two(o, L2), "LmExclusive", Station.A, 2, null),
+        ("lm2-seeded-pending-pushes-other", "tables-lm-pending-pushes-other", o => Two(o, Move2), "LmExclusive", Station.A, 3, null),
+        ("lm2-seeded-current-to-awaiting", "tables-lm-current-to-awaiting", o => Two(o, L2 with { Link2 = new Link2Options(0, 1) }) with { FramesAb = 0, FramesBa = 1 }, "clean", null, null, 1857),
         ("lm2-seeded-pending-drops", "tables-lm-pending-drops", o => Two(o, Move2), "LmFifo", Station.A, 2, null),
         ("lm2-seeded-pending-starved", "tables-lm-pending-drops", o => Two(o, Move2 with { Checks = LmChecks.Default & ~LmChecks.Fifo }) with { FramesAb = 2 }, "LmStarved", Station.A, 18, null),
         ("lm2-seeded-pending-rest", "tables-lm-pending-drops", o => Two(o, Move2 with { Checks = LmChecks.Default & ~LmChecks.Fifo }), "Deadlock", null, 25, null),
@@ -118,7 +120,7 @@ public class LmCalibrationTests(ITestOutputHelper output)
     {
         var names = Rows.Select(r => r.Name).ToList();
         names.Should().OnlyHaveUniqueItems();
-        names.Should().HaveCount(45);
+        names.Should().HaveCount(47);
     }
 
     [Fact]

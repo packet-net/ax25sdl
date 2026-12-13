@@ -569,12 +569,14 @@ edit(os.path.join(d, 'link_mux_sieze_pending.g.json'), f10)
 
 ## The Link Multiplexer with two clients (packet-net/ax25sdl#158 PR 5)
 
-Two copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at ad2a212), each with one edit to the Link Multiplexer's tables, so that the new rules of the `lm2-*` rows (mutual exclusion and no starvation) each have a row both tools must catch (`Scenarios.cs`; `docs/tla.md`, "Two clients (PR 5)"; `docs/mdl-lm-policies.md`, "Two clients"). Every edited row carries a `notes` field starting `SEEDED DEFECT`. Each row is station A's two Data Links on its one LM, k = 1, one frame from each (`lm2-base` on the real tables, clean, 841 states; `lm2-move` with a physical layer that grants by a move, clean, 1481).
+Four copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at ad2a212; two from the review), each with one edit to the Link Multiplexer's tables, so that the new rules of the `lm2-*` rows (mutual exclusion and no starvation) each have a row both tools must catch (`Scenarios.cs`; `docs/tla.md`, "Two clients (PR 5)"; `docs/mdl-lm-policies.md`, "Two clients"). Every edited row carries a `notes` field starting `SEEDED DEFECT`. Each row is station A's two Data Links on its one LM, k = 1, one frame from each (`lm2-base` on the real tables, clean, 841 states; `lm2-move` with a physical layer that grants by a move, clean, 1481).
 
 | Fixture | Edit | Scenario (`TlaCheck` row) | What fires, in both tools |
 | --- | --- | --- | --- |
 | `tables-lm-seized-pushes-other` | In `link_mux_seized.g.json`, `t06_all_other_primitives__from_upper_layer` does `Push On Current Queue` instead of Queue Event: another client's primitive joins this turn. | `lm2-seeded-pushes-other` (`lm2-base`) | LmExclusive at A, 2 steps |
 | `tables-lm-pending-drops` | In `link_mux_sieze_pending.g.json`, `t05_all_other_primitives__from_upper_layer` loses Queue Event: the primitive is taken and not kept. | `lm2-seeded-pending-drops` (`lm2-move`); `lm2-seeded-pending-starved` (two frames from A's first Data Link, LmFifo off); `lm2-seeded-pending-rest` (LmFifo off) | LmFifo at A, 2 steps; LmStarved at A, 18 steps; Deadlock, 25 steps |
+| `tables-lm-pending-pushes-other` (review) | In `link_mux_sieze_pending.g.json`, `t05_all_other_primitives__from_upper_layer` does `Push On Current Queue` instead of Queue Event. | `lm2-seeded-pending-pushes-other` (`lm2-move`) | LmExclusive at A, 3 steps |
+| `tables-lm-current-to-awaiting` (review) | In `link_mux_subroutines.g.json`, Queue Event's `t01_queue_event_yes` pushes the current client's primitive onto the Awaiting Queue. | `lm2-seeded-current-to-awaiting` (`lm2-back`'s scenario) | clean, 1857 states; without the per-client Move, LmExclusive at A in 6 (explorer) |
 
 The script, run from the repository root:
 
@@ -610,4 +612,19 @@ def g2(d):
     t['actions'] = []
     note(t, 'Queue Event removed: the primitive is consumed and not kept.')
 edit(os.path.join(d, 'link_mux_sieze_pending.g.json'), g2)
+# Review of #163: Seize Pending pushes another client's primitive onto the Current Queue instead of queueing it by its requestor.
+d = copy('tables-lm-pending-pushes-other')
+def g3(d):
+    t = tr(d, 't05_all_other_primitives__from_upper_layer')
+    t['actions'] = [{'verb': 'Push On Current Queue', 'kind': 'internal_out'}]
+    note(t, 'Push On Current Queue instead of Queue Event.')
+edit(os.path.join(d, 'link_mux_sieze_pending.g.json'), g3)
+# Review of #163: Queue Event puts the current client's own primitive on the Awaiting Queue.
+d = copy('tables-lm-current-to-awaiting')
+def g4(d):
+    s = next(x for x in d['subroutines'] if x['name'] == 'Queue_Event')
+    p = next(x for x in s['paths'] if x['id'] == 't01_queue_event_yes')
+    p['actions'] = [{'verb': 'Push on Awaiting Queue', 'kind': 'internal_out'}]
+    p['notes'] = 'SEEDED DEFECT (TlaCheck fixture): Push on Awaiting Queue instead of Push On Current Queue.'
+edit(os.path.join(d, 'link_mux_subroutines.g.json'), g4)
 ```

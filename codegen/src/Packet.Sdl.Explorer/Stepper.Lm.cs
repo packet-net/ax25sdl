@@ -30,9 +30,8 @@ public sealed partial class Stepper
     private SystemState WithLm(SystemState s)
     {
         if (_o.Lm is not { } lc) return s;
-        var mdl = _o.Mdl is null ? 0 : 1;
-        LinkMultiplexer New(int dls) => new(_lmTables!, lc.Readings, lc.Phy == PhyKind.Immediate, lc.Checks, dls + mdl);
-        return s with { LmA = New(lc.Link2 is null ? 1 : 2), LmB = s.StubPeer is null ? New(1) : null };
+        LinkMultiplexer New() => new(_lmTables!, lc.Readings, lc.Phy == PhyKind.Immediate, lc.Checks);
+        return s with { LmA = New(), LmB = s.StubPeer is null ? New() : null };
     }
 
     /// <summary>Every LM at rest (<see cref="LinkMultiplexer.AtRest"/>).</summary>

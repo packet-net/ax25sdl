@@ -258,16 +258,12 @@ LmMax == 16
 \* the Served List (a set of clients), Seize Pending halted, a PH-SEIZE
 \* Confirm owed, the channel held, link layer timing suspended, the busy
 \* period (0 not yet, 1 busy, 2 over), the clients that asked for a seize
-\* not yet confirmed, per client the frames handed in and not sent and the
-\* turns of others it has waited, and how many clients the station has
-\* (ncl, constant: the no-starvation bound is one turn of each other).
-LmNew(ncl) == [st |-> "Idle", cur |-> <<>>, awt |-> <<>>, srv |-> <<>>, curdl |-> 0, served |-> {}, halt |-> FALSE,
-               pha |-> FALSE, phh |-> FALSE, susp |-> FALSE, busy |-> 0, asked |-> {},
-               fifo |-> [x \in LmClients |-> <<>>], waits |-> [x \in LmClients |-> 0], ncl |-> ncl]
-
-\* The clients station s has (Stepper.WithLm): one Data Link, two at A with a
-\* second link, and the MDL when it is coupled.
-LmClientsAt(s) == (IF s = "A" /\ Link2On THEN 2 ELSE 1) + (IF Coupled THEN 1 ELSE 0)
+\* not yet confirmed, per client the frames handed in and not sent, and
+\* waits[c][o], the turns client o has started while client c had work
+\* waiting (no starvation: at most one).
+LmNew == [st |-> "Idle", cur |-> <<>>, awt |-> <<>>, srv |-> <<>>, curdl |-> 0, served |-> {}, halt |-> FALSE,
+          pha |-> FALSE, phh |-> FALSE, susp |-> FALSE, busy |-> 0, asked |-> {},
+          fifo |-> [x \in LmClients |-> <<>>], waits |-> [x \in LmClients |-> [o \in LmClients |-> 0]]]
 
 LmAtRest(lm) ==
     /\ lm.st = "Idle" /\ lm.cur = <<>> /\ lm.awt = <<>> /\ lm.srv = <<>> /\ lm.curdl = 0 /\ lm.served = {}
@@ -362,7 +358,8 @@ LmTurn(c) ==
         c1 == IF "Exclusive" \in LmChecks /\ lm.phh /\ lm.curdl # 0 /\ lm.curdl # r
               THEN LmCheck(c, "LmExclusive", "the turn passed to client " \o ToString(r) \o " while the channel is held for client " \o ToString(lm.curdl))
               ELSE c
-        w == [x \in LmClients |-> IF x = r THEN 0 ELSE IF r # lm.curdl /\ LmPending(lm, x) THEN lm.waits[x] + 1 ELSE lm.waits[x]]
+        w == [x \in LmClients |-> IF x = r THEN [o \in LmClients |-> 0]
+                                   ELSE IF r # lm.curdl /\ LmPending(lm, x) THEN [lm.waits[x] EXCEPT ![r] = @ + 1] ELSE lm.waits[x]]
     IN  IF r = 0 THEN LmFail(c, "no requesting client for '" \o c.x.k \o "'")
         ELSE [c1 EXCEPT !.lm.waits = w, !.lm.curdl = r]
 
@@ -463,9 +460,9 @@ LmRun(lm, ext) ==
     LET c0 == [lm |-> lm, ext |-> ext, x |-> LmNoPrim, fromq |-> FALSE, from |-> "Idle", out |-> <<>>, arms |-> <<>>,
                owed |-> {}, rx |-> FALSE, vk |-> "", vm |-> "", err |-> ""]
         cl == LmLoop(c0, 0)
-        c1 == [cl EXCEPT !.lm.waits = [x \in LmClients |-> IF LmPending(cl.lm, x) THEN cl.lm.waits[x] ELSE 0]]
+        c1 == [cl EXCEPT !.lm.waits = [x \in LmClients |-> IF LmPending(cl.lm, x) THEN cl.lm.waits[x] ELSE [o \in LmClients |-> 0]]]
         Lost(x) == Len(c1.lm.fifo[x]) > LmQueued(c1.lm, x)
-        Starved(x) == c1.lm.waits[x] > c1.lm.ncl - 1
+        Starved(x) == \E o \in LmClients : c1.lm.waits[x][o] > 1
     IN  IF c1.err # "" \/ c1.vk # "" THEN c1
         ELSE IF "Fifo" \in LmChecks /\ \E x \in LmClients : Lost(x)
              THEN [c1 EXCEPT !.vk = "LmFifo", !.vm = "the Link Multiplexer lost a frame"]
@@ -1129,7 +1126,7 @@ S0 ==
      mheld |-> [s \in Stations |-> <<>>], mtries |-> [s \in Stations |-> 0], mexp |-> [s \in Stations |-> 0],
      mpend |-> [s \in Stations |-> FALSE], cwait |-> FALSE, agreed |-> [s \in Stations |-> <<>>],
      \* The Link Multiplexer (Stepper.WithLm): Idle, the channel free. Constant without one.
-     lm |-> [s \in Stations |-> LmNew(LmClientsAt(s))],
+     lm |-> [s \in Stations |-> LmNew],
      \* Which link this record is (1, or 2 for the second link at A), within a
      \* step only the frames and confirm A's LM gave the other link (spf,
      \* spo) and the MDL's frames waiting for the LM (mlq), and the second
@@ -1184,7 +1181,7 @@ AfterFirst(R) ==
 \* it, the rest stored as the second link (Stepper.AfterSecond).
 AfterSecond(S, V) ==
     [S EXCEPT !.lm["A"] = V.lm["A"], !.budget = V.budget, !.ch["B"] = @ \o V.spf, !.owed["A"] = @ \/ V.spo,
-              !.l2 = [V EXCEPT !.lm["A"] = LmNew(0), !.budget = 0, !.spf = <<>>, !.spo = FALSE]]
+              !.l2 = [V EXCEPT !.lm["A"] = LmNew, !.budget = 0, !.spf = <<>>, !.spo = FALSE]]
 
 \* The second link's seed, on A's LM as the first link's seed left it.
 SeedTwo(first) ==

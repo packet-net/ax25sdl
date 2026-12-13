@@ -69,7 +69,6 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
     private readonly LmReadings _readings;
     private readonly bool _immediate;
     private readonly LmChecks _checks;
-    private readonly int _clients;
 
     // ─── State that persists between steps ────────────────────────────
 
@@ -94,8 +93,8 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
     public int Asked { get; set; }
     /// <summary>Per client, the frames it handed in and the physical layer has not yet been given, in order.</summary>
     public List<Frame>[] Fifo { get; }
-    /// <summary>Per client, the turns other clients have started while it had work waiting (no starvation, <see cref="LmChecks.Starved"/>).</summary>
-    public int[] Waits { get; }
+    /// <summary>Waits[c, o]: the turns client o has started while client c had work waiting (no starvation, <see cref="LmChecks.Starved"/>).</summary>
+    public int[,] Waits { get; }
 
     // ─── One run ──────────────────────────────────────────────────────
 
@@ -109,20 +108,18 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
     private bool _rx;
     private (Invariants, string)? _violation;
 
-    /// <param name="clients">How many clients the station has (Data Links and MDL): the no-starvation bound is one turn of each of the others.</param>
-    public LinkMultiplexer(TableSet tables, LmReadings readings, bool immediate, LmChecks checks, int clients = 1)
+    public LinkMultiplexer(TableSet tables, LmReadings readings, bool immediate, LmChecks checks)
         : base(tables, "Idle")
     {
         _readings = readings;
         _immediate = immediate;
         _checks = checks;
-        _clients = clients;
         Current = new List<LmPrim>();
         Awaiting = new List<LmPrim>();
         ServedQueue = new List<LmPrim>();
         Fifo = new List<Frame>[Clients];
         for (var c = 0; c < Clients; c++) Fifo[c] = new List<Frame>();
-        Waits = new int[Clients];
+        Waits = new int[Clients, Clients];
     }
 
     private LinkMultiplexer(LinkMultiplexer other)
@@ -131,7 +128,6 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
         _readings = other._readings;
         _immediate = other._immediate;
         _checks = other._checks;
-        _clients = other._clients;
         Current = new List<LmPrim>(other.Current);
         Awaiting = new List<LmPrim>(other.Awaiting);
         ServedQueue = new List<LmPrim>(other.ServedQueue);
@@ -144,7 +140,7 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
         Busy = other.Busy;
         Asked = other.Asked;
         Fifo = other.Fifo.Select(f => new List<Frame>(f)).ToArray();
-        Waits = (int[])other.Waits.Clone();
+        Waits = (int[,])other.Waits.Clone();
     }
 
     public LinkMultiplexer Clone() => new(this);
@@ -214,13 +210,15 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
             }
             // No starvation's bookkeeping: a client with nothing waiting starts afresh.
             for (var c = 1; c < Clients; c++)
-                if (!Pending(c)) Waits[c] = 0;
+                if (!Pending(c))
+                    for (var o = 0; o < Clients; o++) Waits[c, o] = 0;
             for (var c = 1; c < Clients && _violation is null && _checks.HasFlag(LmChecks.Fifo); c++)
                 if (Fifo[c].Count > QueuedFrames(c))
                     _violation = (Invariants.LmFifo, $"the Link Multiplexer lost a frame of client {c}: {Fifo[c].Count} handed in and not sent, {QueuedFrames(c)} on a queue it serves ({Summary()})");
             for (var c = 1; c < Clients && _violation is null && _checks.HasFlag(LmChecks.Starved); c++)
-                if (Waits[c] > _clients - 1)
-                    _violation = (Invariants.LmStarved, $"client {c} has waited {Waits[c]} turns of other clients, more than one of each ({Summary()})");
+                for (var o = 1; o < Clients && _violation is null; o++)
+                    if (Waits[c, o] > 1)
+                        _violation = (Invariants.LmStarved, $"client {c} has waited {Waits[c, o]} turns of client {o}, more than one ({Summary()})");
             if (_violation is null && _checks.HasFlag(LmChecks.Held) && State == "Idle" && PhHeld)
                 _violation = (Invariants.LmHeld, $"the Link Multiplexer is back in Idle but still holds the channel ({Summary()})");
             if (_violation is null && _checks.HasFlag(LmChecks.Timing) && (Busy == 1) != Suspended)
@@ -410,8 +408,8 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
                 // No starvation: every other client with work waiting has waited one more turn.
                 if (r != CurrentDl)
                     for (var c = 1; c < Clients; c++)
-                        if (c != r && Pending(c)) Waits[c]++;
-                Waits[r] = 0;
+                        if (c != r && Pending(c)) Waits[c, r]++;
+                for (var o = 0; o < Clients; o++) Waits[r, o] = 0;
                 CurrentDl = r;
                 return;
             }
@@ -485,7 +483,7 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
         {
             sb.Append(";f").Append(c.ToString(CultureInfo.InvariantCulture)).Append(':');
             foreach (var f in Fifo[c]) sb.Append(f.Render()).Append(',');
-            sb.Append('w').Append(Waits[c].ToString(CultureInfo.InvariantCulture));
+            for (var o = 1; o < Clients; o++) sb.Append('w').Append(Waits[c, o].ToString(CultureInfo.InvariantCulture));
         }
         return sb.ToString();
     }

@@ -305,6 +305,8 @@ string Dir(TableSetKind t) => t switch
     TableSetKind.LmBusyUnsuspended => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-busy-unsuspended"),
     TableSetKind.LmSeizedPushesOther => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-seized-pushes-other"),
     TableSetKind.LmPendingDrops => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-pending-drops"),
+    TableSetKind.LmPendingPushesOther => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-pending-pushes-other"),
+    TableSetKind.LmCurrentToAwaiting => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-current-to-awaiting"),
     _ => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-livelock"),
 };
 
@@ -1013,6 +1015,8 @@ static string Tables(TableSetKind t) => t switch
     TableSetKind.LmBusyUnsuspended => "seeded lm-busy-unsuspended",
     TableSetKind.LmSeizedPushesOther => "seeded lm-seized-pushes-other",
     TableSetKind.LmPendingDrops => "seeded lm-pending-drops",
+    TableSetKind.LmPendingPushesOther => "seeded lm-pending-pushes-other",
+    TableSetKind.LmCurrentToAwaiting => "seeded lm-current-to-awaiting",
     _ => "seeded livelock",
 };
 

@@ -114,6 +114,10 @@ public enum TableSetKind
     LmSeizedPushesOther,
     /// <summary>fixtures/tables-lm-pending-drops (PR 5): Seize Pending's All Other Primitives queues nothing.</summary>
     LmPendingDrops,
+    /// <summary>fixtures/tables-lm-pending-pushes-other (PR 5 review): Seize Pending's All Other Primitives pushes the event onto the Current Queue instead of Queue Event.</summary>
+    LmPendingPushesOther,
+    /// <summary>fixtures/tables-lm-current-to-awaiting (PR 5 review): Queue Event puts the current client's primitive on the Awaiting Queue.</summary>
+    LmCurrentToAwaiting,
 }
 
 /// <summary>
@@ -170,7 +174,7 @@ public static class Scenarios
     /// <summary>The rows TLC takes minutes over on a busy runner (PR 5's larger two-link rows): run by <c>TlaCheck --heavy</c>, not on pull requests.</summary>
     public static readonly IReadOnlySet<string> HeavyRows = new HashSet<string>(StringComparer.Ordinal)
     {
-        "lm2-move", "lm2-two", "lm2-loss", "lm2-busy", "lm2-seeded-pending-starved", "lm2-seeded-pending-rest",
+        "lm2-two", "lm2-loss", "lm2-busy", "lm2-seeded-pending-starved", "lm2-seeded-pending-rest",
     };
 
     public static IReadOnlyList<Scenario> Calibration(Func<TableSetKind, string> dir)
@@ -1208,6 +1212,9 @@ public static class Scenarios
 
         // Seeded broken tables.
         Add("lm2-seeded-pushes-other", "seeded", TableSetKind.LmSeizedPushesOther, o => Two(o, l), Fails(Invariants.LmExclusive, Station.A, 2));
+        Add("lm2-seeded-pending-pushes-other", "seeded", TableSetKind.LmPendingPushesOther, o => Two(o, move), Fails(Invariants.LmExclusive, Station.A, 3, "arbitration in Seize Pending"));
+        Add("lm2-seeded-current-to-awaiting", "seeded", TableSetKind.LmCurrentToAwaiting, o => Two(o, l with { Link2 = new Link2Options(0, 1) }) with { FramesAb = 0, FramesBa = 1 },
+            Clean(1857, "the per-client Move keeps the other client's events out of this turn; without it LmExclusive at A in 6 (explorer)"));
         Add("lm2-seeded-pending-drops", "seeded", TableSetKind.LmPendingDrops, o => Two(o, move), Fails(Invariants.LmFifo, Station.A, 2, "the second Data Link's frame is lost"));
         Add("lm2-seeded-pending-starved", "seeded", TableSetKind.LmPendingDrops, o => Two(o, move with { Checks = LmChecks.Default & ~LmChecks.Fifo }) with { FramesAb = 2 },
             Fails(Invariants.LmStarved, Station.A, 18, "no starvation, bounded: the first Data Link takes two turns"));
