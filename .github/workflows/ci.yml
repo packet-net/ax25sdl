@@ -312,6 +312,16 @@ jobs:
           echo "runner has $cores cores: --parallel $parallel"
           dotnet run --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 1g \
             --work "$RUNNER_TEMP/tlacheck"
+      # packet-net/ax25sdl#158 PR 6: the MDL lockstep with the default MDL
+      # meaning on both sides, on every MDL row and every row with the MDL
+      # coupled. Any difference is a bug in the lockstep plumbing.
+      - name: MDL lockstep, Ax25MdlMeaning against itself
+        run: |
+          set -euo pipefail
+          cores=$(nproc)
+          parallel=$(( cores >= 8 ? 4 : 2 ))
+          dotnet run --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 1g \
+            --work "$RUNNER_TEMP/tlacheck-mdl-lockstep" --lockstep --mdl-meaning Ax25MdlMeaning
 
   # ─── Property 7 of packet-net/ax25sdl#158: every Data Link calibration row
   #     again with each station's Management Data Link present and never

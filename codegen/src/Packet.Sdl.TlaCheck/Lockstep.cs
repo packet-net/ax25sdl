@@ -11,6 +11,12 @@ namespace Packet.Sdl.TlaCheck;
 /// <param name="Detail">The harness message: where, what each meaning did.</param>
 public sealed record LockstepDiff(string Signature, IReadOnlyList<string> Steps, string Detail);
 
+/// <summary>
+/// One row to run in lockstep: how its model directory is laid out, and one
+/// TLC run of it with the signatures already found set aside.
+/// </summary>
+public sealed record LockstepCase(string Name, string Tables, Action<string> Prepare, Func<string, IReadOnlyCollection<string>, TlcResult> Run);
+
 /// <summary>A row's lockstep result.</summary>
 /// <param name="Error">Set when a TLC run gave no verdict (a parse error, a timeout, a failure that is not a difference).</param>
 public sealed record LockstepRow(IReadOnlyList<LockstepDiff> Diffs, long States, bool Exhausted, string Error, double Seconds);
@@ -53,7 +59,7 @@ public static class Lockstep
             LockstepRow row;
             if (grid)
             {
-                try { row = One(s, tlc, work, iterate); }
+                try { row = One(Case(s, tlc), work, iterate); }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     row = new LockstepRow(Array.Empty<LockstepDiff>(), 0, false, $"{ex.GetType().Name}: {ex.Message}", 0);
@@ -67,33 +73,93 @@ public static class Lockstep
             }
             else
             {
-                row = One(s, tlc, work, iterate);
+                row = One(Case(s, tlc), work, iterate);
             }
             results[idx] = row;
-            Console.Error.WriteLine(row.Error.Length > 0 ? $"ERROR    {s.Name}: {row.Error}"
-                : row.Diffs.Count == 0 ? $"same     {s.Name}: {row.States} states ({row.Seconds:0.0} s)"
-                : $"DIFFER   {s.Name}: {string.Join("; ", row.Diffs.Select(d => d.Signature + " (" + d.Steps.Count + " steps)"))}");
+            Print(s.Name, row);
         });
 
+        var header = $"Lockstep: Ax25Meaning (A) against {Path.GetFileNameWithoutExtension(meaning)} (B), up to {iterate} run(s) per row.";
+        var extra = grid ? $"Grid: {skipped} cell(s) read from the results file; {results.Values.Sum(r => r.Seconds):0} s of TLC in all; largest cell {results.Values.Select(r => r.States).DefaultIfEmpty(0).Max()} distinct states.\n" : "";
+        return Report(header, scenarios.Select(s => (s.Name, s.Tables.ToString())).ToList(), results, extra);
+    }
+
+    /// <summary>
+    /// TlaCheck --lockstep --mdl-meaning M: the MDL against MDL rows
+    /// (MdlTwoStation.tla under MdlLockstep.tla) and the Data Link rows with
+    /// the MDL coupled (TwoStation.tla under MdlCoupledLockstep.tla), each with
+    /// the default MDL meaning and M side by side (docs/tla.md, "Lockstep for
+    /// the Management Data Link").
+    /// </summary>
+    /// <param name="mdlTlc">TLC for MdlTwoStation.tla, with <see cref="Tlc.MdlLockstep"/>.</param>
+    /// <param name="dlTlc">TLC for TwoStation.tla, with <see cref="Tlc.MdlLockstep"/>.</param>
+    public static int RunMdl(IReadOnlyList<MdlScenario> mdlRows, IReadOnlyList<Scenario> coupledRows, Tlc mdlTlc, Tlc dlTlc,
+        string work, int iterate, int parallel, string mdlMeaning)
+    {
+        var cases = new List<LockstepCase>();
+        foreach (var s in mdlRows)
+        {
+            var o = s.Options;
+            cases.Add(new LockstepCase(s.Name, s.Tables == MdlTables.Current ? "MDL, current" : "MDL, seeded " + MdlCheck.FixtureName(s.Tables)[7..],
+                dir => mdlTlc.Prepare(dir, o.TablesDir),
+                (dir, known) =>
+                {
+                    mdlTlc.WriteMdlLockstep(dir, known);
+                    return mdlTlc.RunConfig(dir, MdlCheck.Config(o, Phase.Lockstep), Phase.Lockstep);
+                }));
+        }
+        foreach (var s in coupledRows)
+        {
+            var o = s.Options;
+            cases.Add(new LockstepCase(s.Name, "coupled, " + s.Tables,
+                dir => dlTlc.Prepare(dir, o.TablesDir, o.Mdl?.TablesDir, o.Lm?.TablesDir),
+                (dir, known) =>
+                {
+                    dlTlc.WriteMdlLockstep(dir, known);
+                    return dlTlc.Run(dir, o, Phase.Lockstep, s.DepthBound);
+                }));
+        }
+        var dup = cases.GroupBy(c => c.Name, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
+        if (dup is not null) throw new InvalidOperationException($"two lockstep rows share the name {dup.Key}");
+        var results = new ConcurrentDictionary<int, LockstepRow>();
+        Parallel.For(0, cases.Count, new ParallelOptions { MaxDegreeOfParallelism = parallel }, idx =>
+        {
+            var row = One(cases[idx], work, iterate);
+            results[idx] = row;
+            Print(cases[idx].Name, row);
+        });
+        var header = $"MDL lockstep: {Tlc.DefaultMdlMeaning} (A) against {MeaningName(mdlMeaning)} (B), up to {iterate} run(s) per row; "
+            + $"{mdlRows.Count} MDL against MDL row(s), {coupledRows.Count} Data Link row(s) with the MDL coupled (the Data Link on its default meaning).";
+        return Report(header, cases.Select(c => (c.Name, c.Tables)).ToList(), results, "");
+    }
+
+    private static void Print(string name, LockstepRow row) =>
+        Console.Error.WriteLine(row.Error.Length > 0 ? $"ERROR    {name}: {row.Error}"
+            : row.Diffs.Count == 0 ? $"same     {name}: {row.States} states ({row.Seconds:0.0} s)"
+            : $"DIFFER   {name}: {string.Join("; ", row.Diffs.Select(d => d.Signature + " (" + d.Steps.Count + " steps)"))}");
+
+    /// <summary>The differences report, printed; the exit code: 0 when no row differed or failed.</summary>
+    private static int Report(string header, IReadOnlyList<(string Name, string Tables)> rows, IReadOnlyDictionary<int, LockstepRow> results, string extra)
+    {
         var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $"Lockstep: Ax25Meaning (A) against {Path.GetFileNameWithoutExtension(meaning)} (B), up to {iterate} run(s) per row.\n\n");
+        sb.Append(header).Append("\n\n");
         sb.Append("| Scenario | Tables | Result |\n| --- | --- | --- |\n");
-        for (var i = 0; i < scenarios.Count; i++)
+        for (var i = 0; i < rows.Count; i++)
         {
             var r = results[i];
             var text = r.Error.Length > 0 ? string.Concat(r.Diffs.Select(d => $"`{d.Signature}` ({d.Steps.Count} steps)<br>")) + "error: " + r.Error
                 : r.Diffs.Count == 0 ? $"same, {r.States} states"
                 : string.Join("<br>", r.Diffs.Select(d => $"`{d.Signature}` ({d.Steps.Count} steps)")) + (r.Exhausted ? "<br>(more not looked for)" : "");
-            sb.Append(CultureInfo.InvariantCulture, $"| {scenarios[i].Name} | {scenarios[i].Tables} | {text} |\n");
+            sb.Append(CultureInfo.InvariantCulture, $"| {rows[i].Name} | {rows[i].Tables} | {text} |\n");
         }
 
         // Every row's own differences, in the order found, each with its counterexample.
         sb.Append("\n## Each row's differences\n");
-        for (var i = 0; i < scenarios.Count; i++)
+        for (var i = 0; i < rows.Count; i++)
         {
             var r = results[i];
             if (r.Diffs.Count == 0) continue;
-            sb.Append(CultureInfo.InvariantCulture, $"\n### {scenarios[i].Name}\n");
+            sb.Append(CultureInfo.InvariantCulture, $"\n### {rows[i].Name}\n");
             for (var n = 0; n < r.Diffs.Count; n++)
             {
                 var d = r.Diffs[n];
@@ -104,16 +170,16 @@ public static class Lockstep
         // Each distinct signature once, with its shortest first counterexample.
         sb.Append("\n## Each signature\n");
         var bySig = new SortedDictionary<string, List<(string Row, LockstepDiff Diff)>>(StringComparer.Ordinal);
-        for (var i = 0; i < scenarios.Count; i++)
+        for (var i = 0; i < rows.Count; i++)
             foreach (var d in results[i].Diffs)
             {
                 if (!bySig.TryGetValue(d.Signature, out var l)) bySig[d.Signature] = l = new();
-                l.Add((scenarios[i].Name, d));
+                l.Add((rows[i].Name, d));
             }
         var same = results.Values.Count(r => r.Error.Length == 0 && r.Diffs.Count == 0);
         var errors = results.Values.Count(r => r.Error.Length > 0);
-        sb.Append(CultureInfo.InvariantCulture, $"\nRows run: {scenarios.Count}; the same throughout: {same}; with a difference: {scenarios.Count - same - errors}; errors: {errors}; distinct differences: {bySig.Count}.\n");
-        if (grid) sb.Append(CultureInfo.InvariantCulture, $"Grid: {skipped} cell(s) read from the results file; {results.Values.Sum(r => r.Seconds):0} s of TLC in all; largest cell {results.Values.Select(r => r.States).DefaultIfEmpty(0).Max()} distinct states.\n");
+        sb.Append(CultureInfo.InvariantCulture, $"\nRows run: {rows.Count}; the same throughout: {same}; with a difference: {rows.Count - same - errors}; errors: {errors}; distinct differences: {bySig.Count}.\n");
+        sb.Append(extra);
         foreach (var (sig, list) in bySig)
         {
             var (row, first) = list.OrderBy(x => x.Diff.Steps.Count).First();
@@ -122,24 +188,27 @@ public static class Lockstep
             sb.Append("\n```\n").Append(first.Detail).Append("\n```\n");
         }
         Console.WriteLine(sb.ToString());
-        return same == scenarios.Count ? 0 : 1;
+        return same == rows.Count ? 0 : 1;
     }
 
     /// <summary>The meaning's module name, as the results file records it.</summary>
     public static string MeaningName(string meaning) => meaning.EndsWith(".tla", StringComparison.Ordinal) ? Path.GetFileNameWithoutExtension(meaning) : meaning;
 
-    private static LockstepRow One(Scenario s, Tlc tlc, string work, int iterate)
+    private static LockstepCase Case(Scenario s, Tlc tlc) =>
+        new(s.Name, s.Tables.ToString(), dir => tlc.Prepare(dir, s.Options.TablesDir), (dir, known) => tlc.Run(dir, s.Options, Phase.Lockstep, s.DepthBound, known));
+
+    private static LockstepRow One(LockstepCase s, string work, int iterate)
     {
         var dir = Path.Combine(work, s.Name);
         if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-        tlc.Prepare(dir, s.Options.TablesDir);
+        s.Prepare(dir);
         var known = new List<string>();
         var diffs = new List<LockstepDiff>();
         long states = 0;
         var seconds = 0.0;
         for (var run = 1; run <= iterate; run++)
         {
-            var r = tlc.Run(dir, s.Options, Phase.Lockstep, s.DepthBound, known);
+            var r = s.Run(dir, known);
             seconds += r.Elapsed.TotalSeconds;
             states = r.Distinct;
             File.Copy(Path.Combine(dir, "tlc_Lockstep.out"), Path.Combine(dir, $"tlc_Lockstep_{run}.out"), overwrite: true);

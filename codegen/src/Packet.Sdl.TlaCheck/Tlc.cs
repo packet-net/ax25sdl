@@ -131,6 +131,26 @@ public sealed class Tlc
     /// <summary>Read back finished passes and recover interrupted ones from what an earlier run left (<see cref="Checkpoint.Plan"/>).</summary>
     public bool Resume { get; init; }
 
+    /// <summary>The MDL meaning module Ax25MdlSemantics.tla names when no other is selected.</summary>
+    public const string DefaultMdlMeaning = "Ax25MdlMeaning";
+
+    /// <summary>
+    /// The Management Data Link's meaning (spec/tla/MdlMeaningInterface.md):
+    /// a module name in the hand-written modules, or a path to a .tla file
+    /// elsewhere. Used by both harnesses, the MDL rows' and the coupled Data
+    /// Link rows'.
+    /// </summary>
+    public string MdlMeaning { get; init; } = DefaultMdlMeaning;
+
+    /// <summary>
+    /// Run <see cref="DefaultMdlMeaning"/> and <see cref="MdlMeaning"/> side by
+    /// side (MdlLockstepSemantics.tla, next to the harness) for the MDL, with
+    /// the Data Link on its own meaning: the Lockstep phase's root is then
+    /// MdlLockstep.tla (MDL rows) or MdlCoupledLockstep.tla (Data Link rows).
+    /// Not with the constructor's Data Link lockstep.
+    /// </summary>
+    public bool MdlLockstep { get; init; }
+
     /// <summary>
     /// Lay out a model directory: the tables rendered from <paramref name="tablesDir"/>, the
     /// hand-written modules, the selected meaning and the harness. The meaning is selected by
@@ -187,7 +207,68 @@ public sealed class Tlc
         {
             File.WriteAllText(Path.Combine(workDir, SemanticsFile), SelectMeaning(File.ReadAllText(Path.Combine(_tlaDir, SemanticsFile)), module));
         }
+        PrepareMdl(workDir);
         File.Copy(_harness, Path.Combine(workDir, Path.GetFileName(_harness)), overwrite: true);
+    }
+
+    /// <summary>The MDL's meaning in a model directory: the default, another one, or two in lockstep.</summary>
+    private void PrepareMdl(string workDir)
+    {
+        if (_lockstep && MdlLockstep) throw new InvalidOperationException("one lockstep at a time: the Data Link's or the MDL's");
+        var module = MdlMeaning;
+        if (MdlMeaning.EndsWith(".tla", StringComparison.Ordinal))
+        {
+            module = Path.GetFileNameWithoutExtension(MdlMeaning);
+            File.Copy(MdlMeaning, Path.Combine(workDir, module + ".tla"), overwrite: true);
+        }
+        else if (CheckMeaning(_tlaDir, MdlMeaning, _harness) is { } why)
+        {
+            throw new InvalidOperationException(why);
+        }
+        if (MdlLockstep)
+        {
+            WriteMdlLockstep(workDir, Array.Empty<string>());
+            File.Copy(Path.Combine(Path.GetDirectoryName(_harness)!, LockstepRoot), Path.Combine(workDir, LockstepRoot), overwrite: true);
+        }
+        else if (module != DefaultMdlMeaning)
+        {
+            File.WriteAllText(Path.Combine(workDir, MdlSemanticsFile), SelectMeaning(File.ReadAllText(Path.Combine(_tlaDir, MdlSemanticsFile)), module, DefaultMdlMeaning, MdlSemanticsFile));
+        }
+    }
+
+    /// <summary>
+    /// With <see cref="MdlLockstep"/>, write the model directory's
+    /// Ax25MdlSemantics.tla afresh: MdlLockstepSemantics.tla with the second
+    /// meaning and the differences to look past (<paramref name="known"/>).
+    /// </summary>
+    public void WriteMdlLockstep(string workDir, IReadOnlyCollection<string> known)
+    {
+        var module = MdlMeaning.EndsWith(".tla", StringComparison.Ordinal) ? Path.GetFileNameWithoutExtension(MdlMeaning) : MdlMeaning;
+        var template = File.ReadAllText(Path.Combine(Path.GetDirectoryName(_harness)!, MdlLockstepTemplate));
+        File.WriteAllText(Path.Combine(workDir, MdlSemanticsFile), MdlLockstepSemantics(template, module, known));
+    }
+
+    private const string MdlSemanticsFile = "Ax25MdlSemantics.tla";
+    private const string MdlLockstepTemplate = "MdlLockstepSemantics.tla";
+
+    /// <summary>
+    /// MdlLockstepSemantics.tla renamed to Ax25MdlSemantics, with its second
+    /// meaning (the one INSTANCE line for MB) naming <paramref name="module"/>
+    /// and MdlLockstepKnown the signatures in <paramref name="known"/>.
+    /// </summary>
+    public static string MdlLockstepSemantics(string template, string module, IReadOnlyCollection<string> known)
+    {
+        var header = new Regex("^-+ MODULE MdlLockstepSemantics -+(?=\\r?$)", RegexOptions.Multiline);
+        var mb = new Regex("^MB == INSTANCE \\w+(?=\\r?$)", RegexOptions.Multiline);
+        var knownLine = new Regex("^MdlLockstepKnown == \\{\\}(?=\\r?$)", RegexOptions.Multiline);
+        if (header.Count(template) != 1 || mb.Count(template) != 1 || knownLine.Count(template) != 1)
+            throw new InvalidOperationException($"{MdlLockstepTemplate} must contain exactly one MODULE MdlLockstepSemantics line, one 'MB == INSTANCE ...' line and one 'MdlLockstepKnown == {{}}' line");
+        var renamed = header.Replace(template, "--------------------------- MODULE Ax25MdlSemantics --------------------------");
+        renamed = mb.Replace(renamed, "MB == INSTANCE " + module);
+        foreach (var k in known)
+            if (k.Contains('"', StringComparison.Ordinal) || k.Contains('\\', StringComparison.Ordinal))
+                throw new ArgumentException($"a lockstep signature cannot hold a quote or a backslash: {k}");
+        return knownLine.Replace(renamed, "MdlLockstepKnown == " + Set(known));
     }
 
     private const string SemanticsFile = TlaEmitter.SemanticsModule + ".tla";
@@ -209,7 +290,9 @@ public sealed class Tlc
     private static bool IsGeneratedTables(string name) =>
         TlaEmitter.Machines.Any(m => string.Equals(TlaEmitter.FileNameFor(m.Machine), name, StringComparison.Ordinal));
     private const string LockstepTemplate = "LockstepSemantics.tla";
-    private const string LockstepRoot = "Lockstep.tla";
+
+    /// <summary>The root module of a Lockstep pass: the Data Link's, or with <see cref="MdlLockstep"/> the MDL's for this harness.</summary>
+    private string LockstepRoot => !MdlLockstep ? "Lockstep.tla" : Machine == MdlMachine ? "MdlLockstep.tla" : "MdlCoupledLockstep.tla";
 
     /// <summary>
     /// LockstepSemantics.tla renamed to Ax25Semantics, with its second meaning
@@ -243,11 +326,14 @@ public sealed class Tlc
     }
 
     /// <summary>Ax25Semantics.tla with its EXTENDS line naming <paramref name="module"/> instead of the default meaning.</summary>
-    public static string SelectMeaning(string semantics, string module)
+    public static string SelectMeaning(string semantics, string module) => SelectMeaning(semantics, module, DefaultMeaning, SemanticsFile);
+
+    /// <summary>A semantics module with its EXTENDS line naming <paramref name="module"/> instead of <paramref name="defaultMeaning"/>.</summary>
+    public static string SelectMeaning(string semantics, string module, string defaultMeaning, string file)
     {
-        var extends = new Regex("^EXTENDS " + DefaultMeaning + "(?=\\r?$)", RegexOptions.Multiline);
+        var extends = new Regex("^EXTENDS " + defaultMeaning + "(?=\\r?$)", RegexOptions.Multiline);
         if (extends.Count(semantics) != 1)
-            throw new InvalidOperationException($"{SemanticsFile} must contain exactly one line 'EXTENDS {DefaultMeaning}'");
+            throw new InvalidOperationException($"{file} must contain exactly one line 'EXTENDS {defaultMeaning}'");
         return extends.Replace(semantics, "EXTENDS " + module);
     }
 
@@ -266,7 +352,8 @@ public sealed class Tlc
     private static bool OneShotFair(ExplorerOptions o) => o.T3 || o.LocalBusy != FlowControlAt.None || o.UnitData != FlowControlAt.None;
 
     /// <summary>The TLC configuration for <paramref name="o"/> in one phase.</summary>
-    public static string Config(ExplorerOptions o, Phase phase, bool depthBound, IReadOnlyCollection<string>? known = null)
+    /// <param name="dlLockstep">The Lockstep phase compares two Data Link meanings (LockstepSemantics.tla declares LockstepKnown), not two MDL meanings.</param>
+    public static string Config(ExplorerOptions o, Phase phase, bool depthBound, IReadOnlyCollection<string>? known = null, bool dlLockstep = true)
     {
         bool On(Invariants i) => o.Invariants.HasFlag(i);
         var faults = new List<string>();
@@ -445,7 +532,7 @@ public sealed class Tlc
         C("Link2On", Bool(lc.Link2 is not null));
         C("Link2AB", Inv(lc.Link2?.FramesAc ?? 0));
         C("Link2BA", Inv(lc.Link2?.FramesCa ?? 0));
-        if (phase == Phase.Lockstep) C("LockstepKnown", Set(known ?? Array.Empty<string>()));
+        if (phase == Phase.Lockstep && dlLockstep) C("LockstepKnown", Set(known ?? Array.Empty<string>()));
 
         switch (phase)
         {
@@ -485,7 +572,7 @@ public sealed class Tlc
     }
 
     public TlcResult Run(string workDir, ExplorerOptions o, Phase phase, bool depthBound, IReadOnlyCollection<string>? known = null) =>
-        RunConfig(workDir, Config(o, phase, depthBound, known), phase);
+        RunConfig(workDir, Config(o, phase, depthBound, known, dlLockstep: !MdlLockstep), phase);
 
     /// <summary>One TLC pass of <paramref name="phase"/> under a ready configuration (the MDL harness writes its own, <see cref="MdlCheck.Config"/>).</summary>
     public TlcResult RunConfig(string workDir, string config, Phase phase)

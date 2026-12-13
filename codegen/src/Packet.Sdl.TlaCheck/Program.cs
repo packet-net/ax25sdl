@@ -108,11 +108,20 @@ its expectation fails, even where the two tools agree.
   --meaning M       the meaning module the runner is instantiated with: a
                     module name in spec/tla or a path to a .tla file
                     (default Ax25Meaning; see docs/tla.md)
+  --mdl-meaning M   the Management Data Link's meaning: a module name in
+                    spec/tla or a path to a .tla file (default
+                    Ax25MdlMeaning; spec/tla/MdlMeaningInterface.md), for the
+                    MDL rows and the Data Link rows with the MDL coupled
   --lockstep        run Ax25Meaning and the --meaning module side by side
                     instead of the cross-check: every dispatch goes through
                     both, and a row stops at the first dispatch on which their
                     effects, error flag or fixed fields differ (docs/tla.md,
                     "Lockstep"); the explorer is not run
+                    With --mdl-meaning instead of --meaning: Ax25MdlMeaning
+                    and that module side by side, on every MDL row and every
+                    Data Link row with the MDL coupled (with --mdl, the MDL
+                    rows only); the Data Link runs its default meaning
+                    (docs/tla.md, "Lockstep for the Management Data Link")
   --lockstep-iterate N
                     with --lockstep, look past each difference found and run
                     the row again, up to N runs, to find the next distinct
@@ -174,6 +183,7 @@ var retryTimeouts = false;
 int parallel = 1, workers = 1, timeout = 600;
 var heap = "2g";
 var meaning = Tlc.DefaultMeaning;
+string? mdlMeaningArg = null;
 var lockstep = false;
 var iterate = 1;
 var coverageOnly = false;
@@ -217,6 +227,7 @@ for (var i = 0; i < args.Length; i++)
         case "--heap": heap = Next(); break;
         case "--timeout": timeout = int.Parse(Next(), CultureInfo.InvariantCulture); break;
         case "--meaning": meaning = Next(); break;
+        case "--mdl-meaning": mdlMeaningArg = Next(); break;
         case "--lockstep": lockstep = true; break;
         case "--lockstep-iterate": iterate = int.Parse(Next(), CultureInfo.InvariantCulture); break;
         case "--coverage-only": coverageOnly = true; break;
@@ -396,9 +407,16 @@ if (lm2Equiv && (mdlOnly || mdlIdle || lmEquiv || gridMode || lockstep || covera
     Console.Error.WriteLine("--lm2-equiv reruns the one-link LM rows: not with --mdl, --mdl-idle, --lm-equiv, a grid, --lockstep or --coverage-only");
     return 1;
 }
-if (mdlOnly && (gridMode || lockstep || coverageOnly))
+// --lockstep with --mdl-meaning compares two MDL meanings (Lockstep.RunMdl).
+var mdlLockstep = lockstep && mdlMeaningArg is not null;
+if (mdlLockstep && (meaning != Tlc.DefaultMeaning || gridMode || coverageOnly))
 {
-    Console.Error.WriteLine("--mdl runs the MDL calibration rows: not with a grid, --lockstep or --coverage-only");
+    Console.Error.WriteLine("--lockstep --mdl-meaning compares two MDL meanings on the calibration rows: not with --meaning, a grid or --coverage-only");
+    return 1;
+}
+if (mdlOnly && (gridMode || (lockstep && !mdlLockstep) || coverageOnly))
+{
+    Console.Error.WriteLine("--mdl runs the MDL calibration rows: not with a grid, --lockstep (unless with --mdl-meaning) or --coverage-only");
     return 1;
 }
 if (heavy && (mdlOnly || mdlIdle || lmEquiv || lm2Equiv || gridMode || lockstep || coverageOnly || only is not null))
@@ -445,7 +463,7 @@ var idleDiffs = new ConcurrentDictionary<string, string>(StringComparer.Ordinal)
 string MdlDir(MdlTables t) => t == MdlTables.Current
     ? Path.Combine(root, "spec", "json")
     : Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", MdlCheck.FixtureName(t));
-var mdlScenarios = gridMode || lockstep || coverageOnly || mdlIdle || lmEquiv || lm2Equiv || heavy ? new List<MdlScenario>()
+var mdlScenarios = gridMode || (lockstep && !mdlLockstep) || coverageOnly || mdlIdle || lmEquiv || lm2Equiv || heavy ? new List<MdlScenario>()
     : MdlCheck.Calibration(MdlDir).Where(s => only is null || only.Contains(s.Name)).ToList();
 if (gridMode)
 {
@@ -481,13 +499,23 @@ if (Tlc.CheckMeaning(tlaDir, meaning, harness) is { } badMeaning)
     Console.Error.WriteLine(badMeaning);
     return 1;
 }
+var mdlMeaning = mdlMeaningArg ?? Tlc.DefaultMdlMeaning;
+if (mdlMeaning.EndsWith(".tla", StringComparison.Ordinal)) mdlMeaning = Path.GetFullPath(mdlMeaning);
+var mdlHarness = Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", MdlCheck.Harness);
+if ((Tlc.CheckMeaning(tlaDir, mdlMeaning, harness) ?? Tlc.CheckMeaning(tlaDir, mdlMeaning, mdlHarness)) is { } badMdlMeaning)
+{
+    Console.Error.WriteLine(badMdlMeaning);
+    return 1;
+}
 var tlc = new Tlc(jar,
     harness,
     tlaDir,
     meaning,
-    workers, heap, timeout == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(timeout), lockstep)
+    workers, heap, timeout == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(timeout), lockstep && !mdlLockstep)
 {
     MdlTablesFallback = Dir(TableSetKind.Current),
+    MdlMeaning = mdlMeaning,
+    MdlLockstep = mdlLockstep,
     // Checkpoint and resume are for the cross-check's grid cells (docs/tla.md, "Grid runs").
     CheckpointMinutes = Checkpoint.Minutes(checkpointMinutes, gridMode, lockstep, coverageOnly),
     KeepProgress = gridMode && !lockstep && !coverageOnly,
@@ -518,6 +546,17 @@ if (resultsPath is not null)
 }
 using var resultsOwner = resultsFile;
 
+if (mdlLockstep)
+{
+    var mdlLockTlc = new Tlc(jar, mdlHarness, tlaDir, meaning, workers, heap, timeout == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(timeout))
+    {
+        Machine = MdlCheck.Machine,
+        MdlMeaning = mdlMeaning,
+        MdlLockstep = true,
+    };
+    // The Data Link rows the MDL takes part in: those with it coupled.
+    return Lockstep.RunMdl(mdlScenarios, scenarios.Where(s => s.Options.Mdl is not null).ToList(), mdlLockTlc, tlc, work, iterate, parallel, mdlMeaning);
+}
 if (lockstep) return Lockstep.Run(scenarios, tlc, work, iterate, parallel, meaning, gridMode, resultsFile, cellIndex);
 if (coverageOnly) return CoverageOnly.Run(scenarios, tlc, work, parallel, meaning, resultsFile, cellIndex);
 
@@ -687,10 +726,11 @@ string? IdleDiff(Scenario s)
 
 bool RunMdl()
 {
-    var mdlTlc = new Tlc(jar!, Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", MdlCheck.Harness), tlaDir, meaning, workers, heap,
+    var mdlTlc = new Tlc(jar!, mdlHarness, tlaDir, meaning, workers, heap,
         timeout == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(timeout))
     {
         Machine = MdlCheck.Machine,
+        MdlMeaning = mdlMeaning,
     };
     var mdlResults = new ConcurrentDictionary<int, Row>();
     Parallel.For(0, mdlScenarios.Count, new ParallelOptions { MaxDegreeOfParallelism = parallel }, idx =>

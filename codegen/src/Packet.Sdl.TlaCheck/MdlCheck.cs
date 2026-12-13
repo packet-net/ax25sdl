@@ -173,7 +173,7 @@ public static class MdlCheck
     private static string Inv(int v) => v.ToString(CultureInfo.InvariantCulture);
     private static string Set(IEnumerable<string> items) => "{" + string.Join(", ", items.Select(i => "\"" + i + "\"")) + "}";
 
-    /// <summary>The TLC configuration for MdlTwoStation.tla in one phase (Safety, Deadlock or Coverage).</summary>
+    /// <summary>The TLC configuration for MdlTwoStation.tla in one phase (Safety, Deadlock, Coverage or Lockstep).</summary>
     public static string Config(MdlOptions o, Phase phase)
     {
         var faults = new List<string>();
@@ -214,7 +214,8 @@ public static class MdlCheck
         C("CapTrueB", Set(Caps(Station.B, true)));
         C("CapFalseB", Set(Caps(Station.B, false)));
         C("Checks", Set(checks));
-        sb.Append("INIT Init\nNEXT Next\nINVARIANTS NoStepViolation\n");
+        // The Lockstep phase (MdlLockstep.tla): only the lockstep check; other violations end a path unreported.
+        sb.Append(phase == Phase.Lockstep ? "INIT Init\nNEXT Next\nINVARIANT LockstepAgree\nCONSTRAINT LockstepGo\n" : "INIT Init\nNEXT Next\nINVARIANTS NoStepViolation\n");
         if (phase != Phase.Coverage) sb.Append("VIEW View\n");
         return sb.ToString();
     }

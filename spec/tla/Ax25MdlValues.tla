@@ -3,7 +3,7 @@
 (* Hand-written. The value shapes of the Management Data Link pair (C5):   *)
 (* what an XID frame's parameter fields, a frame on the air, an input, an  *)
 (* effect and a station's view of the negotiated values look like.         *)
-(* Parameters are values, not bytes (docs/mdl-lm-policies.md, "Values").   *)
+(* Parameters are values, not bytes.                                       *)
 (* The MDL harness (MdlTwoStation.tla) and every MDL meaning EXTEND this   *)
 (* module. It mirrors the records of                                       *)
 (* codegen/src/Packet.Sdl.Interpreter/ManagementDataLinkMachine.cs.        *)
@@ -53,9 +53,12 @@ V22 == [dup |-> "half", mod |-> 128, rej |-> "srej",
         txn1 |-> CurrentValue, rxn1 |-> CurrentValue, txk |-> CurrentValue, rxk |-> CurrentValue,
         txn2 |-> CurrentValue, rxn2 |-> CurrentValue, txt1 |-> CurrentValue, rxt1 |-> CurrentValue]
 V20 == [V22 EXCEPT !.mod = 8, !.rej = "implicit"]
-\* What "Set Version 2.0 Defaults" sets (MdlViews.Defaults20).
-Defaults20 == [V20 EXCEPT !.txn1 = DefaultValue, !.rxn1 = DefaultValue, !.txk = DefaultValue, !.rxk = DefaultValue,
-                          !.txn2 = DefaultValue, !.rxn2 = DefaultValue, !.txt1 = DefaultValue, !.rxt1 = DefaultValue]
+
+\* The station record's fixed fields (spec/tla/MdlMeaningInterface.md): the
+\* harness reads, seeds or writes them, so every MDL meaning keeps them.
+MdlFixedFields == {"st", "tm", "v"}
+\* The dispatch context's fields the runner and the harness read or write.
+MdlContextFields == {"st", "err", "tid", "arms", "refused", "fx"}
 
 \* The capabilities a station starts with, by table atom
 \* (ManagementDataLinkMachine.CapabilityAtoms).
