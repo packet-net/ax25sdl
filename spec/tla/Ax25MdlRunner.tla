@@ -4,7 +4,9 @@
 (* (Ax25MdlTables) are run, independent of what any verb or atom means: a  *)
 (* port of the shared table machine (codegen/src/Packet.Sdl.Interpreter/   *)
 (* TableMachine.cs) as ManagementDataLinkMachine.cs uses it, in the shape  *)
-(* of Ax25Runner.tla.                                                      *)
+(* of Ax25Runner.tla. It reaches every verb and atom through the constant  *)
+(* operators below, the MDL meaning interface (spec/tla/                   *)
+(* MdlMeaningInterface.md), and names no meaning module.                   *)
 (*                                                                         *)
 (* The tables are read through a named instance (MT!Pages, MT!Saves,       *)
 (* MT!Subroutines), so this module exports none of the names every         *)
@@ -13,9 +15,10 @@
 (* are Ax25Runner's too, so a harness instantiates Ax25MdlSemantics under  *)
 (* a name (MdlTwoStation.tla: MDL == INSTANCE Ax25MdlSemantics).           *)
 (*                                                                         *)
-(* Two readings of figc5 are runner policy (docs/mdl-lm-policies.md):      *)
-(* which subroutine a call name binds to (ax25spec#131) and where the arm  *)
-(* that retransmits the XID command goes (ax25spec#127).                   *)
+(* Two runner options, set by the harness for both meanings alike:         *)
+(* BindEvident (whether call names that are not a subroutine's name bind  *)
+(* through EvidentBindings) and RetransmitStays (the next state of an arm  *)
+(* that retransmits the XID command).                                      *)
 (***************************************************************************)
 LOCAL INSTANCE Integers
 LOCAL INSTANCE Sequences
@@ -33,8 +36,8 @@ CONSTANTS
     SignalUpper(_, _, _),  \* SignalUpper(c, e, verb): a signal to layer 3
     SignalLower(_, _, _),  \* SignalLower(c, e, verb): a frame to the lower layer
     AfterPath(_, _, _),    \* AfterPath(c, e, path): after a subroutine path has run
-    BindEvident,           \* ax25spec#131: the 15 unbound call names bind to the evident subroutine
-    RetransmitStays        \* ax25spec#127: the arm that retransmits the XID command stays in Negotiating
+    BindEvident,           \* TRUE: the 15 call names that are no subroutine's name bind through EvidentBindings
+    RetransmitStays        \* TRUE: an arm that retransmits the XID command goes to Negotiating, whatever it names
 
 MaxLoopIterations == 4096
 
@@ -72,7 +75,7 @@ AsDrawnBindings ==
     ("T1 Negotiation Response" :> "T1_Negotiation_Response") @@
     ("Complete T1 Negotiation" :> "Complete_T1_Negotiation")
 
-\* ax25spec#131: the 15 others, bound to the subroutine each evidently means.
+\* The 15 others, each bound to the subroutine of the same figure and role.
 EvidentBindings ==
     ("Initiate Classes of Procedures Negotiation" :> "Initiate_COP_Negotiation") @@
     ("Initiate Optional Functions Negotiation" :> "Initiate_OF_Negotiation") @@
@@ -141,8 +144,14 @@ RunActions(c, e, acts, loops, i) ==
              ELSE LET lp == loops[CHOOSE j \in at : \A j2 \in at : j <= j2]
                   IN  RunActions(RunLoop(c, e, acts, lp, 0), e, acts, loops, lp.start + lp.len)
 
+\* The parameters a subroutine path refuses: those whose guard holds only
+\* when transmit_p_acceptable is false. The harness's Agreement check reads
+\* them (the dispatch context's refused field).
+Refusals(path) == {p \in {"N1", "k", "N2", "T1"} : \E i \in 1..Len(path.guard) : path.guard[i] = <<"transmit_" \o p \o "_acceptable", TRUE>>}
+
 \* A subroutine: its path guards are evaluated live and exactly one must
-\* hold; after the path, the meaning's AfterPath.
+\* hold; after the path, the refusals are recorded, then the meaning's
+\* AfterPath.
 CallSubroutine(c, e, name) ==
     IF name \notin DOMAIN MT!Subroutines
     THEN Fail(c, "subroutine call '" \o name \o "' does not bind to any subroutine table")
@@ -150,9 +159,9 @@ CallSubroutine(c, e, name) ==
              sel == SelectGuard(c, e, [j \in 1..Len(paths) |-> paths[j].guard])
          IN  IF sel.err # "" THEN Fail(c, "subroutine " \o name \o ": " \o sel.err)
              ELSE LET r == RunActions([c EXCEPT !.arms = @ \cup {name \o ":" \o paths[sel.i].id}], e, paths[sel.i].actions, paths[sel.i].loops, 1)
-                  IN  IF r.err # "" THEN r ELSE AfterPath(r, e, paths[sel.i])
+                  IN  IF r.err # "" THEN r ELSE AfterPath([r EXCEPT !.refused = @ \cup Refusals(paths[sel.i])], e, paths[sel.i])
 
-\* ax25spec#127: an arm that retransmits the XID command is still negotiating.
+\* With RetransmitStays, an arm that retransmits the XID command goes to Negotiating.
 NextOf(t) ==
     IF RetransmitStays /\ \E i \in 1..Len(t.actions) : t.actions[i].verb = "Retransmit XID Command"
     THEN "Negotiating" ELSE t.next
@@ -192,5 +201,9 @@ Unheld(held, i) == SubSeq(held, 1, i - 1) \o SubSeq(held, i + 1, Len(held))
 Dispatch(m, e) ==
     LET c0 == Arrive(Begin(m, e), e)
     IN  IF c0.err # "" THEN c0 ELSE DispatchState(c0, e)
+
+\* An input the current state has no arm for, under the harness's option to
+\* ignore such inputs: Begin and Arrive only, no table row.
+Ignore(m, e) == Arrive(Begin(m, e), e)
 
 =============================================================================

@@ -12,11 +12,11 @@
 (* value the station states as its limit), lc (the last XID command sent, *)
 (* NoFrame before any).                                                    *)
 (*                                                                         *)
-(* A dispatch context: st, err, tid, arms (the runner's), m (the station   *)
-(* record), fx (the effects), pP and pF (the pending P and F), out (the    *)
-(* fields of the frame being built) and offer, hasOffer (what Select       *)
+(* A dispatch context: st, err, tid, arms, refused (the runner's), m (the *)
+(* station record), fx (the effects), pP and pF (the pending P and F), out *)
+(* (the fields of the frame being built) and offer, hasOffer (what Select  *)
 (* Required Functions chose), copOffer (what Set Full or Half Duplex      *)
-(* chose) and refused (the parameters a refusal path ran for).            *)
+(* chose).                                                                 *)
 (***************************************************************************)
 EXTENDS Ax25MdlValues
 
@@ -26,6 +26,10 @@ CONSTANTS
     AbsentDefaults,   \* ax25spec#158, 6.3.2: an absent COP or OF field selects the default
     ReceiveDefaultIsTransmit, \* ax25spec#130: "Set Receive p to Default" sets the transmit value
     NM201             \* the retry limit
+
+\* What "Set Version 2.0 Defaults" sets (MdlViews.Defaults20).
+Defaults20 == [V20 EXCEPT !.txn1 = DefaultValue, !.rxn1 = DefaultValue, !.txk = DefaultValue, !.rxk = DefaultValue,
+                          !.txn2 = DefaultValue, !.rxn2 = DefaultValue, !.txt1 = DefaultValue, !.rxt1 = DefaultValue]
 
 NewStation(own, caps, cur) ==
     [st |-> "Ready", rc |-> 0, av |-> 0, ac |-> 0, tm |-> "stopped", v |-> cur, caps |-> caps, own |-> own, lc |-> NoFrame]
@@ -42,10 +46,6 @@ Arrive(c, e) ==
     IF e.ev # "TM201_expiry" THEN c
     ELSE IF c.m.tm # "running" THEN Fail(c, "TM201_expiry injected but TM201 is " \o c.m.tm \o ": a stopped timer cannot expire")
     ELSE [c EXCEPT !.m.tm = "expired"]
-
-\* An undrawn input read as "ignore and stay" (ax25spec#133): nothing
-\* happens, except that a TM201 expiry still leaves the timer expired.
-Ignore(m, e) == Arrive(Begin(m, e), e)
 
 (***************************************************************************)
 (* Atoms                                                                   *)
@@ -106,13 +106,8 @@ SignalLower(c, e, verb) ==
 
 \* ax25spec#158, 6.3.2's reading: an absent COP or OF field selects the
 \* default; the figures' No arm does nothing.
-\* A refusal path (its guard tests transmit_p_acceptable false) is recorded
-\* for the harness's Agreement check.
-Refusals(path) == {p \in {"N1", "k", "N2", "T1"} : \E i \in 1..Len(path.guard) : path.guard[i] = <<"transmit_" \o p \o "_acceptable", TRUE>>}
-
-AfterPath(c0, e, path) ==
-    LET c == [c0 EXCEPT !.refused = @ \cup Refusals(path)]
-    IN
+\* (The runner records refusal paths in refused before AfterPath.)
+AfterPath(c, e, path) ==
     IF ~AbsentDefaults THEN c
     ELSE LET noCop == \E i \in 1..Len(path.guard) : path.guard[i] = <<"COP_parameter_field_present", TRUE>>
              noOf == \E i \in 1..Len(path.guard) : path.guard[i] = <<"OF_parameter_field_present", TRUE>>

@@ -226,6 +226,25 @@ ReceiveDefaultIsTransmit == TRUE
 
 MDL == INSTANCE Ax25MdlSemantics
 
+\* The meaning's station record and dispatch context must have every fixed
+\* field (Ax25MdlValues MdlFixedFields, MdlContextFields), with the views
+\* field shaped as V22: the harness seeds and writes some with EXCEPT, which
+\* TLC would otherwise accept on a missing field and run on silently.
+ASSUME
+    LET m == MDL!NewStation(MDL!CurrentValue, [a \in MDL!CapAtoms |-> TRUE], MDL!V22)
+        c == MDL!Ignore(m, MDL!Ev("MDL_NEGOTIATE_request"))
+        kept == DOMAIN MDL!Persist(c)
+    IN  /\ Assert(MDL!MdlFixedFields \subseteq DOMAIN m,
+                  "meaning interface: NewStation lacks the fixed station field(s) " \o ToString(MDL!MdlFixedFields \ DOMAIN m))
+        /\ Assert(MDL!MdlFixedFields \subseteq kept,
+                  "meaning interface: Persist(Ignore(...)) lacks the fixed station field(s) " \o ToString(MDL!MdlFixedFields \ kept))
+        /\ Assert(MDL!MdlContextFields \subseteq DOMAIN c,
+                  "meaning interface: Begin lacks the context field(s) " \o ToString(MDL!MdlContextFields \ DOMAIN c))
+        /\ Assert(DOMAIN m.v = DOMAIN MDL!V22,
+                  "meaning interface: the views field v must have exactly the fields of V22")
+        /\ Assert(m.st = "Ready" /\ m.tm = "stopped" /\ m.v = MDL!V22,
+                  "meaning interface: NewStation must start in Ready with TM201 stopped and v = cur")
+
 (***************************************************************************)
 (* The Link Multiplexer (Stepper.Lm.cs, LinkMultiplexer.cs)                *)
 (***************************************************************************)

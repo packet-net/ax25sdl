@@ -2,7 +2,8 @@ name: tla-independent
 
 # The independent meaning (ax25spec#116 Phase 2, Step C): the default meaning
 # and spec/tla/Ax25MeaningIndependent.tla in lockstep on every calibration row,
-# then the plain cross-check (explorer against TLC) on the independent meaning.
+# then the plain cross-check (explorer against TLC) on the independent meaning,
+# then the same lockstep for the Management Data Link's independent meaning.
 # Informational: the differences are the product
 # (docs/tla-independent/differences.md), so both steps may fail without failing
 # the job; the reports are in the job summary and the uploaded artifact. About
@@ -92,11 +93,22 @@ jobs:
           parallel=$(( cores >= 8 ? 4 : 2 ))
           dotnet run --no-build --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 1g \
             --work "$RUNNER_TEMP/tla-independent" --meaning Ax25MeaningIndependent | tee "$RUNNER_TEMP/reports/cross-check-independent.md"
+      # packet-net/ax25sdl#158 PR 6: the Management Data Link's independent
+      # meaning, in lockstep with Ax25MdlMeaning on every MDL row and every row
+      # with the MDL coupled (docs/tla-independent/mdl-differences.md).
+      - name: MDL lockstep, Ax25MdlMeaning against Ax25MdlMeaningIndependent
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cores=$(nproc)
+          parallel=$(( cores >= 8 ? 4 : 2 ))
+          dotnet run --no-build --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 1g \
+            --work "$RUNNER_TEMP/tla-mdl-lockstep" --timeout 300 --lockstep --mdl-meaning Ax25MdlMeaningIndependent --lockstep-iterate 8 | tee "$RUNNER_TEMP/reports/mdl-lockstep.md"
       - name: job summary
         if: always()
         run: |
           cat "$RUNNER_TEMP"/reports/*.md >> "$GITHUB_STEP_SUMMARY" || true
-          rm -rf "$RUNNER_TEMP/tla-lockstep" "$RUNNER_TEMP/tla-independent"
+          rm -rf "$RUNNER_TEMP/tla-lockstep" "$RUNNER_TEMP/tla-independent" "$RUNNER_TEMP/tla-mdl-lockstep"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
