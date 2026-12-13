@@ -1168,7 +1168,10 @@ Links == IF Link2On THEN {1, 2} ELSE {1}
 
 \* The second link as its moves see it: its record with A's LM and the shared
 \* fault budget put in (Stepper.View2).
-View2(S) == [S.l2 EXCEPT !.lm["A"] = S.lm["A"], !.budget = S.budget]
+\* Without a second link it is the first link's own record, so that an
+\* expression TLC evaluates on both sides of a disjunction (its liveness
+\* checking splits them) never reaches into the "none" placeholder.
+View2(S) == IF Link2On THEN [S.l2 EXCEPT !.lm["A"] = S.lm["A"], !.budget = S.budget] ELSE S
 
 \* After a step of the first link: what A's LM gave the second link's Data
 \* Link goes to it (Stepper.AfterFirst).
@@ -1493,7 +1496,7 @@ Quiet(S) ==
     /\ LmQuiet(S)
 
 \* With two links a timer fires only when the other link is quiet too.
-OtherQuiet(L) == ~Link2On \/ Quiet(Sys(3 - L))
+OtherQuiet(L) == IF Link2On THEN Quiet(Sys(3 - L)) ELSE TRUE
 
 DropAllowed(S, f, into) ==
     \/ ~InteriorDropsOnly
@@ -1782,9 +1785,8 @@ Rest == viol = NoViol /\ Quiescent /\ UNCHANGED vars
 
 Init == sys = SeedState /\ viol = NoViol /\ last = NoStep
 
-\* The explorer's move order, so that both breadth-first searches meet the
-\* same first violation.
-\* One link's moves in the explorer's move order (Stepper.LinkMoves).
+\* One link's moves in the explorer's move order (Stepper.LinkMoves), so that
+\* both breadth-first searches meet the same first violation.
 LinkNext(L) ==
     \/ Deliver(L, "A") \/ Drop(L, "A") \/ Dup(L, "A") \/ Reorder(L, "A")
        \/ Corrupt(L, "A", "control") \/ Corrupt(L, "A", "info") \/ Corrupt(L, "A", "length") \/ Corrupt(L, "A", "n1") \/ Corrupt(L, "A", "iresp")
