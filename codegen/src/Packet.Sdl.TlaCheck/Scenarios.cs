@@ -110,6 +110,14 @@ public enum TableSetKind
     LmReleaseNoop,
     /// <summary>fixtures/tables-lm-busy-unsuspended (PR 4 review): Seize Pending's PH-BUSY Indication does not suspend timing.</summary>
     LmBusyUnsuspended,
+    /// <summary>fixtures/tables-lm-seized-pushes-other (PR 5): Seized's All Other Primitives pushes the event onto the Current Queue instead of Queue Event.</summary>
+    LmSeizedPushesOther,
+    /// <summary>fixtures/tables-lm-pending-drops (PR 5): Seize Pending's All Other Primitives queues nothing.</summary>
+    LmPendingDrops,
+    /// <summary>fixtures/tables-lm-pending-pushes-other (PR 5 review): Seize Pending's All Other Primitives pushes the event onto the Current Queue instead of Queue Event.</summary>
+    LmPendingPushesOther,
+    /// <summary>fixtures/tables-lm-current-to-awaiting (PR 5 review): Queue Event puts the current client's primitive on the Awaiting Queue.</summary>
+    LmCurrentToAwaiting,
 }
 
 /// <summary>
@@ -147,7 +155,8 @@ public sealed record Expectation(string Kind, Station? At = null, int? Steps = n
 /// <summary>One cross-check row: a named explorer scenario and what the calibration suite says it shows.</summary>
 /// <param name="Expect">The expected verdict, enforced by the cross-check; null on the grid, whose cells have none.</param>
 /// <param name="DepthBound">The row relies on the explorer's depth bound (an infinite space); TLC applies the same bound as a state constraint.</param>
-public sealed record Scenario(string Name, string Defect, TableSetKind Tables, ExplorerOptions Options, Expectation? Expect, bool DepthBound = false);
+/// <param name="Heavy">A row TLC takes minutes over (packet-net/ax25sdl#158 PR 5): left out of the pull request cross-check and run by <c>TlaCheck --heavy</c> in the LM equivalence job, on pushes to main and on demand.</param>
+public sealed record Scenario(string Name, string Defect, TableSetKind Tables, ExplorerOptions Options, Expectation? Expect, bool DepthBound = false, bool Heavy = false);
 
 /// <summary>
 /// The explorer's calibration suite (codegen/tests/Packet.Sdl.Explorer.Tests/CalibrationTests.cs),
@@ -162,12 +171,18 @@ public static class Scenarios
     private static Expectation Bound(string? note = null) => new("bound", Note: note);
     private static Expectation Fails(Invariants kind, Station? at = null, int? steps = null, string? note = null) => new(kind.ToString(), at, steps, Note: note);
 
+    /// <summary>The rows TLC takes minutes over on a busy runner (PR 5's larger two-link rows): run by <c>TlaCheck --heavy</c>, not on pull requests.</summary>
+    public static readonly IReadOnlySet<string> HeavyRows = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "lm2-two", "lm2-loss", "lm2-busy", "lm2-seeded-pending-starved", "lm2-seeded-pending-rest",
+    };
+
     public static IReadOnlyList<Scenario> Calibration(Func<TableSetKind, string> dir)
     {
         ExplorerOptions O(TableSetKind t) => new() { TablesDir = dir(t) };
         var list = new List<Scenario>();
         void Add(string name, string defect, TableSetKind t, Func<ExplorerOptions, ExplorerOptions> with, Expectation expect, bool depthBound = false) =>
-            list.Add(new Scenario(name, defect, t, with(O(t)), expect, depthBound));
+            list.Add(new Scenario(name, defect, t, with(O(t)), expect, depthBound, Heavy: HeavyRows.Contains(name)));
 
         // #40: out-of-window duplicate raises an unclearable exception.
         ExplorerOptions S40(ExplorerOptions o, bool srej) => o with { FramesAb = 2, FramesBa = 0, K = 4, Srej = srej, Budget = 1, Faults = FaultKinds.Duplicate };
@@ -939,6 +954,7 @@ public static class Scenarios
 
         AddCoupled(Add);
         AddLm(Add);
+        AddLmClients(Add);
         return list;
     }
 
@@ -1158,5 +1174,65 @@ public static class Scenarios
         Add("lm-seeded-late-confirm-kept", "seeded", TableSetKind.LmLateConfirmKept, Pending, Fails(Invariants.LmHeld, Station.A, 12));
         Add("lm-seeded-release-noop", "seeded", TableSetKind.LmReleaseNoop, o => Lm(o), Fails(Invariants.LmHeld, Station.A, 2));
         Add("lm-seeded-busy-unsuspended", "seeded", TableSetKind.LmBusyUnsuspended, o => Lm(o, move with { BusyAt = "A" }), Fails(Invariants.LmTiming, Station.A, 2));
+    }
+
+    /// <summary>
+    /// The Link Multiplexer with more than one client per station
+    /// (packet-net/ax25sdl#158 PR 5; docs/mdl-lm-policies.md, "Two clients"),
+    /// mirrored in codegen/tests/Packet.Sdl.Explorer.Tests/LmCalibrationTests.cs:
+    /// station A's two Data Links, each linked to its own peer (B, and C) on
+    /// A's one LM (the <c>lm2-*</c> rows, k = 1, one frame from each of A's
+    /// Data Links unless the row says otherwise), and the coupled MDL as a
+    /// client beside the Data Link (the <c>lm-mdl-*</c> rows).
+    /// </summary>
+    private static void AddLmClients(Action<string, string, TableSetKind, Func<ExplorerOptions, ExplorerOptions>, Expectation, bool> add)
+    {
+        void Add(string name, string defect, TableSetKind t, Func<ExplorerOptions, ExplorerOptions> with, Expectation expect) => add(name, defect, t, with, expect, false);
+        var l = new LmCoupling { Link2 = new Link2Options(1, 0) };
+        var move = l with { Phy = PhyKind.Move };
+        static ExplorerOptions Two(ExplorerOptions o, LmCoupling l) => o with { FramesAb = 1, K = 1, Lm = l };
+        var noteOff = LmReadings.Pinned with { ServeQueues = false };
+
+        // The pinned readings: arbitration between A's two Data Links.
+        Add("lm2-base", "PR 5 baseline", TableSetKind.Current, o => Two(o, l), Clean(841));
+        Add("lm2-back", "PR 5: both of A's Data Links seize to acknowledge", TableSetKind.Current, o => Two(o, l with { Link2 = new Link2Options(0, 1) }) with { FramesAb = 0, FramesBa = 1 }, Clean(619));
+        Add("lm2-move", "PR 5, PH by a move", TableSetKind.Current, o => Two(o, move), Clean(1481));
+        Add("lm2-two", "PR 5: A's first Data Link takes two turns", TableSetKind.Current, o => Two(o, l) with { FramesAb = 2 }, Clean(1881));
+        Add("lm2-loss", "PR 5, one drop", TableSetKind.Current, o => Two(o, l) with { Budget = 1, Faults = FaultKinds.Drop }, Clean(1740));
+        Add("lm2-cold", "PR 5: both links connect", TableSetKind.Current, o => Two(o, l with { Link2 = new Link2Options(0, 0) }) with { Seed = SeedKind.Disconnected, FramesAb = 0 }, Clean(448));
+        Add("lm2-busy", "PR 5, PH-BUSY", TableSetKind.Current, o => Two(o, move with { BusyAt = "A" }), Clean(4443));
+
+        // The figures as drawn, with two clients.
+        Add("lm2-note-as-drawn", "#118 item 4, #119", TableSetKind.Current, o => Two(o, l with { Readings = noteOff, Checks = LmChecks.Default & ~LmChecks.Fifo }),
+            Fails(Invariants.LmExclusive, Station.A, 2, "Seized's LM-DATA Request column sends the other Data Link's frame in this one's turn"));
+        Add("lm2-note-as-drawn-starved", "#119, #124", TableSetKind.Current, o => Two(o, l with { Readings = noteOff, Checks = LmChecks.Default & ~(LmChecks.Fifo | LmChecks.Exclusive) }),
+            Fails(Invariants.LmStarved, Station.A, 5, "the first Data Link's frame waits on the Current Queue while the second takes turn after turn"));
+        Add("lm2-122-as-drawn", "#122", TableSetKind.Current, o => Two(o, l with { Readings = LmReadings.Pinned with { SeizedStays = false }, Checks = LmChecks.Default & ~LmChecks.Held }),
+            Fails(Invariants.LmExclusive, Station.A, 2, "Seized goes Idle mid-turn holding the channel, and the next turn starts on it"));
+
+        // Seeded broken tables.
+        Add("lm2-seeded-pushes-other", "seeded", TableSetKind.LmSeizedPushesOther, o => Two(o, l), Fails(Invariants.LmExclusive, Station.A, 2));
+        Add("lm2-seeded-pending-pushes-other", "seeded", TableSetKind.LmPendingPushesOther, o => Two(o, move), Fails(Invariants.LmExclusive, Station.A, 3, "arbitration in Seize Pending"));
+        Add("lm2-seeded-current-to-awaiting", "seeded", TableSetKind.LmCurrentToAwaiting, o => Two(o, l with { Link2 = new Link2Options(0, 1) }) with { FramesAb = 0, FramesBa = 1 },
+            Clean(1857, "the per-client Move keeps the other client's events out of this turn; without it LmExclusive at A in 6 (explorer)"));
+        Add("lm2-seeded-pending-drops", "seeded", TableSetKind.LmPendingDrops, o => Two(o, move), Fails(Invariants.LmFifo, Station.A, 2, "the second Data Link's frame is lost"));
+        Add("lm2-seeded-pending-starved", "seeded", TableSetKind.LmPendingDrops, o => Two(o, move with { Checks = LmChecks.Default & ~LmChecks.Fifo }) with { FramesAb = 2 },
+            Fails(Invariants.LmStarved, Station.A, 18, "no starvation, bounded: the first Data Link takes two turns"));
+        Add("lm2-seeded-pending-rest", "seeded", TableSetKind.LmPendingDrops, o => Two(o, move with { Checks = LmChecks.Default & ~LmChecks.Fifo }),
+            Fails(Invariants.Deadlock, null, 25, "no starvation, the rest rule: the second Data Link's frame is never sent"));
+
+        // The MDL as a client of each station's LM, beside its Data Link.
+        var c = new MdlCoupling();
+        var lm = new LmCoupling();
+        static ExplorerOptions AfterUa(ExplorerOptions o, LmCoupling l, MdlCoupling m) =>
+            o with { Seed = SeedKind.AwaitingV22Connection, FramesAb = 0, K = 2, Mdl = m, Lm = l };
+        Add("lm-mdl-after-ua", "PR 5: the MDL's XID frames through the LM", TableSetKind.Current, o => AfterUa(o, lm, c), Clean(44));
+        Add("lm-mdl-move", "PR 5, PH by a move", TableSetKind.Current, o => AfterUa(o, lm with { Phy = PhyKind.Move }, c), Clean(60));
+        Add("lm-mdl-data", "PR 5: XID and I frames share the LM", TableSetKind.Current, o => AfterUa(o, lm, c) with { FramesAb = 1, DataAfterConfirm = true }, Clean(336));
+        Add("lm-mdl-loss", "PR 5, one drop", TableSetKind.Current, o => AfterUa(o, lm, c with { Checks = MdlChecks.CoupledDefault & ~MdlChecks.NoMdlError }) with { Budget = 1, Faults = FaultKinds.Drop }, Clean(268));
+        Add("lm-mdl-before-sabme", "PR 5, XID before SABME", TableSetKind.Current,
+            o => o with { Seed = SeedKind.Disconnected, Modulo128A = true, FramesAb = 0, K = 2, Mdl = c with { Timing = MdlTiming.BeforeSabme }, Lm = lm }, Clean(74));
+        Add("lm-mdl-confirm-as-drawn", "PR 5 reading 4", TableSetKind.Current, o => AfterUa(o, lm with { Readings = LmReadings.Pinned with { ConfirmToDl = false } }, c),
+            Fails(Invariants.UndrawnInput, Station.A, 2, "a turn the MDL started confirms to it, and the MDL has no input for LM-SEIZE Confirm"));
     }
 }

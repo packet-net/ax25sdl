@@ -3,6 +3,15 @@ using System.Text;
 
 namespace Packet.Sdl.Explorer;
 
+/// <summary>
+/// Station A's second link (<see cref="LmCoupling.Link2"/>): its frames each
+/// way. The link is otherwise set up as the first (seed, k, SREJ, N2), its
+/// peer C a table-driven station with its own Link Multiplexer.
+/// </summary>
+/// <param name="FramesAc">I frames A's second Data Link submits for C (labels p0, p1, ...).</param>
+/// <param name="FramesCa">I frames C submits for A's second Data Link (labels q0, q1, ...).</param>
+public sealed record Link2Options(int FramesAc = 1, int FramesCa = 0);
+
 /// <summary>How the abstract physical layer answers a PH-SEIZE Request (docs/mdl-lm-policies.md, "The Link Multiplexer").</summary>
 public enum PhyKind
 {
@@ -25,7 +34,11 @@ public enum LmChecks
     Held = 4,
     /// <summary>Link layer timing is suspended exactly while the physical layer reports the channel busy (PH-BUSY to PH-QUIET Indication).</summary>
     Timing = 8,
-    Default = Unseized | Fifo | Held | Timing,
+    /// <summary>Mutual exclusion (packet-net/ax25sdl#158 PR 5): only the client whose turn it is (Current DL) has frames reach the physical layer, and the turn passes only with the channel released.</summary>
+    Exclusive = 16,
+    /// <summary>No starvation (PR 5): a client with work waiting sees at most one turn of each other client before its own.</summary>
+    Starved = 32,
+    Default = Unseized | Fifo | Held | Timing | Exclusive | Starved,
 }
 
 /// <summary>
@@ -35,7 +48,8 @@ public enum LmChecks
 /// <param name="ServeQueues">The 1998 Idle note ("only the awaiting queue is served in this state"; Seize Pending and Seized serve the Current Queue): a primitive from the Data Link is "All Other Primitives" and goes through Queue Event, and the named LM columns take the head of the queue the state serves (ax25spec#118 item 4, #119, #124).</param>
 /// <param name="HaltOnReplace">The 1998 box "halt processing of the current queue until a new state is reached" after "Replace on Current Queue" in Seize Pending (ax25spec#192 item 4).</param>
 /// <param name="SeizedStays">Seized's "All Other Primitives" ends in Seized, as 1998 draws it (ax25spec#122, #192 item 1).</param>
-public sealed record LmReadings(bool ServeQueues = true, bool HaltOnReplace = true, bool SeizedStays = true)
+/// <param name="ConfirmToDl">LM-SEIZE Confirm goes only to a Data Link: a turn the MDL started confirms to nobody (5.4 and C3.1 define the confirm for the Data-link State Machine; the MDL figures, Annex C5, have no input for it; packet-net/ax25sdl#158 PR 5).</param>
+public sealed record LmReadings(bool ServeQueues = true, bool HaltOnReplace = true, bool SeizedStays = true, bool ConfirmToDl = true)
 {
     public static readonly LmReadings Pinned = new();
 
@@ -45,6 +59,7 @@ public sealed record LmReadings(bool ServeQueues = true, bool HaltOnReplace = tr
         if (!ServeQueues) off.Add("note");
         if (!HaltOnReplace) off.Add("halt");
         if (!SeizedStays) off.Add("122");
+        if (!ConfirmToDl) off.Add("mdl");
         return off.Count == 0 ? "pinned" : "as drawn: " + string.Join(',', off);
     }
 }
@@ -76,6 +91,13 @@ public sealed record LmCoupling
     /// </summary>
     public bool DlRelease { get; init; } = true;
 
+    /// <summary>
+    /// A second link at station A (packet-net/ax25sdl#158 PR 5): A's second
+    /// Data Link, linked to its own single-Data-Link peer C, on A's one Link
+    /// Multiplexer and physical layer; null for one link.
+    /// </summary>
+    public Link2Options? Link2 { get; init; }
+
     /// <summary>The LM tables; null for the Data Link's own directory.</summary>
     public string? TablesDir { get; init; }
 
@@ -90,6 +112,7 @@ public sealed record LmCoupling
         sb.Append(CultureInfo.InvariantCulture, $"lm {Phy} {Readings}");
         if (BusyAt.Length > 0) sb.Append(" busy ").Append(BusyAt);
         if (!DlRelease) sb.Append(" no-dl-release");
+        if (Link2 is { } l2) sb.Append(CultureInfo.InvariantCulture, $" link2 {l2.FramesAc}+{l2.FramesCa}");
         sb.Append(" checks ").Append(Checks);
         return sb.ToString();
     }

@@ -75,8 +75,14 @@ CONSTANTS
     LmHalt,            \* pinned: Replace on Current Queue halts the Current Queue (ax25spec#192 item 4)
     LmSeizedStays,     \* pinned: Seized's All Other Primitives ends in Seized (ax25spec#122)
     LmBusyAt,          \* stations whose physical layer reports one busy period, subset of {"A", "B"}
-    LmChecks,          \* the LM checks switched on, subset of {"Unseized", "Fifo"}
-    LmDlRelease        \* ax25spec#123: the Data Link's LM-RELEASE Request reaches the LM (FALSE: 5.4's direction)
+    LmChecks,          \* the LM checks switched on, subset of {"Unseized", "Fifo", "Held", "Timing", "Exclusive", "Starved"}
+    LmDlRelease,       \* ax25spec#123: the Data Link's LM-RELEASE Request reaches the LM (FALSE: 5.4's direction)
+    LmConfirmDl,       \* pinned: LM-SEIZE Confirm goes only to a Data Link (FALSE: a turn the MDL started confirms to it, as drawn)
+    \* A second link at station A (packet-net/ax25sdl#158 PR 5; LmCoupling.Link2):
+    \* A's second Data Link to its own peer C, on A's one LM.
+    Link2On,           \* the second link is present (FALSE: one link, every row before PR 5)
+    Link2AB,           \* I frames A's second Data Link submits for C (labels p0, p1, ...)
+    Link2BA            \* I frames C submits for A's second Data Link (q0, q1, ...)
 
 VARIABLES
     sys,   \* the composed system state (the explorer's SystemState)
@@ -104,6 +110,13 @@ AfterReconnect(s) == IF DataAfterReconnect /\ s \in ReconnectAt THEN 1 ELSE 0
 Submitted(s) ==
     IF s = "A" THEN [i \in 1..(FramesAB + AfterReconnect("A")) |-> "a" \o ToString(i - 1)]
     ELSE [i \in 1..(FramesBA + AfterReconnect("B")) |-> "b" \o ToString(i - 1)]
+
+\* The same for the link a record is (S.lk): the second link's labels are p
+\* (A to C) and q (C to A), and it has no reconnect (Stepper's second link).
+Sub(S, s) ==
+    IF S.lk = 1 THEN Submitted(s)
+    ELSE [i \in 1..(IF s = "A" THEN Link2AB ELSE Link2BA) |-> (IF s = "A" THEN "p" ELSE "q") \o ToString(i - 1)]
+SeedFramesL(S, s) == IF S.lk = 1 THEN SeedFrames(s) ELSE IF s = "A" THEN Link2AB ELSE Link2BA
 
 \* The label of each station's UI datagram (Stepper.UiLabel).
 UiLabel(s) == IF s = "A" THEN "ua0" ELSE "ub0"
@@ -200,6 +213,20 @@ SeizeEvent(m) ==
     ELSE ""
 
 (***************************************************************************)
+(* The MDL's semantics (used by the coupled MDL and the LM's MDL client)   *)
+(***************************************************************************)
+
+\* The MDL readings are the pinned ones (docs/mdl-lm-policies.md).
+OneCounter == TRUE
+RetransmitStays == TRUE
+ResponseEchoesP == TRUE
+BindEvident == TRUE
+AbsentDefaults == FALSE
+ReceiveDefaultIsTransmit == TRUE
+
+MDL == INSTANCE Ax25MdlSemantics
+
+(***************************************************************************)
 (* The Link Multiplexer (Stepper.Lm.cs, LinkMultiplexer.cs)                *)
 (***************************************************************************)
 
@@ -210,78 +237,107 @@ LT == INSTANCE Ax25LmTables
 \* Station s has an LM: the table-driven stations of an LM row.
 LmHere(s) == LmOn /\ Table(s)
 
-\* An LM input (LmPrim): a Data Link primitive (LM_DATA_request with its
+\* An LM input (LmPrim): a client's primitive (LM_DATA_request with its
 \* frame, LM_SEIZE_request, LM_RELEASE_request), or one from the physical
-\* layer or the LM itself; f is NoFrm when it carries no frame.
-LmPrim(k, f) == [k |-> k, f |-> f]
-LmNoPrim == LmPrim("", NoFrm)
+\* layer or the LM itself; f is NoFrm when it carries no frame; c is the
+\* client it comes from (LmDl1, LmDl2, LmMdl), 0 for the others.
+LmPrim(k, f, c) == [k |-> k, f |-> f, c |-> c]
+LmNoPrim == LmPrim("", NoFrm, 0)
+\* The clients (LinkMultiplexer.Dl1, Dl2, Mdl): the station's Data Link of the
+\* first link, of the second (station A of a two-link row), and its MDL.
+LmDl1 == 1
+LmDl2 == 2
+LmMdl == 3
+LmClients == {LmDl1, LmDl2, LmMdl}
 LmFromDl(k) == k \in {"LM_DATA_request", "LM_SEIZE_request", "LM_RELEASE_request", "LM_EXPEDITED_DATA_request"}
 LmAllOther == "all_other_primitives__from_upper_layer"
 LmMax == 16
 
 \* A station's LM and its physical layer (LinkMultiplexer's state): Idle, the
-\* Current, Awaiting and Served Queues, Current DL set, the Data Link on the
-\* Served List, Seize Pending halted, a PH-SEIZE Confirm owed, the channel
-\* held, link layer timing suspended, the busy period (0 not yet, 1 busy, 2
-\* over), a seize asked and not confirmed, the frames handed in and not sent.
-LmNew == [st |-> "Idle", cur |-> <<>>, awt |-> <<>>, srv |-> <<>>, curdl |-> FALSE, served |-> FALSE, halt |-> FALSE,
-          pha |-> FALSE, phh |-> FALSE, susp |-> FALSE, busy |-> 0, asked |-> FALSE, fifo |-> <<>>]
+\* Current, Awaiting and Served Queues, Current DL (a client, 0 for Null),
+\* the Served List (a set of clients), Seize Pending halted, a PH-SEIZE
+\* Confirm owed, the channel held, link layer timing suspended, the busy
+\* period (0 not yet, 1 busy, 2 over), the clients that asked for a seize
+\* not yet confirmed, per client the frames handed in and not sent, and
+\* waits[c][o], the turns client o has started while client c had work
+\* waiting (no starvation: at most one).
+LmNew == [st |-> "Idle", cur |-> <<>>, awt |-> <<>>, srv |-> <<>>, curdl |-> 0, served |-> {}, halt |-> FALSE,
+          pha |-> FALSE, phh |-> FALSE, susp |-> FALSE, busy |-> 0, asked |-> {},
+          fifo |-> [x \in LmClients |-> <<>>], waits |-> [x \in LmClients |-> [o \in LmClients |-> 0]]]
 
 LmAtRest(lm) ==
-    /\ lm.st = "Idle" /\ lm.cur = <<>> /\ lm.awt = <<>> /\ lm.srv = <<>> /\ ~lm.curdl /\ ~lm.served
-    /\ ~lm.pha /\ ~lm.phh /\ ~lm.asked /\ lm.fifo = <<>> /\ lm.busy # 1 /\ ~lm.susp
+    /\ lm.st = "Idle" /\ lm.cur = <<>> /\ lm.awt = <<>> /\ lm.srv = <<>> /\ lm.curdl = 0 /\ lm.served = {}
+    /\ ~lm.pha /\ ~lm.phh /\ lm.asked = {} /\ (\A x \in LmClients : lm.fifo[x] = <<>>) /\ lm.busy # 1 /\ ~lm.susp
+
+\* The client has work waiting: a seize not yet confirmed, or a frame not sent.
+LmPending(lm, x) == x \in lm.asked \/ lm.fifo[x] # <<>>
 
 \* The queue a state serves (the 1998 notes): Awaiting in Idle, Current otherwise.
 LmServedQ(lm) == IF lm.st = "Idle" THEN lm.awt ELSE lm.cur
 
-\* The frames on a queue the LM will still serve.
-LmFramesIn(q) == Cardinality({i \in 1..Len(q) : q[i].f # NoFrm})
-LmQueued(lm) == LmFramesIn(lm.awt) + LmFramesIn(lm.srv) + (IF lm.st = "Idle" THEN 0 ELSE LmFramesIn(lm.cur))
+\* The client's frames on a queue the LM will still serve.
+LmFramesIn(q, x) == Cardinality({i \in 1..Len(q) : q[i].f # NoFrm /\ q[i].c = x})
+LmQueued(lm, x) == LmFramesIn(lm.awt, x) + LmFramesIn(lm.srv, x) + (IF lm.st = "Idle" THEN 0 ELSE LmFramesIn(lm.cur, x))
 
 LmFail(c, msg) == IF c.err = "" THEN [c EXCEPT !.err = msg] ELSE c
 LmCheck(c, kind, msg) == IF c.vk = "" THEN [c EXCEPT !.vk = kind, !.vm = msg] ELSE c
 
-\* The atoms: one Data Link, so the requestor is always it; a frame arrives
-\* intact and addressed to this station, and nothing is digipeated.
+\* The atoms: the requestor is the client the event came from; a frame
+\* arrives intact and addressed to this station, and nothing is digipeated.
 LmAtoms == {"requestor_eq_current_DL", "requestor_on_served_list", "FCS_OK", "digipeat_enabled", "am_I_to_digipeat_frame", "addressed_to_me"}
 LmAtom(c, a) ==
-    CASE a = "requestor_eq_current_DL" -> c.lm.curdl
-      [] a = "requestor_on_served_list" -> c.lm.served
+    CASE a = "requestor_eq_current_DL" -> c.x.c > 0 /\ c.x.c = c.lm.curdl
+      [] a = "requestor_on_served_list" -> c.x.c \in c.lm.served
       [] a = "FCS_OK" -> TRUE
       [] a = "addressed_to_me" -> TRUE
       [] OTHER -> FALSE
 LmGuard(c, g) == \A i \in 1..Len(g) : LmAtom(c, g[i][1]) # g[i][2]
 LmGuardKnown(g) == \A i \in 1..Len(g) : g[i][1] \in LmAtoms
 
+\* LM-SEIZE Confirm goes to the client that asked (Seized's LM-SEIZE Request
+\* arm), else to Current DL (Seize Pending's PH-SEIZE Confirm arm).
+LmConfirmTo(c) == IF c.x.c > 0 THEN c.x.c ELSE c.lm.curdl
 LmUpper(c, verb) ==
-    CASE verb = "LM-SIEZE Confirm" -> [c EXCEPT !.owed = TRUE, !.lm.asked = FALSE]
+    CASE verb = "LM-SIEZE Confirm" ->
+            IF LmConfirmTo(c) = 0 THEN LmFail(c, "LM-SIEZE Confirm with no Current DL to send it to")
+            ELSE [c EXCEPT !.owed = @ \cup {LmConfirmTo(c)}, !.lm.asked = @ \ {LmConfirmTo(c)}]
       [] verb = "LM-DATA Indication (Note 1)" -> [c EXCEPT !.rx = TRUE]
       [] OTHER -> LmFail(c, "LM signal to the Data Link '" \o verb \o "' has no meaning in this harness")
 
 LmLower(c, verb) ==
     CASE verb = "PH-SIEZE Request" ->
-            IF LmPhy = "immediate" THEN [c EXCEPT !.ext = Append(@, LmPrim("PH_SEIZE_confirm", NoFrm))]
+            IF LmPhy = "immediate" THEN [c EXCEPT !.ext = Append(@, LmPrim("PH_SEIZE_confirm", NoFrm, 0))]
             ELSE [c EXCEPT !.lm.pha = TRUE]
       [] verb = "PH-RELEASE Request" -> [c EXCEPT !.lm.phh = FALSE]
       [] verb \in {"PH-DATA Request", "PH-EXPEDITED-DATA Request"} ->
             IF c.x.f = NoFrm THEN LmFail(c, "'" \o verb \o "' with no frame to send")
             ELSE LET f == c.x.f
-                     c1 == IF "Unseized" \in LmChecks /\ ~c.lm.phh
-                           THEN LmCheck(c, "LmUnseized", "the Link Multiplexer gave the physical layer " \o FrameText(f) \o " without holding the channel")
+                     x == c.x.c
+                     \* Only in Seized, holding the channel (LmUnseized), and only
+                     \* the frames of the client whose turn it is (LmExclusive).
+                     c0 == IF "Unseized" \in LmChecks /\ (~c.lm.phh \/ c.from # "Seized")
+                           THEN LmCheck(c, "LmUnseized", "the Link Multiplexer gave the physical layer " \o FrameText(f) \o " in " \o c.from)
                            ELSE c
-                     c2 == IF c1.lm.fifo # <<>> /\ Head(c1.lm.fifo) = f THEN [c1 EXCEPT !.lm.fifo = Tail(@)]
+                     c1 == IF "Exclusive" \in LmChecks /\ x # c0.lm.curdl
+                           THEN LmCheck(c0, "LmExclusive", "the Link Multiplexer gave the physical layer client " \o ToString(x) \o "'s " \o FrameText(f) \o " in another's turn")
+                           ELSE c0
+                     c2 == IF c1.lm.fifo[x] # <<>> /\ Head(c1.lm.fifo[x]) = f THEN [c1 EXCEPT !.lm.fifo[x] = Tail(@)]
                            ELSE IF "Fifo" \in LmChecks THEN LmCheck(c1, "LmFifo", "the Link Multiplexer sent " \o FrameText(f) \o " out of order or twice")
                            ELSE c1
-                 IN  [c2 EXCEPT !.out = Append(@, f)]
+                 IN  [c2 EXCEPT !.out = Append(@, [c |-> x, f |-> f])]
       [] OTHER -> LmFail(c, "LM signal to the physical layer '" \o verb \o "' has no meaning in this harness")
 
 LmInternal(c, verb) ==
     LET x == c.x
     IN  CASE verb = "Move all events submitted by current DL to Current Queue" ->
-                \* One Data Link: every queued event is its. The event this
-                \* transition took off a queue is put back first.
-                [c EXCEPT !.lm.cur = (IF c.fromq /\ x.k # "" THEN <<x>> ELSE <<>>) \o c.lm.cur \o c.lm.awt \o c.lm.srv,
-                          !.lm.awt = <<>>, !.lm.srv = <<>>]
+                \* The current DL's events, in order, from the Awaiting and
+                \* Served Queues; the event this transition took off a queue is
+                \* put back first. The other clients' stay where they are.
+                LET cd == c.lm.curdl
+                    Mine(e) == e.c = cd
+                    NotMine(e) == e.c # cd
+                IN  [c EXCEPT !.lm.cur = (IF c.fromq /\ x.k # "" THEN <<x>> ELSE <<>>) \o c.lm.cur \o SelectSeq(c.lm.awt, Mine) \o SelectSeq(c.lm.srv, Mine),
+                              !.lm.awt = SelectSeq(c.lm.awt, NotMine), !.lm.srv = SelectSeq(c.lm.srv, NotMine)]
           [] x.k = "" /\ verb \in {"Replace on Current Queue", "Push On Current Queue", "Push on Served Queue", "Push on Awaiting Queue"} ->
                 LmFail(c, "'" \o verb \o "' with no event to queue")
           [] verb = "Replace on Current Queue" -> [c EXCEPT !.lm.cur = <<x>> \o @, !.lm.halt = IF LmHalt THEN TRUE ELSE @]
@@ -292,11 +348,28 @@ LmInternal(c, verb) ==
           [] verb = "Pop All Frames off Current Queue and onto Served Queue" -> [c EXCEPT !.lm.srv = @ \o c.lm.cur, !.lm.cur = <<>>]
           [] OTHER -> LmFail(c, "LM internal signal '" \o verb \o "' has no meaning in this harness")
 
+\* Current DL := Requesting DL: a turn passes from one client to another only
+\* with the channel released (LmExclusive; a channel still held with nobody's
+\* turn is LmHeld's); every other client with work waiting has waited one
+\* more turn (LmStarved), the requestor none.
+LmTurn(c) ==
+    LET r == c.x.c
+        lm == c.lm
+        c1 == IF "Exclusive" \in LmChecks /\ lm.phh /\ lm.curdl # 0 /\ lm.curdl # r
+              THEN LmCheck(c, "LmExclusive", "the turn passed to client " \o ToString(r) \o " while the channel is held for client " \o ToString(lm.curdl))
+              ELSE c
+        w == [x \in LmClients |-> IF x = r THEN [o \in LmClients |-> 0]
+                                   ELSE IF r # lm.curdl /\ LmPending(lm, x) THEN [lm.waits[x] EXCEPT ![r] = @ + 1] ELSE lm.waits[x]]
+    IN  IF r = 0 THEN LmFail(c, "no requesting client for '" \o c.x.k \o "'")
+        ELSE [c1 EXCEPT !.lm.waits = w, !.lm.curdl = r]
+
 LmProc(c, verb) ==
-    CASE verb = "Current DL := Requesting DL" -> [c EXCEPT !.lm.curdl = TRUE]
-      [] verb = "Current DL := Null" -> [c EXCEPT !.lm.curdl = FALSE]
-      [] verb = "Clear Served DL List" -> [c EXCEPT !.lm.served = FALSE]
-      [] verb = "Place Current DL on Served List." -> [c EXCEPT !.lm.served = TRUE]
+    CASE verb = "Current DL := Requesting DL" -> LmTurn(c)
+      [] verb = "Current DL := Null" -> [c EXCEPT !.lm.curdl = 0]
+      [] verb = "Clear Served DL List" -> [c EXCEPT !.lm.served = {}]
+      [] verb = "Place Current DL on Served List." ->
+            IF c.lm.curdl = 0 THEN LmFail(c, "Place Current DL on Served List with no Current DL")
+            ELSE [c EXCEPT !.lm.served = @ \cup {c.lm.curdl}]
       [] verb \in {"Suspend Link Layer Timing", "Suspend All Link Layer Timing"} -> [c EXCEPT !.lm.susp = TRUE]
       [] verb \in {"Resume Link Layer Timing", "Resume All Link Layer Timing"} -> [c EXCEPT !.lm.susp = FALSE]
       \* Digipeating is out of scope: the box is never reached.
@@ -345,7 +418,7 @@ LmDispatch(c, ev, x, fromq) ==
                  ELSE IF Cardinality(ms) # 1 THEN LmFail(c, "LM state " \o st \o ", event " \o ev \o ": " \o ToString(Cardinality(ms)) \o " transitions match")
                  ELSE LET t == ts[CHOOSE i \in ms : TRUE]
                           \* The channel is held from the PH-SEIZE Confirm the LM takes.
-                          c0 == [c EXCEPT !.x = x, !.fromq = fromq, !.arms = Append(@, st \o "/" \o t.id),
+                          c0 == [c EXCEPT !.x = x, !.fromq = fromq, !.from = st, !.arms = Append(@, st \o "/" \o t.id),
                                           !.lm.phh = IF x.k = "PH_SEIZE_confirm" THEN TRUE ELSE @]
                           c1 == LmActs(c0, t.actions, 1)
                           \* Reading 3 (ax25spec#122): the 2017 slip to Idle is read as Seized;
@@ -367,7 +440,7 @@ LmLoop(c, n) ==
     ELSE LET lm == c.lm
              pick == IF c.ext # <<>> THEN "ext"
                      ELSE IF LmServe /\ ~lm.halt /\ LmServedQ(lm) # <<>> THEN "queue"
-                     ELSE IF lm.st = "Idle" /\ lm.awt = <<>> /\ (lm.srv # <<>> \/ lm.served) THEN "empty"
+                     ELSE IF lm.st = "Idle" /\ lm.awt = <<>> /\ (lm.srv # <<>> \/ lm.served # {}) THEN "empty"
                      ELSE "stop"
          IN  IF pick = "stop" THEN c
              ELSE IF n = LmMax THEN LmCheck(c, "LmLivelock", "the Link Multiplexer took " \o ToString(LmMax) \o " dispatches in one step without settling")
@@ -380,25 +453,33 @@ LmLoop(c, n) ==
                  IN  LmLoop(LmDispatch(c0, x.k, x, TRUE), n + 1)
              ELSE LmLoop(LmDispatch(c, "queue_empty", LmNoPrim, FALSE), n + 1)
 
-\* One run on inputs ext; then the lost-frame half of the Fifo check.
+\* One run on inputs ext; a client with nothing waiting starts afresh (no
+\* starvation's count); then the lost-frame half of the Fifo check, client
+\* by client, and no starvation.
 LmRun(lm, ext) ==
-    LET c0 == [lm |-> lm, ext |-> ext, x |-> LmNoPrim, fromq |-> FALSE, out |-> <<>>, arms |-> <<>>,
-               owed |-> FALSE, rx |-> FALSE, vk |-> "", vm |-> "", err |-> ""]
-        c1 == LmLoop(c0, 0)
+    LET c0 == [lm |-> lm, ext |-> ext, x |-> LmNoPrim, fromq |-> FALSE, from |-> "Idle", out |-> <<>>, arms |-> <<>>,
+               owed |-> {}, rx |-> FALSE, vk |-> "", vm |-> "", err |-> ""]
+        cl == LmLoop(c0, 0)
+        c1 == [cl EXCEPT !.lm.waits = [x \in LmClients |-> IF LmPending(cl.lm, x) THEN cl.lm.waits[x] ELSE [o \in LmClients |-> 0]]]
+        Lost(x) == Len(c1.lm.fifo[x]) > LmQueued(c1.lm, x)
+        Starved(x) == \E o \in LmClients : c1.lm.waits[x][o] > 1
     IN  IF c1.err # "" \/ c1.vk # "" THEN c1
-        ELSE IF "Fifo" \in LmChecks /\ Len(c1.lm.fifo) > LmQueued(c1.lm)
+        ELSE IF "Fifo" \in LmChecks /\ \E x \in LmClients : Lost(x)
              THEN [c1 EXCEPT !.vk = "LmFifo", !.vm = "the Link Multiplexer lost a frame"]
+        ELSE IF "Starved" \in LmChecks /\ \E x \in LmClients : Starved(x)
+             THEN [c1 EXCEPT !.vk = "LmStarved", !.vm = "a client has waited more than one turn of each other client"]
         ELSE IF "Held" \in LmChecks /\ c1.lm.st = "Idle" /\ c1.lm.phh
              THEN [c1 EXCEPT !.vk = "LmHeld", !.vm = "the Link Multiplexer is back in Idle but still holds the channel"]
         ELSE IF "Timing" \in LmChecks /\ (c1.lm.busy = 1) # c1.lm.susp
              THEN [c1 EXCEPT !.vk = "LmTiming", !.vm = "link layer timing is not suspended exactly while the channel is busy"]
         ELSE c1
 
-\* The Data Link's primitives handed in: each frame joins the frames waiting,
-\* a seize request is asked; then the run.
-LmFrames(ps) == LET d == SelectSeq(ps, LAMBDA p : p.k = "LM_DATA_request") IN [i \in 1..Len(d) |-> d[i].f]
+\* The clients' primitives handed in: each frame joins its client's frames
+\* waiting, a seize request is asked; then the run.
+LmFrames(ps, x) == LET d == SelectSeq(ps, LAMBDA p : p.k = "LM_DATA_request" /\ p.c = x) IN [i \in 1..Len(d) |-> d[i].f]
 LmHand(lm, ps) ==
-    LmRun([lm EXCEPT !.fifo = @ \o LmFrames(ps), !.asked = @ \/ \E i \in 1..Len(ps) : ps[i].k = "LM_SEIZE_request"], ps)
+    LmRun([lm EXCEPT !.fifo = [x \in LmClients |-> lm.fifo[x] \o LmFrames(ps, x)],
+                     !.asked = lm.asked \cup {ps[i].c : i \in {j \in 1..Len(ps) : ps[j].k = "LM_SEIZE_request"}}], ps)
 
 LmViolOf(r, s) ==
     IF r.err # "" THEN Viol("MachineError", s, "Link Multiplexer at station " \o s \o ": " \o r.err)
@@ -407,12 +488,41 @@ LmViolOf(r, s) ==
 LmArmSet(r) == {"lm>" \o r.arms[i] : i \in 1..Len(r.arms)}
 LmTid(r) == IF r.arms = <<>> THEN "" ELSE "lm>" \o r.arms[1]
 
+\* The LM client the station's Data Link is in this view (Stepper.DlClient):
+\* station A's is its link's (S.lk), any other station has one.
+DlClient(S, s) == IF s = "A" THEN S.lk ELSE LmDl1
+
+\* An LM run's frames for this link's channel out of s: its Data Link's and
+\* its MDL's, in order (Stepper.OwnOut).
+LmOwnOut(S, s, r) ==
+    LET o == SelectSeq(r.out, LAMBDA e : e.c = DlClient(S, s) \/ e.c = LmMdl)
+    IN  [i \in 1..Len(o) |-> o[i].f]
+
+\* Station A of a two-link row: what the run gave the other link's Data Link
+\* (frames, a confirm) goes to the spill, handed to that link after the step
+\* (Stepper.WithSpill).
+LmOtherDl(S) == IF S.lk = LmDl1 THEN LmDl2 ELSE LmDl1
+LmSpill(S2, s, r) ==
+    IF s # "A" THEN S2
+    ELSE LET o == SelectSeq(r.out, LAMBDA e : e.c = LmOtherDl(S2))
+         IN  [S2 EXCEPT !.spf = @ \o [i \in 1..Len(o) |-> o[i].f], !.spo = @ \/ LmOtherDl(S2) \in r.owed]
+
+\* A turn the MDL started ends in LM-SEIZE Confirm to it (Stepper.MdlConfirmed):
+\* pinned, to nobody; as drawn, an undrawn input at the MDL (or ignored).
+LmMdlConfirmed(m, s, r) ==
+    IF LmMdl \notin r.owed \/ LmConfirmDl \/ ~Coupled THEN NoViol
+    ELSE IF MDL!Handles(m.st, "LM_SEIZE_confirm") \/ MDL!SavedIn(m.st, "LM_SEIZE_confirm")
+         THEN Viol("MachineError", s, "MDL at station " \o s \o ": the harness does not hand LM-SEIZE Confirm to an MDL that has an arm for it")
+    ELSE IF MdlUndrawnIgnore THEN NoViol
+    ELSE Viol("UndrawnInput", s, "undrawn input: MDL " \o m.st \o " has no arm for LM_SEIZE_confirm")
+
 \* One move of the station's LM or physical layer (Stepper.LmMove): input to
 \* the LM as lm0 has it.
 LmMoveR(S, s, input, lm0) ==
     LET r == LmRun(lm0, <<input>>)
-    IN  [sys |-> [S EXCEPT !.lm[s] = r.lm, !.ch[Other(s)] = @ \o r.out, !.owed[s] = @ \/ r.owed],
-         viol |-> LmViolOf(r, s), tid |-> LmTid(r), arms |-> LmArmSet(r)]
+        v == LmViolOf(r, s)
+    IN  [sys |-> LmSpill([S EXCEPT !.lm[s] = r.lm, !.ch[Other(s)] = @ \o LmOwnOut(S, s, r), !.owed[s] = @ \/ DlClient(S, s) \in r.owed], s, r),
+         viol |-> IF v # NoViol THEN v ELSE LmMdlConfirmed(S.mdl[s], s, r), tid |-> LmTid(r), arms |-> LmArmSet(r)]
 
 \* No LM has work waiting on a move (the quiescent-timeout rule's share).
 LmQuiet(S) == \A x \in Stations : ~LmHere(x) \/ (S.lm[x].st = "Idle" /\ ~S.lm[x].pha)
@@ -509,14 +619,14 @@ RECURSIVE Route(_, _, _, _, _, _)
 Route(s, m, fx, acc, flowOff, i) ==
     IF i > Len(fx) THEN acc
     ELSE LET fe == fx[i]
-             sub == Submitted(Other(s))
+             sub == acc.sub
              nxt ==
                 IF fe.kind = "frame" THEN
                     LET vr == IF acc.v = NoViol /\ fe.frame.type \in {"REJ", "SREJ"} /\ "RejectCoherence" \in StepChecks
                               THEN EmitterReject(s, m, fe.frame) ELSE acc.v
                     \* With the LM every frame is an LM-DATA Request to it.
                     IN  [acc EXCEPT !.out = IF LmHere(s) THEN @ ELSE Append(@, fe.frame),
-                                    !.lmq = IF LmHere(s) THEN Append(@, LmPrim("LM_DATA_request", fe.frame)) ELSE @,
+                                    !.lmq = IF LmHere(s) THEN Append(@, LmPrim("LM_DATA_request", fe.frame, acc.cl)) ELSE @,
                                     !.v = IF vr = NoViol /\ BusyAt # {} /\ "BusyIndication" \in StepChecks
                                           THEN BusyIndication(s, m, fe.frame) ELSE vr]
                 \* An injected I frame's payload: once, by the dispatch of that
@@ -549,9 +659,9 @@ Route(s, m, fx, acc, flowOff, i) ==
                 ELSE IF fe.kind = "dl" /\ fe.prim \in {"DL_DISCONNECT_indication", "DL_DISCONNECT_confirm"}
                      THEN [acc EXCEPT !.up = IF DataAfterConfirm THEN FALSE ELSE @,
                                       !.pend = IF fe.prim = "DL_DISCONNECT_indication" THEN FALSE ELSE @, !.rep = 2]
-                ELSE IF fe.kind = "lm" /\ fe.prim = "LM_seize_request" /\ LmHere(s) THEN [acc EXCEPT !.lmq = Append(@, LmPrim("LM_SEIZE_request", NoFrm))]
+                ELSE IF fe.kind = "lm" /\ fe.prim = "LM_seize_request" /\ LmHere(s) THEN [acc EXCEPT !.lmq = Append(@, LmPrim("LM_SEIZE_request", NoFrm, acc.cl))]
                 ELSE IF fe.kind = "lm" /\ fe.prim = "LM_release_request" /\ LmHere(s)
-                     THEN IF LmDlRelease THEN [acc EXCEPT !.lmq = Append(@, LmPrim("LM_RELEASE_request", NoFrm))] ELSE acc
+                     THEN IF LmDlRelease THEN [acc EXCEPT !.lmq = Append(@, LmPrim("LM_RELEASE_request", NoFrm, acc.cl))] ELSE acc
                 ELSE IF fe.kind = "lm" /\ fe.prim = "LM_seize_request" THEN [acc EXCEPT !.owed = TRUE]
                 \* The reset rule: layer 3 has been told of the error behind a
                 \* reset (acc.tell: the corrupted frame's own code, or (F) "data
@@ -639,7 +749,8 @@ InjectCore(S, s, e, p, newIn, newBudget, clearOwed) ==
         \* was busy delivers nothing either (the flow-off delivery check).
         injIn == IF e.ev = "I_received" /\ e.cmd = 1 /\ e.data \in InjLabels /\ e.ns = pre.vr THEN e.data ELSE ""
         r == Route(s, m, IF ok THEN rp.fx ELSE <<>>,
-                   [out |-> S.ch[Other(s)], lmq |-> <<>>, owed |-> S.owed[s] /\ ~clearOwed, deliv |-> S.deliv[s], up |-> S.up[s], conn |-> FALSE,
+                   [out |-> S.ch[Other(s)], lmq |-> <<>>, cl |-> DlClient(S, s), sub |-> Sub(S, Other(s)),
+                    owed |-> S.owed[s] /\ ~clearOwed, deliv |-> S.deliv[s], up |-> S.up[s], conn |-> FALSE,
                     pend |-> S.pend[s], rep |-> S.rep[s], told |-> S.told[s],
                     tell |-> {"DL-ERROR Indication (F)"} \cup (IF e.fe # "" THEN {ErrCode(e.fe)} ELSE {}), v |-> v1,
                     \* The injected payload this dispatch may deliver: its own,
@@ -693,16 +804,19 @@ InjectCore(S, s, e, p, newIn, newBudget, clearOwed) ==
                    THEN Viol("BusyTracksFlow", s, "station " \o s \o " took " \o c.tid \o " on DL_FLOW_OFF_request but its own-receiver-busy condition is still clear")
               ELSE IF flowOnNow /\ "BusyTracksFlow" \in StepChecks /\ m.own
                    THEN Viol("BusyTracksFlow", s, "station " \o s \o " took " \o c.tid \o " on DL_FLOW_ON_request but its own-receiver-busy condition is still set")
-              ELSE lmv
+              ELSE IF lmv # NoViol THEN lmv
+              ELSE IF ok /\ LmHere(s) THEN LmMdlConfirmed(S.mdl[s], s, lr)
+              ELSE NoViol
         lmOk == ok /\ LmHere(s)
-    IN  [sys |-> [S EXCEPT !.m[s] = m, !.held[s] = IF ok THEN rp.held ELSE @, !.dp[s] = IF ok THEN rp.dp ELSE @,
-                           !.ch[s] = newIn, !.ch[Other(s)] = IF lmOk THEN r.out \o lr.out ELSE r.out, !.owed[s] = r.owed \/ (lmOk /\ lr.owed),
+        S3 ==        [S EXCEPT !.m[s] = m, !.held[s] = IF ok THEN rp.held ELSE @, !.dp[s] = IF ok THEN rp.dp ELSE @,
+                           !.ch[s] = newIn, !.ch[Other(s)] = IF lmOk THEN r.out \o LmOwnOut(S, s, lr) ELSE r.out, !.owed[s] = r.owed \/ (lmOk /\ DlClient(S, s) \in lr.owed),
                            !.lm[s] = IF lmOk THEN lr.lm ELSE @,
                            !.budget = newBudget, !.deliv[s] = r.deliv, !.acked[s] = acked, !.up[s] = r.up, !.pend[s] = r.pend, !.rep[s] = r.rep,
                            !.loss[s] = loss, !.gave[s] = gave, !.t3loop[s] = t3loop,
                            !.rs[s] = rst, !.told[s] = IF FrameErrors = {} THEN 0 ELSE r.told,
                            !.off[s] = IF flowOffNow THEN TRUE ELSE IF flowOnNow THEN FALSE ELSE @,
-                           !.rounds[s] = IF flowOnNow THEN @ + 1 ELSE @],
+                           !.rounds[s] = IF flowOnNow THEN @ + 1 ELSE @]
+    IN  [sys |-> IF lmOk THEN LmSpill(S3, s, lr) ELSE S3,
          viol |-> v2,
          tid |-> IF ok THEN c.tid ELSE "",
          arms |-> IF ok THEN rp.arms \cup (IF lmOk THEN LmArmSet(lr) ELSE {}) ELSE {}]
@@ -742,15 +856,6 @@ StubReceive(S, f, newIn, newBudget) ==
 (* The Management Data Link, coupled (Stepper.Mdl.cs)                      *)
 (***************************************************************************)
 
-\* The MDL readings are the pinned ones (docs/mdl-lm-policies.md).
-OneCounter == TRUE
-RetransmitStays == TRUE
-ResponseEchoesP == TRUE
-BindEvident == TRUE
-AbsentDefaults == FALSE
-ReceiveDefaultIsTransmit == TRUE
-
-MDL == INSTANCE Ax25MdlSemantics
 
 MdlErrorPrims == {"MDL_ERROR_indicate_A", "MDL_ERROR_indicate_B", "MDL_ERROR_indicate_C", "MDL_ERROR_indicate_D", "MDL_ERROR_indicate_E"}
 MdlArm(a) == "mdl>" \o a
@@ -844,6 +949,9 @@ CoupledDisagreement(S, s) ==
         ELSE IF KN(p) THEN p \o "'s Data Link runs a k or N2 its MDL did not agree"
         ELSE ""
 
+\* The MDL's XID frames as LM-DATA Requests of its client.
+MdlLmPrims(fs) == [i \in 1..Len(fs) |-> LmPrim("LM_DATA_request", fs[i], LmMdl)]
+
 MR(S, v, tid, arms, moved, ans) == [sys |-> S, viol |-> v, tid |-> tid, arms |-> arms, moved |-> moved, ans |-> ans]
 
 MdlOn(c) == c \in MdlChecks
@@ -878,7 +986,10 @@ MdlCore(S, s, e) ==
                           exp == (IF opens THEN 0 ELSE S.mexp[s]) + (IF e.ev = "TM201_expiry" THEN 1 ELSE 0)
                           ans == MdlAnswers(c.fx)
                           conf == MdlConfirms(c.fx)
-                          Sx == [S EXCEPT !.mdl[s] = m1, !.m[s] = dl1, !.ch[Other(s)] = @ \o MdlFrames(c.fx),
+                          \* With the LM the MDL is one of its clients: its XID frames
+                          \* wait in mlq as LM-DATA Requests until MdlStep hands them in.
+                          Sx == [S EXCEPT !.mdl[s] = m1, !.m[s] = dl1, !.ch[Other(s)] = IF LmHere(s) THEN @ ELSE @ \o MdlFrames(c.fx),
+                                          !.mlq = IF LmHere(s) THEN @ \o MdlLmPrims(MdlFrames(c.fx)) ELSE @,
                                           !.mtries[s] = tries, !.mexp[s] = exp, !.mpend[s] = opens \/ (~ans /\ @),
                                           !.agreed[s] = IF conf \/ SendsResponse(c.fx) THEN Settings(dl1) ELSE @]
                           err == MdlFirstError(c.fx)
@@ -906,16 +1017,30 @@ MdlRelease(r, s, n) ==
 \* One input at station s's MDL with newIn its incoming channel (Stepper.MdlStep);
 \* under before-sabme an answer to A's request then hands A's DL-CONNECT
 \* Request to its Data Link.
+\* With the LM, the MDL's XID frames then go to it, in order, after the MDL's
+\* own work; the LM's check comes after the MDL's.
 MdlStep(S, s, e, newIn, newBudget) ==
     LET Sin == [S EXCEPT !.ch[s] = newIn, !.budget = newBudget]
         r0 == MdlCore(Sin, s, e)
         r == IF r0.viol # NoViol \/ ~r0.moved THEN r0 ELSE MdlRelease(r0, s, Len(r0.sys.mheld[s]) + 1)
         tid == IF r.tid = "" THEN "" ELSE MdlArm(r.tid)
-    IN  IF r.viol = NoViol /\ s = "A" /\ r.sys.cwait /\ r.ans
-        THEN LET W == [r.sys EXCEPT !.cwait = FALSE]
+        q == r.sys.mlq
+        useLm == LmHere(s) /\ q # <<>>
+        lr == LmHand(r.sys.lm[s], q)
+        R1 == IF useLm
+              THEN LmSpill([r.sys EXCEPT !.lm[s] = lr.lm, !.ch[Other(s)] = @ \o LmOwnOut(r.sys, s, lr),
+                                         !.owed[s] = @ \/ DlClient(r.sys, s) \in lr.owed, !.mlq = <<>>], s, lr)
+              ELSE [r.sys EXCEPT !.mlq = <<>>]
+        v1 == IF r.viol # NoViol THEN r.viol
+              ELSE IF useLm /\ LmViolOf(lr, s) # NoViol THEN LmViolOf(lr, s)
+              ELSE IF useLm THEN LmMdlConfirmed(R1.mdl[s], s, lr)
+              ELSE NoViol
+        arms == r.arms \cup (IF useLm THEN LmArmSet(lr) ELSE {})
+    IN  IF v1 = NoViol /\ s = "A" /\ R1.cwait /\ r.ans
+        THEN LET W == [R1 EXCEPT !.cwait = FALSE]
                  c == InjectCore(W, "A", Event(UpperEvent(W.m["A"], "DL_CONNECT_request")), "", W.ch["A"], W.budget, FALSE)
-             IN  [sys |-> c.sys, viol |-> c.viol, tid |-> tid, arms |-> r.arms \cup c.arms]
-        ELSE [sys |-> r.sys, viol |-> r.viol, tid |-> tid, arms |-> r.arms]
+             IN  [sys |-> c.sys, viol |-> c.viol, tid |-> tid, arms |-> arms \cup c.arms]
+        ELSE [sys |-> R1, viol |-> v1, tid |-> tid, arms |-> arms]
 
 \* B answers an XID frame itself (PeerXid): FRMR rejecting it, DM F = 1, or
 \* nothing; a response draws nothing (Stepper.PeerAnswer).
@@ -1001,7 +1126,12 @@ S0 ==
      mheld |-> [s \in Stations |-> <<>>], mtries |-> [s \in Stations |-> 0], mexp |-> [s \in Stations |-> 0],
      mpend |-> [s \in Stations |-> FALSE], cwait |-> FALSE, agreed |-> [s \in Stations |-> <<>>],
      \* The Link Multiplexer (Stepper.WithLm): Idle, the channel free. Constant without one.
-     lm |-> [s \in Stations |-> LmNew]]
+     lm |-> [s \in Stations |-> LmNew],
+     \* Which link this record is (1, or 2 for the second link at A), within a
+     \* step only the frames and confirm A's LM gave the other link (spf,
+     \* spo) and the MDL's frames waiting for the LM (mlq), and the second
+     \* link's own record ("none" without one). Constant in a one-link row.
+     lk |-> 1, spf |-> <<>>, spo |-> FALSE, mlq |-> <<>>, l2 |-> "none"]
 
 Seeded(r) == IF r.viol = NoViol THEN r.sys ELSE Assert(FALSE, "seeding failed: " \o r.viol.msg)
 
@@ -1018,14 +1148,48 @@ S1 ==
 \* With DataAfterConfirm nothing is: layer 3 submits by SubmitData moves.
 RECURSIVE Submit(_, _, _)
 Submit(S, s, i) ==
-    IF i > SeedFrames(s) THEN S
-    ELSE Submit(Seeded(Inject(S, s, [Event(UpperEvent(S.m[s], "DL_DATA_request")) EXCEPT !.data = Submitted(s)[i]], S.ch[s], S.budget, FALSE)), s, i + 1)
+    IF i > SeedFramesL(S, s) THEN S
+    ELSE Submit(Seeded(Inject(S, s, [Event(UpperEvent(S.m[s], "DL_DATA_request")) EXCEPT !.data = Sub(S, s)[i]], S.ch[s], S.budget, FALSE)), s, i + 1)
 
 \* With DataBeforeConfirm, A's layer 3 treats the link as usable as soon as it
 \* has asked for it.
-SeedState == [IF DataAfterConfirm THEN S1 ELSE Submit(Submit(S1, "A", 1), "B", 1)
-              EXCEPT !.budget = Budget, !.acked = [s \in Stations |-> 0],
-                     !.up = [s \in Stations |-> @[s] \/ (s = "A" /\ DataAfterConfirm /\ DataBeforeConfirm)]]
+SeedOne == [IF DataAfterConfirm THEN S1 ELSE Submit(Submit(S1, "A", 1), "B", 1)
+            EXCEPT !.budget = Budget, !.acked = [s \in Stations |-> 0],
+                   !.up = [s \in Stations |-> @[s] \/ (s = "A" /\ DataAfterConfirm /\ DataBeforeConfirm)]]
+
+(***************************************************************************)
+(* Two links at station A (Stepper.Link2.cs)                               *)
+(***************************************************************************)
+
+Links == IF Link2On THEN {1, 2} ELSE {1}
+
+\* The second link as its moves see it: its record with A's LM and the shared
+\* fault budget put in (Stepper.View2).
+\* Without a second link it is the first link's own record, so that an
+\* expression TLC evaluates on both sides of a disjunction (its liveness
+\* checking splits them) never reaches into the "none" placeholder.
+View2(S) == IF Link2On THEN [S.l2 EXCEPT !.lm["A"] = S.lm["A"], !.budget = S.budget] ELSE S
+
+\* After a step of the first link: what A's LM gave the second link's Data
+\* Link goes to it (Stepper.AfterFirst).
+AfterFirst(R) ==
+    IF R.spf = <<>> /\ ~R.spo THEN R
+    ELSE [R EXCEPT !.l2 = [@ EXCEPT !.ch["B"] = @ \o R.spf, !.owed["A"] = @ \/ R.spo], !.spf = <<>>, !.spo = FALSE]
+
+\* After a step of the second link, on View2: A's LM and the budget back into
+\* the first link's record, what A's LM gave the first link's Data Link to
+\* it, the rest stored as the second link (Stepper.AfterSecond).
+AfterSecond(S, V) ==
+    [S EXCEPT !.lm["A"] = V.lm["A"], !.budget = V.budget, !.ch["B"] = @ \o V.spf, !.owed["A"] = @ \/ V.spo,
+              !.l2 = [V EXCEPT !.lm["A"] = LmNew, !.budget = 0, !.spf = <<>>, !.spo = FALSE]]
+
+\* The second link's seed, on A's LM as the first link's seed left it.
+SeedTwo(first) ==
+    LET Z == [S0 EXCEPT !.lk = 2, !.lm["A"] = first.lm["A"]]
+        Z1 == IF Seed = "disconnected" THEN Seeded(Inject(Z, "A", Event(UpperEvent(Z.m["A"], "DL_CONNECT_request")), <<>>, 0, FALSE)) ELSE Z
+    IN  [Submit(Submit(Z1, "A", 1), "B", 1) EXCEPT !.budget = first.budget, !.acked = [s \in Stations |-> 0]]
+
+SeedState == IF Link2On THEN AfterSecond(SeedOne, SeedTwo(SeedOne)) ELSE SeedOne
 
 (***************************************************************************)
 (* The give-up rule's settled state (Stepper.GiveUpSettled)                *)
@@ -1059,7 +1223,7 @@ GiveUpSettled(S) ==
         /\ S.ch["A"] = <<>> /\ S.ch["B"] = <<>>
         /\ ~S.owed["A"] /\ ~S.owed["B"]
 
-AllDelivered(S) == S.deliv["B"] = Len(Submitted("A")) /\ S.deliv["A"] = Len(Submitted("B"))
+AllDelivered(S) == S.deliv["B"] = Len(Sub(S, "A")) /\ S.deliv["A"] = Len(Sub(S, "B"))
 
 \* A settled honest give-up that lost data (Stepper.IsGiveUpLoss): not rest, so
 \* a deadlock there is reported as the loss it is (see last.lossy).
@@ -1096,8 +1260,8 @@ ResetLoss(S) ==
     /\ \E s \in Stations : S.rs[s] = 1
     /\ \A s \in Stations : S.rs[s] # 2
     /\ ~S.pend["A"] /\ ~S.pend["B"] /\ ~S.dp["A"] /\ ~S.dp["B"] /\ ReportsMatch(S) /\ UiAccounted(S)
-    /\ S.deliv["B"] < Len(Submitted("A")) => S.told["A"] = 2
-    /\ S.deliv["A"] < Len(Submitted("B")) => S.told["B"] = 2
+    /\ S.deliv["B"] < Len(Sub(S, "A")) => S.told["A"] = 2
+    /\ S.deliv["A"] < Len(Sub(S, "B")) => S.told["B"] = 2
     /\ PlainRest(S)
 
 (***************************************************************************)
@@ -1135,21 +1299,29 @@ CoupledChecks(r, move, s, f) ==
                [] OTHER -> NoViol
     IN  IF ~Coupled THEN r ELSE [r EXCEPT !.sys = S2, !.viol = v]
 
-Take(r0, move, s, f) ==
+\* A station's name in a step of link L: the second link's are A2 and C (C
+\* only for a violation, whose station is the physical one).
+AtName(L, s) == IF L = 1 THEN s ELSE IF s = "A" THEN "A2" ELSE "C"
+VioAt(L, v) == IF L = 2 /\ v.at = "B" THEN [v EXCEPT !.at = "C"] ELSE v
+
+\* The record link L's moves see (Stepper: the state, or View2).
+Sys(L) == IF L = 1 THEN sys ELSE View2(sys)
+
+Take(L, r0, move, s, f) ==
     LET r == CoupledChecks(r0, move, s, f)
     IN
-    /\ sys' = r.sys
-    /\ viol' = r.viol
+    /\ sys' = IF L = 1 THEN AfterFirst(r.sys) ELSE AfterSecond(sys, r.sys)
+    /\ viol' = VioAt(L, r.viol)
     \* tick flips on every move, so no move is ever a stuttering step: a move
     \* that changes nothing else (a self-loop) still counts as taken for the
     \* liveness fairness, and cannot discharge it by stuttering.
     \* lossy marks a settled honest give-up that lost data ("yes"), or a
     \* settled honest reset that lost data ("reset"), so TlaCheck can report a
     \* deadlock there as GiveUpLoss or ResetLoss, as the explorer does.
-    /\ last' = [move |-> move, at |-> s, frame |-> f, tid |-> r.tid, arms |-> r.arms, tick |-> 1 - last.tick,
+    /\ last' = [move |-> move, at |-> AtName(L, s), frame |-> f, tid |-> r.tid, arms |-> r.arms, tick |-> 1 - last.tick,
                  lossy |-> IF GiveUpLoss(r.sys) THEN "yes" ELSE IF ResetLoss(r.sys) THEN "reset" ELSE ""]
 
-TakeChannel(S2, move, s, f) == Take([sys |-> S2, viol |-> NoViol, tid |-> "", arms |-> {}], move, s, f)
+TakeChannel(L, S2, move, s, f) == Take(L, [sys |-> S2, viol |-> NoViol, tid |-> "", arms |-> {}], move, s, f)
 
 \* A pop is a move only when it changes something: a window-full or peer-busy
 \* pop pushes the frame straight back, a self-loop.
@@ -1165,8 +1337,8 @@ PopChanges(S, s) ==
 \* was answered, its last link report is up, and it has its one more frame
 \* (DataAfterReconnect).
 SubmitReady(S, s) ==
-    \/ DataAfterConfirm /\ Table(s) /\ S.up[s] /\ S.offered[s] < Len(Submitted(s))
-    \/ /\ DataAfterReconnect /\ Table(s) /\ S.offered[s] = 0 /\ SeedFrames(s) < Len(Submitted(s))
+    \/ DataAfterConfirm /\ Table(s) /\ S.up[s] /\ S.offered[s] < Len(Sub(S, s))
+    \/ /\ DataAfterReconnect /\ Table(s) /\ S.offered[s] = 0 /\ SeedFramesL(S, s) < Len(Sub(S, s))
        /\ S.rcn[s] /\ ~S.pend[s] /\ S.rep[s] = 1 /\ S.m[s].st \in DataStates
 
 \* Layer 3 releases an established link once everything either side
@@ -1218,10 +1390,11 @@ LocalBusy(S, s, enter) ==
                              !.t3 = IF m.t1 # "running" THEN "stopped" ELSE @, !.t1 = "running"]
         f == IF enter THEN Frm("RNR", FALSE, FALSE, m.vr, None, "") ELSE Frm("RR", TRUE, FALSE, m.vr, None, "")
         \* With the LM the frame is an LM-DATA Request to it.
-        lr == LmHand(S.lm[s], <<LmPrim("LM_DATA_request", f)>>)
-    IN  [sys |-> [S EXCEPT !.m[s] = m2, !.ch[Other(s)] = IF LmHere(s) THEN @ \o lr.out ELSE Append(@, f), !.busy[s] = @ \/ enter,
-                           !.lm[s] = IF LmHere(s) THEN lr.lm ELSE @, !.owed[s] = @ \/ (LmHere(s) /\ lr.owed)],
-         viol |-> IF LmHere(s) THEN LmViolOf(lr, s) ELSE NoViol,
+        lr == LmHand(S.lm[s], <<LmPrim("LM_DATA_request", f, DlClient(S, s))>>)
+        S3 == [S EXCEPT !.m[s] = m2, !.ch[Other(s)] = IF LmHere(s) THEN @ \o LmOwnOut(S, s, lr) ELSE Append(@, f), !.busy[s] = @ \/ enter,
+                        !.lm[s] = IF LmHere(s) THEN lr.lm ELSE @, !.owed[s] = @ \/ (LmHere(s) /\ DlClient(S, s) \in lr.owed)]
+    IN  [sys |-> IF LmHere(s) THEN LmSpill(S3, s, lr) ELSE S3,
+         viol |-> IF ~LmHere(s) THEN NoViol ELSE IF LmViolOf(lr, s) # NoViol THEN LmViolOf(lr, s) ELSE LmMdlConfirmed(S.mdl[s], s, lr),
          tid |-> IF enter THEN "pinned:local_busy_enter" ELSE "pinned:local_busy_leave",
          arms |-> IF LmHere(s) THEN LmArmSet(lr) ELSE {}]
 
@@ -1319,46 +1492,51 @@ Quiet(S) ==
     /\ ~SubmitReady(S, "A") /\ ~SubmitReady(S, "B")
     /\ LmQuiet(S)
 
-DropAllowed(f, into) ==
+\* With two links a timer fires only when the other link is quiet too.
+OtherQuiet(L) == IF Link2On THEN Quiet(Sys(3 - L)) ELSE TRUE
+
+DropAllowed(S, f, into) ==
     \/ ~InteriorDropsOnly
-    \/ LET sub == Submitted(Other(into))
+    \/ LET sub == Sub(S, Other(into))
        IN  f.type = "I" /\ f.data # "" /\ Len(sub) > 0 /\ f.data # sub[Len(sub)]
 
 \* The non-fault moves' guards, named so the liveness check can say when a
 \* move is enabled without TLC's ENABLED (see Liveness).
-CanDeliver(s) == viol = NoViol /\ sys.ch[s] # <<>>
-CanPop(s) == viol = NoViol /\ PopChanges(sys, s)
-CanSeize(s) == viol = NoViol /\ Table(s) /\ sys.owed[s] /\ SeizeEvent(sys.m[s]) # ""
-CanFlowOn(s) == viol = NoViol /\ Table(s) /\ s \in FlowAt /\ sys.off[s] /\ Handles(sys.m[s].st, "DL_FLOW_ON_request")
-CanFlowOff(s) ==
-    /\ viol = NoViol /\ Table(s) /\ s \in FlowAt /\ ~sys.off[s]
-    /\ sys.rounds[s] < FlowRounds /\ sys.deliv[s] >= FlowOffAfter
-    /\ Handles(sys.m[s].st, "DL_FLOW_OFF_request")
-CanSubmit(s) == viol = NoViol /\ SubmitReady(sys, s)
-CanRelease(s) == viol = NoViol /\ ReleaseReady(sys, s)
-CanReconnect(s) == viol = NoViol /\ ReconnectReady(sys, s)
-CanAbandon(s) == viol = NoViol /\ AbandonReady(sys, s)
-CanT1(s) == viol = NoViol /\ Quiet(sys) /\ sys.m[s].t1 = "running" /\ Handles(sys.m[s].st, "T1_expiry") /\ ~BusyHoldsT1(sys, s) /\ ~sys.lm[s].susp
+CanDeliver(L, s) == viol = NoViol /\ Sys(L).ch[s] # <<>>
+CanPop(L, s) == viol = NoViol /\ PopChanges(Sys(L), s)
+CanSeize(L, s) == viol = NoViol /\ Table(s) /\ Sys(L).owed[s] /\ SeizeEvent(Sys(L).m[s]) # ""
+CanFlowOn(L, s) == viol = NoViol /\ Table(s) /\ s \in FlowAt /\ Sys(L).off[s] /\ Handles(Sys(L).m[s].st, "DL_FLOW_ON_request")
+CanFlowOff(L, s) ==
+    /\ viol = NoViol /\ Table(s) /\ s \in FlowAt /\ ~Sys(L).off[s]
+    /\ Sys(L).rounds[s] < FlowRounds /\ Sys(L).deliv[s] >= FlowOffAfter
+    /\ Handles(Sys(L).m[s].st, "DL_FLOW_OFF_request")
+CanSubmit(L, s) == viol = NoViol /\ SubmitReady(Sys(L), s)
+CanRelease(L, s) == viol = NoViol /\ ReleaseReady(Sys(L), s)
+CanReconnect(L, s) == viol = NoViol /\ ReconnectReady(Sys(L), s)
+CanAbandon(L, s) == viol = NoViol /\ AbandonReady(Sys(L), s)
+CanT1(L, s) == viol = NoViol /\ Quiet(Sys(L)) /\ OtherQuiet(L) /\ Sys(L).m[s].t1 = "running" /\ Handles(Sys(L).m[s].st, "T1_expiry") /\ ~BusyHoldsT1(Sys(L), s) /\ ~Sys(L).lm[s].susp
 \* T3 (the idle keepalive) fires under the same rule and only while no T1 runs
 \* at either station (the figures stop T3 whenever they start T1, and T3 is
 \* longer than T1, section 6.7.1.3), on a page with a T3 arm.
-CanT3(s) ==
-    /\ viol = NoViol /\ T3Moves /\ Table(s) /\ Quiet(sys)
-    /\ sys.m["A"].t1 # "running" /\ (StubB \/ sys.m["B"].t1 # "running")
-    /\ sys.m[s].t3 = "running" /\ Handles(sys.m[s].st, "T3_expiry") /\ s \in T3At /\ ~sys.lm[s].susp
-CanTm201(s) == viol = NoViol /\ Coupled /\ Table(s) /\ Quiet(sys) /\ sys.mdl[s].tm = "running" /\ ~sys.lm[s].susp
-CanBusyOn(s) == viol = NoViol /\ BusyOnReady(sys, s)
-CanBusyOff(s) == viol = NoViol /\ BusyOffReady(sys, s)
-CanUnitData(s) == viol = NoViol /\ UnitDataReady(sys, s)
-\* The LM and its physical layer (Stepper.LmMoves).
-CanLmRelease(s) == viol = NoViol /\ LmHere(s) /\ sys.lm[s].st = "Seized" /\ sys.lm[s].cur = <<>>
-CanPhGrant(s) == viol = NoViol /\ LmHere(s) /\ sys.lm[s].pha /\ sys.lm[s].busy # 1
-CanPhBusy(s) == viol = NoViol /\ LmHere(s) /\ s \in LmBusyAt /\ sys.lm[s].busy = 0
-CanPhQuiet(s) == viol = NoViol /\ LmHere(s) /\ sys.lm[s].busy = 1
+CanT3(L, s) ==
+    /\ viol = NoViol /\ T3Moves /\ Table(s) /\ Quiet(Sys(L)) /\ OtherQuiet(L)
+    /\ Sys(L).m["A"].t1 # "running" /\ (StubB \/ Sys(L).m["B"].t1 # "running")
+    /\ Sys(L).m[s].t3 = "running" /\ Handles(Sys(L).m[s].st, "T3_expiry") /\ s \in T3At /\ ~Sys(L).lm[s].susp
+CanTm201(L, s) == viol = NoViol /\ Coupled /\ Table(s) /\ Quiet(Sys(L)) /\ OtherQuiet(L) /\ Sys(L).mdl[s].tm = "running" /\ ~Sys(L).lm[s].susp
+CanBusyOn(L, s) == viol = NoViol /\ BusyOnReady(Sys(L), s)
+CanBusyOff(L, s) == viol = NoViol /\ BusyOffReady(Sys(L), s)
+CanUnitData(L, s) == viol = NoViol /\ UnitDataReady(Sys(L), s)
+\* The LM and its physical layer (Stepper.LmMoves); station A's are the first
+\* link's moves, since the one LM is in its record.
+LmAt(L, s) == LmHere(s) /\ (L = 1 \/ s # "A")
+CanLmRelease(L, s) == viol = NoViol /\ LmAt(L, s) /\ Sys(L).lm[s].st = "Seized" /\ Sys(L).lm[s].cur = <<>>
+CanPhGrant(L, s) == viol = NoViol /\ LmAt(L, s) /\ Sys(L).lm[s].pha /\ Sys(L).lm[s].busy # 1
+CanPhBusy(L, s) == viol = NoViol /\ LmAt(L, s) /\ s \in LmBusyAt /\ Sys(L).lm[s].busy = 0
+CanPhQuiet(L, s) == viol = NoViol /\ LmAt(L, s) /\ Sys(L).lm[s].busy = 1
 
 \* The give-up rule: a frame reaching s after its peer gave up was sent at or
 \* after the give-up (T1 only fires with both channels empty), so s heard it.
-Heard(r, s) == [r EXCEPT !.sys.heard[s] = @ \/ (AcceptGiveUp /\ sys.gave[Other(s)] # 0)]
+Heard(L, r, s) == [r EXCEPT !.sys.heard[s] = @ \/ (AcceptGiveUp /\ Sys(L).gave[Other(s)] # 0)]
 
 \* The peer-busy hold (Stepper.HeardBusyAfter): an RNR reaching a table-driven
 \* station raises it; RR, REJ, SREJ and the frames that reset or end the link
@@ -1367,7 +1545,7 @@ HeardBusyAfter(h, t) ==
     IF t = "RNR" THEN TRUE
     ELSE IF t \in {"RR", "REJ", "SREJ", "SABM", "SABME", "UA", "DM", "DISC", "FRMR"} THEN FALSE
     ELSE h
-HeardBusy(r, s, f) == IF Table(s) THEN [r EXCEPT !.sys.hb[s] = HeardBusyAfter(sys.hb[s], f.type)] ELSE r
+HeardBusy(L, r, s, f) == IF Table(s) THEN [r EXCEPT !.sys.hb[s] = HeardBusyAfter(Sys(L).hb[s], f.type)] ELSE r
 
 \* A UI datagram is accounted for once it reaches its peer; the only UI
 \* frames are datagrams.
@@ -1377,7 +1555,7 @@ UiDone(r, s, f) == IF UnitDataAt # {} /\ f.type = "UI" THEN [r EXCEPT !.sys.uid[
 \* Indication, Frame Received, LM-DATA Indication (Note 1); then on to the
 \* Data Link or MDL as before (Stepper.Apply, LmReceive). If the LM fails or
 \* passes nothing up, the step stops there.
-LmRecv(S, s, f) == LmRun(S.lm[s], <<LmPrim("PH_DATA_indication", f)>>)
+LmRecv(S, s, f) == LmRun(S.lm[s], <<LmPrim("PH_DATA_indication", f, 0)>>)
 LmRecvStop(r, s, f) ==
     IF LmViolOf(r, s) # NoViol THEN LmViolOf(r, s)
     ELSE IF ~r.rx THEN Viol("MachineError", s, "Link Multiplexer at station " \o s \o " passed the received " \o FrameText(f) \o " to nobody")
@@ -1390,34 +1568,34 @@ WithLmRecv(S, s, f, Body(_)) ==
          IN  IF stop # NoViol THEN [sys |-> S2, viol |-> stop, tid |-> LmTid(r), arms |-> LmArmSet(r)]
              ELSE LET b == Body(S2) IN [b EXCEPT !.arms = @ \cup LmArmSet(r)]
 
-Deliver(s) ==
-    /\ CanDeliver(s)
-    /\ LET f == Head(sys.ch[s])
-           Body(S) == UiDone(HeardBusy(Heard(Receive(S, s, f, Tail(S.ch[s]), S.budget), s), s, f), s, f)
-       IN  Take(WithLmRecv(sys, s, f, Body), "deliver", s, f)
+Deliver(L, s) ==
+    /\ CanDeliver(L, s)
+    /\ LET f == Head(Sys(L).ch[s])
+           Body(S) == UiDone(HeardBusy(L, Heard(L, Receive(S, s, f, Tail(S.ch[s]), S.budget), s), s, f), s, f)
+       IN  Take(L, WithLmRecv(Sys(L), s, f, Body), "deliver", s, f)
 
-Drop(s) ==
+Drop(L, s) ==
     /\ viol = NoViol
-    /\ sys.ch[s] # <<>> /\ sys.budget > 0 /\ "drop" \in Faults
-    /\ DropAllowed(Head(sys.ch[s]), s)
+    /\ Sys(L).ch[s] # <<>> /\ Sys(L).budget > 0 /\ "drop" \in Faults
+    /\ DropAllowed(Sys(L), Head(Sys(L).ch[s]), s)
     \* The give-up rule counts every drop as a loss for both stations; a
     \* dropped UI datagram is accounted for (honestly lost).
-    /\ TakeChannel([sys EXCEPT !.ch[s] = Tail(@), !.budget = @ - 1,
+    /\ TakeChannel(L, [Sys(L) EXCEPT !.ch[s] = Tail(@), !.budget = @ - 1,
                                !.loss = IF AcceptGiveUp THEN [x \in Stations |-> @[x] + 1] ELSE @,
-                               !.uid[Other(s)] = @ \/ (UnitDataAt # {} /\ Head(sys.ch[s]).type = "UI")], "drop", s, Head(sys.ch[s]))
+                               !.uid[Other(s)] = @ \/ (UnitDataAt # {} /\ Head(Sys(L).ch[s]).type = "UI")], "drop", s, Head(Sys(L).ch[s]))
 
-Dup(s) ==
+Dup(L, s) ==
     /\ viol = NoViol
-    /\ sys.ch[s] # <<>> /\ sys.budget > 0 /\ "dup" \in Faults
-    /\ LET f == Head(sys.ch[s])
-           Body(S) == UiDone(HeardBusy(Heard(Receive(S, s, f, S.ch[s], S.budget - 1), s), s, f), s, f)
-       IN  Take(WithLmRecv(sys, s, f, Body), "duplicate", s, f)
+    /\ Sys(L).ch[s] # <<>> /\ Sys(L).budget > 0 /\ "dup" \in Faults
+    /\ LET f == Head(Sys(L).ch[s])
+           Body(S) == UiDone(HeardBusy(L, Heard(L, Receive(S, s, f, S.ch[s], S.budget - 1), s), s, f), s, f)
+       IN  Take(L, WithLmRecv(Sys(L), s, f, Body), "duplicate", s, f)
 
-Reorder(s) ==
+Reorder(L, s) ==
     /\ viol = NoViol
-    /\ Len(sys.ch[s]) >= 2 /\ sys.budget > 0 /\ "reorder" \in Faults
-    /\ LET q == sys.ch[s]
-       IN  TakeChannel([sys EXCEPT !.ch[s] = <<q[2], q[1]>> \o SubSeq(q, 3, Len(q)), !.budget = @ - 1], "reorder", s, q[1])
+    /\ Len(Sys(L).ch[s]) >= 2 /\ Sys(L).budget > 0 /\ "reorder" \in Faults
+    /\ LET q == Sys(L).ch[s]
+       IN  TakeChannel(L, [Sys(L) EXCEPT !.ch[s] = <<q[2], q[1]>> \o SubSeq(q, 3, Len(q)), !.budget = @ - 1], "reorder", s, q[1])
 
 \* Frame errors (FrameErrors, Stepper.CorruptApplies): a channel fault that
 \* delivers the head frame corrupted. A control field error can hit any frame;
@@ -1445,118 +1623,118 @@ CorruptInput(m, f, s, form) ==
 \* The give-up rule counts a corrupted frame as a loss, as a drop.
 CountLoss(r) == IF AcceptGiveUp THEN [r EXCEPT !.sys.loss = [x \in Stations |-> @[x] + 1]] ELSE r
 
-Corrupt(s, form) ==
+Corrupt(L, s, form) ==
     /\ viol = NoViol
     /\ Table(s) /\ form \in FrameErrors
-    /\ sys.ch[s] # <<>> /\ sys.budget > 0
-    /\ CorruptApplies(form, Head(sys.ch[s]), sys.m[s])
-    /\ LET f == Head(sys.ch[s])
-           Body(S) == UiDone(Heard(CountLoss(Inject(S, s, CorruptInput(S.m[s], f, s, form), Tail(S.ch[s]), S.budget - 1, FALSE)), s), s, f)
-       IN  Take(WithLmRecv(sys, s, f, Body), "corrupt-" \o form, s, f)
+    /\ Sys(L).ch[s] # <<>> /\ Sys(L).budget > 0
+    /\ CorruptApplies(form, Head(Sys(L).ch[s]), Sys(L).m[s])
+    /\ LET f == Head(Sys(L).ch[s])
+           Body(S) == UiDone(Heard(L, CountLoss(Inject(S, s, CorruptInput(S.m[s], f, s, form), Tail(S.ch[s]), S.budget - 1, FALSE)), s), s, f)
+       IN  Take(L, WithLmRecv(Sys(L), s, f, Body), "corrupt-" \o form, s, f)
 
 \* A pop is the only move that sends I frames: one sent while the peer-busy
 \* hold is up is a violation (PeerBusyHold).
-Pop(s) ==
-    /\ CanPop(s)
-    /\ LET r == Inject(sys, s, Event("I_frame_pops_off_queue"), sys.ch[s], sys.budget, FALSE)
+Pop(L, s) ==
+    /\ CanPop(L, s)
+    /\ LET r == Inject(Sys(L), s, Event("I_frame_pops_off_queue"), Sys(L).ch[s], Sys(L).budget, FALSE)
            out == r.sys.ch[Other(s)]
-           sentI == \E i \in (Len(sys.ch[Other(s)]) + 1)..Len(out) : out[i].type = "I"
-       IN  Take(IF r.viol = NoViol /\ "PeerBusyHold" \in StepChecks /\ sys.hb[s] /\ sentI
+           sentI == \E i \in (Len(Sys(L).ch[Other(s)]) + 1)..Len(out) : out[i].type = "I"
+       IN  Take(L, IF r.viol = NoViol /\ "PeerBusyHold" \in StepChecks /\ Sys(L).hb[s] /\ sentI
                 THEN [r EXCEPT !.viol = Viol("PeerBusyHold", s, "station " \o s \o " sent an I frame although its peer's RNR has not been cleared")]
                 ELSE r, "pop", s, NoFrm)
 
-Seize(s) ==
-    /\ CanSeize(s)
-    /\ Take(Inject(sys, s, Event(SeizeEvent(sys.m[s])), sys.ch[s], sys.budget, TRUE), "seize-confirm", s, NoFrm)
+Seize(L, s) ==
+    /\ CanSeize(L, s)
+    /\ Take(L, Inject(Sys(L), s, Event(SeizeEvent(Sys(L).m[s])), Sys(L).ch[s], Sys(L).budget, TRUE), "seize-confirm", s, NoFrm)
 
 \* The LM, Seized with its Current Queue empty, takes Current Queue Empty.
-LmRelease(s) ==
-    /\ CanLmRelease(s)
-    /\ Take(LmMoveR(sys, s, LmPrim("current_queue_empty", NoFrm), sys.lm[s]), "lm-release", s, NoFrm)
+LmRelease(L, s) ==
+    /\ CanLmRelease(L, s)
+    /\ Take(L, LmMoveR(Sys(L), s, LmPrim("current_queue_empty", NoFrm, 0), Sys(L).lm[s]), "lm-release", s, NoFrm)
 
 \* The physical layer answers the PH-SEIZE Request (LmPhy "move").
-PhGrant(s) ==
-    /\ CanPhGrant(s)
-    /\ Take(LmMoveR(sys, s, LmPrim("PH_SEIZE_confirm", NoFrm), [sys.lm[s] EXCEPT !.pha = FALSE, !.phh = TRUE]), "ph-grant", s, NoFrm)
+PhGrant(L, s) ==
+    /\ CanPhGrant(L, s)
+    /\ Take(L, LmMoveR(Sys(L), s, LmPrim("PH_SEIZE_confirm", NoFrm, 0), [Sys(L).lm[s] EXCEPT !.pha = FALSE, !.phh = TRUE]), "ph-grant", s, NoFrm)
 
 \* The physical layer reports the channel busy (LmBusyAt), once, and quiet again.
-PhBusy(s) ==
-    /\ CanPhBusy(s)
-    /\ Take(LmMoveR(sys, s, LmPrim("PH_BUSY_indication", NoFrm), [sys.lm[s] EXCEPT !.busy = 1]), "ph-busy", s, NoFrm)
+PhBusy(L, s) ==
+    /\ CanPhBusy(L, s)
+    /\ Take(L, LmMoveR(Sys(L), s, LmPrim("PH_BUSY_indication", NoFrm, 0), [Sys(L).lm[s] EXCEPT !.busy = 1]), "ph-busy", s, NoFrm)
 
-PhQuiet(s) ==
-    /\ CanPhQuiet(s)
-    /\ Take(LmMoveR(sys, s, LmPrim("PH_QUIET_indication", NoFrm), [sys.lm[s] EXCEPT !.busy = 2]), "ph-quiet", s, NoFrm)
+PhQuiet(L, s) ==
+    /\ CanPhQuiet(L, s)
+    /\ Take(L, LmMoveR(Sys(L), s, LmPrim("PH_QUIET_indication", NoFrm, 0), [Sys(L).lm[s] EXCEPT !.busy = 2]), "ph-quiet", s, NoFrm)
 
-FlowOn(s) ==
-    /\ CanFlowOn(s)
-    /\ Take(Inject(sys, s, Event("DL_FLOW_ON_request"), sys.ch[s], sys.budget, FALSE), "flow-on", s, NoFrm)
+FlowOn(L, s) ==
+    /\ CanFlowOn(L, s)
+    /\ Take(L, Inject(Sys(L), s, Event("DL_FLOW_ON_request"), Sys(L).ch[s], Sys(L).budget, FALSE), "flow-on", s, NoFrm)
 
-FlowOff(s) ==
-    /\ CanFlowOff(s)
-    /\ Take(Inject(sys, s, Event("DL_FLOW_OFF_request"), sys.ch[s], sys.budget, FALSE), "flow-off", s, NoFrm)
+FlowOff(L, s) ==
+    /\ CanFlowOff(L, s)
+    /\ Take(L, Inject(Sys(L), s, Event("DL_FLOW_OFF_request"), Sys(L).ch[s], Sys(L).budget, FALSE), "flow-off", s, NoFrm)
 
 \* Layer 3 submits its next frame (DataAfterConfirm, or DataAfterReconnect,
 \* whose offered count starts after the seed's frames).
-SubmitData(s) ==
-    /\ CanSubmit(s)
-    /\ LET r == Inject(sys, s, [Event(UpperEvent(sys.m[s], "DL_DATA_request")) EXCEPT !.data = Submitted(s)[(IF DataAfterReconnect THEN SeedFrames(s) ELSE 0) + sys.offered[s] + 1]], sys.ch[s], sys.budget, FALSE)
-       IN  Take([r EXCEPT !.sys.offered[s] = @ + 1], "submit", s, NoFrm)
+SubmitData(L, s) ==
+    /\ CanSubmit(L, s)
+    /\ LET r == Inject(Sys(L), s, [Event(UpperEvent(Sys(L).m[s], "DL_DATA_request")) EXCEPT !.data = Sub(Sys(L), s)[(IF DataAfterReconnect THEN SeedFramesL(Sys(L), s) ELSE 0) + Sys(L).offered[s] + 1]], Sys(L).ch[s], Sys(L).budget, FALSE)
+       IN  Take(L, [r EXCEPT !.sys.offered[s] = @ + 1], "submit", s, NoFrm)
 
 \* Layer 3 releases the link (ReleaseAt).
-Release(s) ==
-    /\ CanRelease(s)
-    /\ LET r == InjectAs(sys, s, Event(UpperEvent(sys.m[s], "DL_DISCONNECT_request")), "DL_DISCONNECT_request", sys.ch[s], sys.budget, FALSE)
-       IN  Take([r EXCEPT !.sys.rel[s] = TRUE], "release", s, NoFrm)
+Release(L, s) ==
+    /\ CanRelease(L, s)
+    /\ LET r == InjectAs(Sys(L), s, Event(UpperEvent(Sys(L).m[s], "DL_DISCONNECT_request")), "DL_DISCONNECT_request", Sys(L).ch[s], Sys(L).budget, FALSE)
+       IN  Take(L, [r EXCEPT !.sys.rel[s] = TRUE], "release", s, NoFrm)
 
 \* Layer 3 abandons its connect (AbandonAt).
-Abandon(s) ==
-    /\ CanAbandon(s)
-    /\ LET r == InjectAs(sys, s, Event(UpperEvent(sys.m[s], "DL_DISCONNECT_request")), "DL_DISCONNECT_request", sys.ch[s], sys.budget, FALSE)
-       IN  Take([r EXCEPT !.sys.ab[s] = TRUE], "abandon", s, NoFrm)
+Abandon(L, s) ==
+    /\ CanAbandon(L, s)
+    /\ LET r == InjectAs(Sys(L), s, Event(UpperEvent(Sys(L).m[s], "DL_DISCONNECT_request")), "DL_DISCONNECT_request", Sys(L).ch[s], Sys(L).budget, FALSE)
+       IN  Take(L, [r EXCEPT !.sys.ab[s] = TRUE], "abandon", s, NoFrm)
 
 \* Layer 3 resets the link (ReconnectAt).
-Reconnect(s) ==
-    /\ CanReconnect(s)
-    /\ LET r == Inject(sys, s, Event(UpperEvent(sys.m[s], "DL_CONNECT_request")), sys.ch[s], sys.budget, FALSE)
+Reconnect(L, s) ==
+    /\ CanReconnect(L, s)
+    /\ LET r == Inject(Sys(L), s, Event(UpperEvent(Sys(L).m[s], "DL_CONNECT_request")), Sys(L).ch[s], Sys(L).budget, FALSE)
            \* pend is set after the dispatch, so an arm that answered the
            \* request within the same dispatch would be overwritten and the
            \* request left pending. No current arm does: each sends SABM(E)
            \* or nothing.
-       IN  Take([r EXCEPT !.sys.rcn[s] = TRUE, !.sys.pend[s] = TRUE], "reconnect", s, NoFrm)
+       IN  Take(L, [r EXCEPT !.sys.rcn[s] = TRUE, !.sys.pend[s] = TRUE], "reconnect", s, NoFrm)
 
-T1(s) ==
-    /\ CanT1(s)
-    /\ Take(Inject(sys, s, Event("T1_expiry"), sys.ch[s], sys.budget, FALSE), "T1-expiry", s, NoFrm)
+T1(L, s) ==
+    /\ CanT1(L, s)
+    /\ Take(L, Inject(Sys(L), s, Event("T1_expiry"), Sys(L).ch[s], Sys(L).budget, FALSE), "T1-expiry", s, NoFrm)
 
-T3(s) ==
-    /\ CanT3(s)
-    /\ Take(Inject(sys, s, Event("T3_expiry"), sys.ch[s], sys.budget, FALSE), "T3-expiry", s, NoFrm)
+T3(L, s) ==
+    /\ CanT3(L, s)
+    /\ Take(L, Inject(Sys(L), s, Event("T3_expiry"), Sys(L).ch[s], Sys(L).budget, FALSE), "T3-expiry", s, NoFrm)
 
 \* The local busy condition (BusyAt).
-BusyOn(s) ==
-    /\ CanBusyOn(s)
-    /\ Take(LocalBusy(sys, s, TRUE), "busy-on", s, NoFrm)
+BusyOn(L, s) ==
+    /\ CanBusyOn(L, s)
+    /\ Take(L, LocalBusy(Sys(L), s, TRUE), "busy-on", s, NoFrm)
 
-BusyOff(s) ==
-    /\ CanBusyOff(s)
-    /\ Take(LocalBusy(sys, s, FALSE), "busy-off", s, NoFrm)
+BusyOff(L, s) ==
+    /\ CanBusyOff(L, s)
+    /\ Take(L, LocalBusy(Sys(L), s, FALSE), "busy-off", s, NoFrm)
 
 \* Layer 3 sends its UI datagram (UnitDataAt).
-UnitData(s) ==
-    /\ CanUnitData(s)
-    /\ Take(SendUnitData(sys, s), "unit-data", s, NoFrm)
+UnitData(L, s) ==
+    /\ CanUnitData(L, s)
+    /\ Take(L, SendUnitData(Sys(L), s), "unit-data", s, NoFrm)
 
 \* The harness's injected frame (InjectAt). Like a channel fault it is not a
 \* progress move for the liveness checks.
-InjectMove(s) ==
-    /\ viol = NoViol /\ InjectReady(sys, s)
-    /\ Take(InjectFrame(sys, s), "inject", s, NoFrm)
+InjectMove(L, s) ==
+    /\ viol = NoViol /\ InjectReady(Sys(L), s)
+    /\ Take(L, InjectFrame(Sys(L), s), "inject", s, NoFrm)
 
 \* TM201 expires at a coupled MDL under the quiescent-timeout rule, as T1.
-Tm201(s) ==
-    /\ CanTm201(s)
-    /\ Take(MdlStep(sys, s, MDL!Ev("TM201_expiry"), sys.ch[s], sys.budget), "TM201-expiry", s, NoFrm)
+Tm201(L, s) ==
+    /\ CanTm201(L, s)
+    /\ Take(L, MdlStep(Sys(L), s, MDL!Ev("TM201_expiry"), Sys(L).ch[s], Sys(L).budget), "TM201-expiry", s, NoFrm)
 
 (***************************************************************************)
 (* Quiescence                                                              *)
@@ -1566,29 +1744,33 @@ Tm201(s) ==
 \* acknowledged and everything submitted delivered, nothing owed. A v2.0
 \* stub is at rest once it is connected. With ReleaseAt, at rest means
 \* released: both Disconnected after a layer 3 issued its release.
-PlainQuiescent ==
-    /\ PlainRest(sys)
-    /\ AllDelivered(sys)
+PlainQuiescent(S) ==
+    /\ PlainRest(S)
+    /\ AllDelivered(S)
 
 \* With AcceptGiveUp, a settled honest give-up with everything delivered is at
 \* rest too, and nothing is once a station has given up without justification.
 \* A layer 3 still waiting for the answer to its reconnect is never at rest.
-Quiescent ==
-    /\ ~sys.pend["A"] /\ ~sys.pend["B"]
+QuiescentL(S) ==
+    /\ ~S.pend["A"] /\ ~S.pend["B"]
     \* Nor one whose DL_DISCONNECT_request was consumed and not answered.
-    /\ ~sys.dp["A"] /\ ~sys.dp["B"]
+    /\ ~S.dp["A"] /\ ~S.dp["B"]
     \* With the MDL coupled, both MDLs at rest too (Stepper.MdlRest).
-    /\ \A s \in Stations : ~Table(s) \/ (sys.mdl[s].st = "Ready" /\ sys.mheld[s] = <<>> /\ ~sys.mpend[s])
-    /\ ~sys.cwait
+    /\ \A s \in Stations : ~Table(s) \/ (S.mdl[s].st = "Ready" /\ S.mheld[s] = <<>> /\ ~S.mpend[s])
+    /\ ~S.cwait
     \* With the LM, every LM at rest too (LinkMultiplexer.AtRest).
-    /\ \A s \in Stations : ~LmHere(s) \/ LmAtRest(sys.lm[s])
+    /\ \A s \in Stations : ~LmHere(s) \/ LmAtRest(S.lm[s])
     \* The reset rule: no rest after a reset the injected error does not justify.
-    /\ ~(FrameErrors # {} /\ \E s \in Stations : sys.rs[s] = 2)
-    /\ ReportsMatch(sys)
-    /\ UiAccounted(sys)
-    /\ \/ AcceptGiveUp /\ GiveUpSettled(sys) /\ AllDelivered(sys)
-       \/ /\ ~(AcceptGiveUp /\ (sys.gave["A"] = 2 \/ sys.gave["B"] = 2))
-          /\ PlainQuiescent
+    /\ ~(FrameErrors # {} /\ \E s \in Stations : S.rs[s] = 2)
+    /\ ReportsMatch(S)
+    /\ UiAccounted(S)
+    /\ \/ AcceptGiveUp /\ GiveUpSettled(S) /\ AllDelivered(S)
+       \/ /\ ~(AcceptGiveUp /\ (S.gave["A"] = 2 \/ S.gave["B"] = 2))
+          /\ PlainQuiescent(S)
+
+\* With two links both are at rest (Stepper.IsQuiescent); A's one LM is in
+\* both views.
+Quiescent == \A L \in Links : QuiescentL(Sys(L))
 
 \* A quiescent state stutters, so TLC's deadlock check reports exactly the
 \* explorer's deadlocks: terminal states that are not quiescent.
@@ -1600,18 +1782,22 @@ Rest == viol = NoViol /\ Quiescent /\ UNCHANGED vars
 
 Init == sys = SeedState /\ viol = NoViol /\ last = NoStep
 
-\* The explorer's move order, so that both breadth-first searches meet the
-\* same first violation.
+\* One link's moves in the explorer's move order (Stepper.LinkMoves), so that
+\* both breadth-first searches meet the same first violation.
+LinkNext(L) ==
+    \/ Deliver(L, "A") \/ Drop(L, "A") \/ Dup(L, "A") \/ Reorder(L, "A")
+       \/ Corrupt(L, "A", "control") \/ Corrupt(L, "A", "info") \/ Corrupt(L, "A", "length") \/ Corrupt(L, "A", "n1") \/ Corrupt(L, "A", "iresp")
+       \/ Pop(L, "A") \/ Seize(L, "A") \/ LmRelease(L, "A") \/ PhGrant(L, "A") \/ PhBusy(L, "A") \/ PhQuiet(L, "A") \/ FlowOn(L, "A") \/ FlowOff(L, "A") \/ SubmitData(L, "A") \/ Release(L, "A") \/ Reconnect(L, "A") \/ Abandon(L, "A") \/ BusyOn(L, "A") \/ BusyOff(L, "A") \/ UnitData(L, "A") \/ InjectMove(L, "A")
+    \/ Deliver(L, "B") \/ Drop(L, "B") \/ Dup(L, "B") \/ Reorder(L, "B")
+       \/ Corrupt(L, "B", "control") \/ Corrupt(L, "B", "info") \/ Corrupt(L, "B", "length") \/ Corrupt(L, "B", "n1") \/ Corrupt(L, "B", "iresp")
+       \/ Pop(L, "B") \/ Seize(L, "B") \/ LmRelease(L, "B") \/ PhGrant(L, "B") \/ PhBusy(L, "B") \/ PhQuiet(L, "B") \/ FlowOn(L, "B") \/ FlowOff(L, "B") \/ SubmitData(L, "B") \/ Release(L, "B") \/ Reconnect(L, "B") \/ Abandon(L, "B") \/ BusyOn(L, "B") \/ BusyOff(L, "B") \/ UnitData(L, "B") \/ InjectMove(L, "B")
+    \/ T1(L, "A") \/ T1(L, "B")
+    \/ T3(L, "A") \/ T3(L, "B")
+    \/ Tm201(L, "A") \/ Tm201(L, "B")
+
 Next ==
-    \/ Deliver("A") \/ Drop("A") \/ Dup("A") \/ Reorder("A")
-       \/ Corrupt("A", "control") \/ Corrupt("A", "info") \/ Corrupt("A", "length") \/ Corrupt("A", "n1") \/ Corrupt("A", "iresp")
-       \/ Pop("A") \/ Seize("A") \/ LmRelease("A") \/ PhGrant("A") \/ PhBusy("A") \/ PhQuiet("A") \/ FlowOn("A") \/ FlowOff("A") \/ SubmitData("A") \/ Release("A") \/ Reconnect("A") \/ Abandon("A") \/ BusyOn("A") \/ BusyOff("A") \/ UnitData("A") \/ InjectMove("A")
-    \/ Deliver("B") \/ Drop("B") \/ Dup("B") \/ Reorder("B")
-       \/ Corrupt("B", "control") \/ Corrupt("B", "info") \/ Corrupt("B", "length") \/ Corrupt("B", "n1") \/ Corrupt("B", "iresp")
-       \/ Pop("B") \/ Seize("B") \/ LmRelease("B") \/ PhGrant("B") \/ PhBusy("B") \/ PhQuiet("B") \/ FlowOn("B") \/ FlowOff("B") \/ SubmitData("B") \/ Release("B") \/ Reconnect("B") \/ Abandon("B") \/ BusyOn("B") \/ BusyOff("B") \/ UnitData("B") \/ InjectMove("B")
-    \/ T1("A") \/ T1("B")
-    \/ T3("A") \/ T3("B")
-    \/ Tm201("A") \/ Tm201("B")
+    \/ LinkNext(1)
+    \/ Link2On /\ LinkNext(2)
     \/ Rest
 
 Spec == Init /\ [][Next]_vars
@@ -1625,19 +1811,19 @@ Spec == Init /\ [][Next]_vars
 NoStepViolation == viol = NoViol
 
 \* Both stations are in a state the tables define.
-DefinedState == \A s \in Stations : sys.m[s].st \in KnownStates
+DefinedState == \A L \in Links, s \in Stations : Sys(L).m[s].st \in KnownStates
 
 \* V(s), V(a), V(r) in range; outstanding frames within k; SREJ exceptions
 \* within k (each names a distinct gap in the window).
 SequenceSanity ==
-    \A s \in Stations :
-        LET m == sys.m[s]
+    \A L \in Links, s \in Stations :
+        LET m == Sys(L).m[s]
         IN  /\ m.vs \in 0..(m.mod - 1) /\ m.va \in 0..(m.mod - 1) /\ m.vr \in 0..(m.mod - 1)
             /\ (m.vs - m.va) % m.mod <= m.k
             /\ m.srejx <= m.k
 
 \* A station never sees acknowledged more of its frames than the peer delivered.
-AckCoherence == \A s \in Stations : sys.acked[s] <= sys.deliv[Other(s)]
+AckCoherence == \A L \in Links, s \in Stations : Sys(L).acked[s] <= Sys(L).deliv[Other(s)]
 
 (***************************************************************************)
 (* Bounds                                                                  *)
@@ -1674,11 +1860,12 @@ WithinDepth == TLCGet("level") <= MaxDepth
 ProgressKinds == {"deliver", "pop", "seize-confirm", "flow-on", "flow-off", "submit", "release", "reconnect", "abandon", "busy-on", "busy-off", "unit-data",
                   "lm-release", "ph-grant", "ph-busy", "ph-quiet"}
 
-CanProgress == \E s \in Stations : CanDeliver(s) \/ CanPop(s) \/ CanSeize(s) \/ CanFlowOn(s) \/ CanFlowOff(s) \/ CanSubmit(s) \/ CanRelease(s) \/ CanReconnect(s) \/ CanAbandon(s) \/ CanBusyOn(s) \/ CanBusyOff(s) \/ CanUnitData(s)
-                                   \/ CanLmRelease(s) \/ CanPhGrant(s) \/ CanPhBusy(s) \/ CanPhQuiet(s)
+CanProgress == \E L \in Links, s \in Stations :
+                   CanDeliver(L, s) \/ CanPop(L, s) \/ CanSeize(L, s) \/ CanFlowOn(L, s) \/ CanFlowOff(L, s) \/ CanSubmit(L, s) \/ CanRelease(L, s) \/ CanReconnect(L, s) \/ CanAbandon(L, s) \/ CanBusyOn(L, s) \/ CanBusyOff(L, s) \/ CanUnitData(L, s)
+                   \/ CanLmRelease(L, s) \/ CanPhGrant(L, s) \/ CanPhBusy(L, s) \/ CanPhQuiet(L, s)
 
 \* The timers: T1, and T3 with T3Moves.
-CanProgressOrT1 == CanProgress \/ \E s \in Stations : CanT1(s) \/ CanT3(s) \/ CanTm201(s)
+CanProgressOrT1 == CanProgress \/ \E L \in Links, s \in Stations : CanT1(L, s) \/ CanT3(L, s) \/ CanTm201(L, s)
 TookProgress == last'.move \in ProgressKinds
 TookProgressOrT1 == last'.move \in ProgressKinds \cup {"T1-expiry", "T3-expiry", "TM201-expiry"}
 
@@ -1700,14 +1887,16 @@ TimerFreeLive == (<>[]CanProgress => []<><<TookProgress>>_vars) => []<>Quiescent
 \* conjunct without leaving it. Kept apart from the two above so that rows
 \* without these options check exactly the formula they always did.
 Took(kind, s) == last'.move = kind /\ last'.at = s
+\* The one-shot layer 3 moves are refused with a second link (Stepper.ValidateLink2).
 OneShotFair ==
+    LET L == 1 IN
     \A s \in Stations :
-        /\ (<>[]CanRelease(s) => []<><<Took("release", s)>>_vars)
-        /\ (<>[]CanReconnect(s) => []<><<Took("reconnect", s)>>_vars)
-        /\ (<>[]CanAbandon(s) => []<><<Took("abandon", s)>>_vars)
-        /\ (<>[]CanBusyOff(s) => []<><<Took("busy-off", s)>>_vars)
-        /\ (<>[]CanSubmit(s) => []<><<Took("submit", s)>>_vars)
-        /\ (<>[]CanUnitData(s) => []<><<Took("unit-data", s)>>_vars)
+        /\ (<>[]CanRelease(L, s) => []<><<Took("release", s)>>_vars)
+        /\ (<>[]CanReconnect(L, s) => []<><<Took("reconnect", s)>>_vars)
+        /\ (<>[]CanAbandon(L, s) => []<><<Took("abandon", s)>>_vars)
+        /\ (<>[]CanBusyOff(L, s) => []<><<Took("busy-off", s)>>_vars)
+        /\ (<>[]CanSubmit(L, s) => []<><<Took("submit", s)>>_vars)
+        /\ (<>[]CanUnitData(L, s) => []<><<Took("unit-data", s)>>_vars)
 QuiescenceLiveL3 == ((<>[]CanProgressOrT1 => []<><<TookProgressOrT1>>_vars) /\ OneShotFair) => []<>Quiescent
 TimerFreeLiveL3 == ((<>[]CanProgress => []<><<TookProgress>>_vars) /\ OneShotFair) => []<>Quiescent
 

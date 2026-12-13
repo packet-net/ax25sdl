@@ -440,6 +440,11 @@ public sealed class Tlc
         C("LmBusyAt", Set(lc.BusyAt.Select(ch => ch.ToString())));
         C("LmDlRelease", Bool(lc.DlRelease));
         C("LmChecks", Set(Enum.GetValues<LmChecks>().Where(c => c is not (LmChecks.None or LmChecks.Default) && lc.Checks.HasFlag(c)).Select(c => c.ToString())));
+        C("LmConfirmDl", Bool(lc.Readings.ConfirmToDl));
+        // A second link at station A (packet-net/ax25sdl#158 PR 5).
+        C("Link2On", Bool(lc.Link2 is not null));
+        C("Link2AB", Inv(lc.Link2?.FramesAc ?? 0));
+        C("Link2BA", Inv(lc.Link2?.FramesCa ?? 0));
         if (phase == Phase.Lockstep) C("LockstepKnown", Set(known ?? Array.Empty<string>()));
 
         switch (phase)

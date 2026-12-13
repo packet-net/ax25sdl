@@ -26,7 +26,7 @@ public sealed partial class Stepper
             throw new ArgumentException("the v2.0 stub peer has no link multiplexer: a busy channel only at A", nameof(o));
     }
 
-    /// <summary>Each table-driven station's LM, Idle, the channel free.</summary>
+    /// <summary>Each table-driven station's LM, Idle, the channel free, with its clients: one Data Link (two at A in a two-link row) and the coupled MDL.</summary>
     private SystemState WithLm(SystemState s)
     {
         if (_o.Lm is not { } lc) return s;
@@ -65,8 +65,8 @@ public sealed partial class Stepper
         before?.Invoke(lm);
         foreach (var p in inputs)
         {
-            if (p.Kind == "LM_DATA_request") lm.Fifo.Add(p.Frame!);
-            if (p.Kind == "LM_SEIZE_request") lm.Asked = true;
+            if (p.Kind == "LM_DATA_request") lm.Fifo[p.Client].Add(p.Frame!);
+            if (p.Kind == "LM_SEIZE_request") lm.Asked |= 1 << p.Client;
         }
         var run = lm.Run(inputs);
         Violation? v = run.Error is { } err
@@ -78,20 +78,51 @@ public sealed partial class Stepper
     private static List<string> LmArmsOf(LmRunResult run) => run.Arms.Select(a => LmArmPrefix + a).ToList();
 
     private static string LmEffect(LmRunResult run) =>
-        "lm " + string.Join(", ", run.Arms) + (run.Owed ? "; LM-SEIZE Confirm to the Data Link" : "");
+        "lm " + string.Join(", ", run.Arms) + (run.Owed != 0 ? "; LM-SEIZE Confirm to " + string.Join(", ",
+            Enumerable.Range(1, LinkMultiplexer.Clients - 1).Where(run.OwedTo).Select(ClientName)) : "");
+
+    private static string ClientName(int c) => c switch
+    {
+        LinkMultiplexer.Dl1 => "the Data Link",
+        LinkMultiplexer.Dl2 => "the second link's Data Link",
+        _ => "the MDL",
+    };
+
+    /// <summary>The LM client the station's Data Link is in this view: station A's is its link's (<see cref="SystemState.LmLink"/>), any other station has one.</summary>
+    private static int DlClient(SystemState s, Station st) => st == Station.A ? s.LmLink : LinkMultiplexer.Dl1;
+
+    /// <summary>The frames of an LM run that go on this link's channel out of the station: its Data Link's and its MDL's, in order.</summary>
+    private static IEnumerable<Frame> OwnOut(SystemState s, Station st, LmRunResult run) =>
+        run.Out.Where(o => o.Client == DlClient(s, st) || o.Client == LinkMultiplexer.Mdl).Select(o => o.Frame);
+
+    /// <summary>
+    /// Station A of a two-link row: what an LM run gave the other link's Data
+    /// Link (its frames, a confirm) goes into the spill, which
+    /// <see cref="Compose"/> hands to that link after the step.
+    /// </summary>
+    private static SystemState WithSpill(SystemState next, Station st, LmRunResult run)
+    {
+        if (st != Station.A) return next;
+        var other = next.LmLink == LinkMultiplexer.Dl1 ? LinkMultiplexer.Dl2 : LinkMultiplexer.Dl1;
+        var frames = run.Out.Where(o => o.Client == other).Select(o => o.Frame).ToList();
+        var owed = run.OwedTo(other);
+        if (frames.Count == 0 && !owed) return next;
+        return next with { SpillFrames = next.SpillFrames.Concat(frames).ToList(), SpillOwed = next.SpillOwed || owed };
+    }
 
     /// <summary>One move of the station's LM or physical layer: <paramref name="input"/> to the LM, after <paramref name="before"/>.</summary>
-    private static StepOutcome LmMove(SystemState s, Station st, LmPrim input, Action<LinkMultiplexer> before, string action, int number)
+    private StepOutcome LmMove(SystemState s, Station st, LmPrim input, Action<LinkMultiplexer> before, string action, int number)
     {
         var (lm, run, v) = LmRun(s.Lm(st)!, st, new[] { input }, before);
+        v ??= MdlConfirmed(s.Mdl(st), st, run);
         var outgoing = new List<Frame>(s.Outgoing(st));
-        outgoing.AddRange(run.Out);
-        var owed = s.SeizeOwed(st) || run.Owed;
-        var next = st == Station.A
+        outgoing.AddRange(OwnOut(s, st, run));
+        var owed = s.SeizeOwed(st) || run.OwedTo(DlClient(s, st));
+        var next = WithSpill(st == Station.A
             ? s with { LmA = lm, ToB = outgoing, SeizeOwedA = owed }
-            : s with { LmB = lm, ToA = outgoing, SeizeOwedB = owed };
+            : s with { LmB = lm, ToA = outgoing, SeizeOwedB = owed }, st, run);
         var effects = new List<string> { LmEffect(run) };
-        effects.AddRange(run.Out.Select(f => "frame " + f.Render()));
+        effects.AddRange(run.Out.Select(o => "frame " + o.Frame.Render() + (o.Client == DlClient(s, st) || o.Client == LinkMultiplexer.Mdl ? "" : " (the other link)")));
         var record = new StepRecord(number, st.ToString(), action, run.Arms.Count == 0 ? null : LmArmPrefix + run.Arms[0], effects,
             SummaryOf(next, Station.A), SummaryOf(next, Station.B))
         {
