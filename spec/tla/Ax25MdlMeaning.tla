@@ -25,6 +25,7 @@ CONSTANTS
     ResponseEchoesP,  \* ax25spec#129: the XID response carries F = the command's P
     AbsentDefaults,   \* ax25spec#158, 6.3.2: an absent COP or OF field selects the default
     ReceiveDefaultIsTransmit, \* ax25spec#130: "Set Receive p to Default" sets the transmit value
+    RejectOrdered,    \* ax25spec#157, 1998 ordering: an offer of selective reject-reject admits selective reject
     NM201             \* the retry limit
 
 \* What "Set Version 2.0 Defaults" sets (MdlViews.Defaults20).
@@ -81,7 +82,8 @@ AtomValue(c, e, a) ==
       [] a = "full_duplex_acceptable" -> c.m.caps[a] /\ e.f.cop = "full"
       [] a = "modulo_128_acceptable" -> c.m.caps[a] /\ e.f.of.m
       [] a = "SREJ_or_REJ_acceptable" -> c.m.caps[a] /\ e.f.of.sr
-      [] a = "SREJ_acceptable" -> c.m.caps[a] /\ e.f.of.s
+      \* ax25sdl#165, ax25spec#157 pinned: an offer of the higher mode admits the lower.
+      [] a = "SREJ_acceptable" -> c.m.caps[a] /\ (e.f.of.s \/ (RejectOrdered /\ e.f.of.sr))
       [] OTHER -> c.m.caps[a]
 
 (***************************************************************************)
@@ -153,9 +155,11 @@ Processing(c, e, verb) ==
             IF c.copOffer = "" THEN Fail(c, "'" \o verb \o "' before Set Full or Half Duplex")
             ELSE [c EXCEPT !.out.cop = c.copOffer]
       [] verb = "Add Receive COP Parameter field to XID Response" -> [c EXCEPT !.out.cop = c.m.v.dup]
+      \* One reject mode, the highest the station can do (4.3.3.7's two-bit code; ax25sdl#165).
       [] verb = "Select Required Functions" ->
-            [c EXCEPT !.offer = [p |-> TRUE, m |-> c.m.caps["modulo_128_acceptable"], sr |-> c.m.caps["SREJ_or_REJ_acceptable"], s |-> c.m.caps["SREJ_acceptable"]],
-                      !.hasOffer = TRUE]
+            LET sr == c.m.caps["SREJ_or_REJ_acceptable"]
+            IN  [c EXCEPT !.offer = [p |-> TRUE, m |-> c.m.caps["modulo_128_acceptable"], sr |-> sr, s |-> ~sr /\ c.m.caps["SREJ_acceptable"]],
+                          !.hasOffer = TRUE]
       [] verb = "Add Receive OF Parameter field to XID Command" ->
             IF ~c.hasOffer THEN Fail(c, "'" \o verb \o "' before Select Required Functions")
             ELSE [c EXCEPT !.out.of = c.offer]

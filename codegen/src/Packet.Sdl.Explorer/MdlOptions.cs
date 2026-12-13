@@ -27,8 +27,10 @@ public enum MdlChecks
     ModulusFixed = 128,
     /// <summary>Coupled to the Data Link (property 6, informational): from the MDL-NEGOTIATE Confirm (the initiator) or the XID response (the responder) until the link ends, the Data Link runs the modulus, reject mode, k and N2 that exchange left it with. Off by default.</summary>
     SettingsFixed = 256,
+    /// <summary>6.3.2's "lesser of" (ax25sdl#165): when an initiator reports MDL-NEGOTIATE Confirm, each field it asked about (Classes of Procedures, Optional Functions) settled on the best both stations can do: full duplex only if both can, modulo 128 only if both can, and the highest reject mode both can do. The MDL pair only.</summary>
+    LesserOf = 512,
 
-    Default = Agreement | Termination | XidLost | NoMdlError | KeepUnasked | Deadlock,
+    Default = Agreement | Termination | XidLost | NoMdlError | KeepUnasked | Deadlock | LesserOf,
 
     /// <summary>The checks of a coupled row unless it says otherwise (<see cref="MdlCoupling"/>): the MDL pair's, less Deadlock (the Data Link's deadlock check covers the coupled system), with property 5.</summary>
     CoupledDefault = Agreement | Termination | XidLost | NoMdlError | KeepUnasked | ModulusFixed,
@@ -145,6 +147,7 @@ public sealed record MdlOptions
         if (!r.BindEvident) sb.Append(", #131 as drawn");
         if (r.AbsentDefaults) sb.Append(", absent field = default");
         if (!r.ReceiveDefaultIsTransmit) sb.Append(", #130 as drawn");
+        if (!r.RejectOrdered) sb.Append(", #157 as drawn");
         if (LowLimitAt.Length > 0) sb.Append(CultureInfo.InvariantCulture, $", low limit at {LowLimitAt}");
         if (UndrawnIgnore) sb.Append(", undrawn ignored");
         if (OctetSwap) sb.Append(", octet order differs");

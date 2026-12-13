@@ -23,6 +23,7 @@ CONSTANTS
     BindEvident,      \* ax25spec#131 pinned: the 15 unbound call names bind to the evident subroutine
     AbsentDefaults,   \* ax25spec#158, 6.3.2: an absent COP or OF field selects the default
     ReceiveDefaultIsTransmit, \* ax25spec#130 pinned: "Set Receive p to Default" sets the transmit value
+    RejectOrdered,    \* ax25spec#157 pinned (1998 ordering): an offer of selective reject-reject admits selective reject
     LowLimitAt,       \* stations that state N1, k, N2 and T1 limits below the default
     UndrawnIgnore,    \* ax25spec#133: an undrawn input is ignored instead of reported
     OctetSwap,        \* ax25spec#213: the two ends use different octet orders for the bit-field parameters
@@ -76,7 +77,10 @@ ErrorPrims == {"MDL_ERROR_indicate_A", "MDL_ERROR_indicate_B", "MDL_ERROR_indica
 (***************************************************************************)
 
 Dom(trues, falses, a) == (IF a \in trues THEN {TRUE} ELSE {}) \cup (IF a \in falses THEN {FALSE} ELSE {})
-CapSet(trues, falses) == {f \in [CapAtoms -> BOOLEAN] : \A a \in CapAtoms : f[a] \in Dom(trues, falses, a)}
+\* Under ax25spec#157's ordering a station that can do selective
+\* reject-reject can do selective reject; other capabilities are not seeded.
+CapSet(trues, falses) == {f \in [CapAtoms -> BOOLEAN] : (\A a \in CapAtoms : f[a] \in Dom(trues, falses, a))
+                                                       /\ (RejectOrdered /\ f["SREJ_or_REJ_acceptable"] => f["SREJ_acceptable"])}
 
 CurrentViews == IF Current = "v20" THEN V20 ELSE V22
 
@@ -89,7 +93,9 @@ Seed(capsA, capsB) ==
      inj |-> [s \in Stations |-> FALSE],
      tries |-> [s \in Stations |-> 0],
      exp |-> [s \in Stations |-> 0],
-     pend |-> [s \in Stations |-> FALSE]]
+     pend |-> [s \in Stations |-> FALSE],
+     \* The harness's copy of the capabilities (a meaning keeps its own as it likes).
+     caps |-> [s \in Stations |-> IF s = "A" THEN capsA ELSE capsB]]
 
 (***************************************************************************)
 (* Inputs                                                                  *)
@@ -144,6 +150,17 @@ Unasked(f, b, a) ==
       [] f.t1 = 0 /\ (a.txt1 # b.txt1 \/ a.rxt1 # b.rxt1) -> "T1"
       [] OTHER -> ""
 
+\* 6.3.2's "lesser of" at the initiator's Confirm (MdlExplorer.NotLesser): each
+\* field the initiator (caps a) asked about settled on the best both stations
+\* can do; "" when it did.
+NotLesser(a, b, v) ==
+    LET both(x) == a[x] /\ b[x]
+        best == IF both("SREJ_or_REJ_acceptable") THEN "srej/rej" ELSE IF both("SREJ_acceptable") THEN "srej" ELSE "implicit"
+    IN  CASE a["COP_negotiation_requested"] /\ v.dup # (IF both("full_duplex_acceptable") THEN "full" ELSE "half") -> "the duplex is not the lesser of the two stations' capabilities"
+          [] a["OF_negotiation_requested"] /\ v.mod # (IF both("modulo_128_acceptable") THEN 128 ELSE 8) -> "the modulus is not the lesser of the two stations' capabilities"
+          [] a["OF_negotiation_requested"] /\ v.rej # best -> "the reject mode is not the best both stations can do"
+          [] OTHER -> ""
+
 R(S, v, tid, arms, moved) == [sys |-> S, viol |-> v, tid |-> tid, arms |-> arms, moved |-> moved]
 
 \* One transition's checks, in order; the first that fires is the step's violation.
@@ -157,6 +174,7 @@ Check(S, s, e, before, fx, tries, exp, refused) ==
           [] "Termination" \in Checks /\ exp > NM201 + 1 -> Viol("Termination", s, ToString(exp) \o " TM201 expiries in one Negotiating episode")
           [] "Agreement" \in Checks /\ \E p \in refused : Tx(m.v, p) # DefaultValue -> Viol("Agreement", s, "a refused parameter is not at its default")
           [] "Agreement" \in Checks /\ Confirms(fx) /\ dis # "" -> Viol("Agreement", s, "MDL-NEGOTIATE Confirm, but " \o dis)
+          [] "LesserOf" \in Checks /\ Confirms(fx) /\ NotLesser(S.caps[s], S.caps[Other(s)], m.v) # "" -> Viol("LesserOf", s, "MDL-NEGOTIATE Confirm, but " \o NotLesser(S.caps[s], S.caps[Other(s)], m.v))
           [] "KeepUnasked" \in Checks /\ un # "" -> Viol("KeepUnasked", s, un \o " changed on " \o e.ev)
           [] "ThirdRejectMode" \in Checks /\ m.v.rej = "srej/rej" /\ before.rej # "srej/rej" -> Viol("ThirdRejectMode", s, "selective reject-reject selected")
           [] OTHER -> NoViol

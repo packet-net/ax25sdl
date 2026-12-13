@@ -62,6 +62,27 @@ public class MdlMachineTests
     }
 
     [Fact]
+    public void The_reject_mode_is_offered_as_one_ordered_selection()
+    {
+        // ax25sdl#165: A can do both modes and offers only its highest; B can do selective reject only.
+        foreach (var ordered in new[] { true, false })
+        {
+            var caps = ManagementDataLinkMachine.CapabilityAtoms.ToDictionary(x => x, ManagementDataLinkMachine.DefaultCapability);
+            caps["SREJ_or_REJ_acceptable"] = true;
+            var readings = MdlReadings.Pinned with { RejectOrdered = ordered };
+            var a = new ManagementDataLinkMachine(Tables.Value, MdlValues.OwnA, caps, MdlViews.Version22, 1, readings);
+            var b = New("B", readings);
+            var command = a.Dispatch(new MdlInput("MDL_NEGOTIATE_request")).Effects.OfType<XidFrameEffect>().Single().Frame;
+            command.Fields.Of.Should().Be(new OfField(true, true, true, false), "4.3.3.7 encodes one reject mode");
+            var response = b.Dispatch(MdlInput.FromFrame(command)).Effects.OfType<XidFrameEffect>().Single().Frame;
+            a.Dispatch(MdlInput.FromFrame(response));
+            var expected = ordered ? "srej" : "implicit";
+            b.Views.Reject.Should().Be(expected, ordered ? "the 1998 ordering: an offer of selective reject-reject admits selective reject" : "as drawn, B reads the selective reject bit alone");
+            a.Views.Reject.Should().Be(expected);
+        }
+    }
+
+    [Fact]
     public void As_drawn_the_first_call_binds_to_nothing()
     {
         var a = New("A", MdlReadings.Pinned with { BindEvident = false });

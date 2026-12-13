@@ -378,15 +378,42 @@ jobs:
   #     layer that always grants at once; the explorer's verdict and station
   #     must equal the row's with the stub, except the rows Scenarios.cs lists
   #     with their reason, and TLC must agree with the explorer (TlaCheck
-  #     --lm-equiv; docs/tla.md), then the one-link LM rows with an idle second
-  #     client (--lm2-equiv, PR 5). Like the MDL idle job, not on pull requests:
-  #     on pushes to main and on demand (gh workflow run ci.yml --ref BRANCH). ───
+  #     --lm-equiv; docs/tla.md). With it, the larger two-link rows (--heavy)
+  #     and the one-link LM rows with an idle second client (--lm2-equiv, PR 5).
+  #     One job took 155 of its 180 minutes, so each part is a job of its own
+  #     and --lm-equiv is split four ways by row (--shard K/4, about 25 to 35
+  #     minutes each on a 24-core runner). Like the MDL idle job, not on pull
+  #     requests: on pushes to main and on demand (gh workflow run ci.yml --ref
+  #     BRANCH). ───
   semantic-tla-lm-equiv:
-    name: semantic validation - TLA+ LM equivalence
+    name: semantic validation - TLA+ LM ${{ matrix.part }}
     if: github.event_name != 'pull_request'
     runs-on: [self-hosted, Linux, X64]
     needs: csharp
-    timeout-minutes: 180
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: equivalence, shard 1 of 4
+            args: --lm-equiv --shard 0/4
+          - part: equivalence, shard 2 of 4
+            args: --lm-equiv --shard 1/4
+          - part: equivalence, shard 3 of 4
+            args: --lm-equiv --shard 2/4
+          - part: equivalence, shard 4 of 4
+            args: --lm-equiv --shard 3/4
+          # PR 5 of packet-net/ax25sdl#158: the larger two-link rows
+          # (Scenarios.HeavyRows), which the pull request cross-check leaves
+          # out, explorer against TLC.
+          - part: heavy rows
+            args: --heavy
+          # PR 5: with one client active, every one-link LM row on the
+          # connected seed again with a second link at A that has nothing to
+          # send; each must meet its own verdict, station, length and state
+          # count unchanged.
+          - part: idle second client
+            args: --lm2-equiv
     steps:
       - uses: actions/checkout@v6
         with:
@@ -415,34 +442,17 @@ jobs:
             exit 1
           fi
           echo "TLA2TOOLS_JAR=$jar" >> "$GITHUB_ENV"
-      - name: the calibration rows with the Link Multiplexer
+      - name: the calibration rows, ${{ matrix.part }}
+        env:
+          PART_ARGS: ${{ matrix.args }}
         run: |
           set -euo pipefail
           cores=$(nproc)
           parallel=$(( cores >= 8 ? 4 : 2 ))
+          # PART_ARGS is one of the fixed option lists above; split on spaces.
+          # shellcheck disable=SC2086
           dotnet run --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 2g \
-            --work "$RUNNER_TEMP/tlacheck-lm" --lm-equiv
-      # PR 5 of packet-net/ax25sdl#158: the larger two-link rows
-      # (Scenarios.HeavyRows), which the pull request cross-check leaves out,
-      # explorer against TLC.
-      - name: the heavy calibration rows
-        run: |
-          set -euo pipefail
-          cores=$(nproc)
-          parallel=$(( cores >= 8 ? 4 : 2 ))
-          dotnet run --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 2g \
-            --work "$RUNNER_TEMP/tlacheck-heavy" --heavy
-      # PR 5: with one client active, every one-link LM row on the connected
-      # seed again with a second link at A that has nothing to send; each must
-      # meet its own verdict, station, length and state count unchanged
-      # (TlaCheck --lm2-equiv).
-      - name: the one-link LM rows with an idle second client
-        run: |
-          set -euo pipefail
-          cores=$(nproc)
-          parallel=$(( cores >= 8 ? 4 : 2 ))
-          dotnet run --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 2g \
-            --work "$RUNNER_TEMP/tlacheck-lm2" --lm2-equiv
+            --work "$RUNNER_TEMP/tlacheck-lm" $PART_ARGS
 
   rust-drift:
     name: codegen drift — Rust + cargo build/test/fmt

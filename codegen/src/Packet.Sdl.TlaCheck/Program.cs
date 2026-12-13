@@ -126,6 +126,18 @@ its expectation fails, even where the two tools agree.
                     with --lockstep, look past each difference found and run
                     the row again, up to N runs, to find the next distinct
                     difference (default 1: the first difference only)
+  --lockstep-known-timeouts LIST
+                    with --lockstep, a comma list of rows whose TLC timeout is
+                    known (docs/tla-independent/differences.md): reported, not
+                    counted as a failure
+  --lockstep-differences-pass
+                    with --lockstep, exit 0 when the meanings differ, so long
+                    as no row failed to run (an error, or a timeout not listed
+                    by --lockstep-known-timeouts); for the informational job
+  --shard K/N       calibration runs (not a grid): only the selected rows whose
+                    position in the selection is K modulo N (K from 0), so a
+                    long run can be split over parallel jobs; the accounting
+                    check (unfired.txt) needs the whole suite and is skipped
   --coverage-only   grid runs: run only the Coverage phase of each selected
                     cell (no explorer, no Safety, Deadlock or liveness
                     phases), for cells whose coverage was cut; with --results
@@ -163,6 +175,7 @@ exit code: 0 every row agrees and meets its expectation (and the accounting
 holds), 1 some row disagrees, misses its expectation, a run failed, or the
 accounting does not hold; with --lockstep,
 0 the two meanings never differed on any row, 1 they did or a run failed
+(with --lockstep-differences-pass, 1 only when a run failed)
 """;
 var usage = usageText.Replace("{GRIDHELP}", GridOptions.Help(), StringComparison.Ordinal);
 
@@ -195,6 +208,9 @@ var mdlIdle = false;
 var lmEquiv = false;
 var lm2Equiv = false;
 var heavy = false;
+var knownTimeouts = new HashSet<string>(StringComparer.Ordinal);
+var differencesPass = false;
+(int K, int N)? shard = null;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -230,6 +246,19 @@ for (var i = 0; i < args.Length; i++)
         case "--mdl-meaning": mdlMeaningArg = Next(); break;
         case "--lockstep": lockstep = true; break;
         case "--lockstep-iterate": iterate = int.Parse(Next(), CultureInfo.InvariantCulture); break;
+        case "--lockstep-known-timeouts": knownTimeouts.UnionWith(Next().Split(',', StringSplitOptions.RemoveEmptyEntries)); break;
+        case "--lockstep-differences-pass": differencesPass = true; break;
+        case "--shard":
+        {
+            var parts = Next().Split('/');
+            if (parts.Length != 2 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var k) || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1 || k >= n)
+            {
+                Console.Error.WriteLine("--shard K/N: 0 <= K < N");
+                return 1;
+            }
+            shard = (k, n);
+            break;
+        }
         case "--coverage-only": coverageOnly = true; break;
         case "--merge-coverage": mergeCoverage = [Next(), Next(), Next()]; break;
         case "--progress": progress = true; break;
@@ -419,6 +448,16 @@ if (mdlOnly && (gridMode || (lockstep && !mdlLockstep) || coverageOnly))
     Console.Error.WriteLine("--mdl runs the MDL calibration rows: not with a grid, --lockstep (unless with --mdl-meaning) or --coverage-only");
     return 1;
 }
+if (shard is not null && (gridMode || coverageOnly))
+{
+    Console.Error.WriteLine("--shard splits the calibration rows: not with a grid (use --grid-cells %N=R) or --coverage-only");
+    return 1;
+}
+if ((knownTimeouts.Count > 0 || differencesPass) && !lockstep)
+{
+    Console.Error.WriteLine("--lockstep-known-timeouts and --lockstep-differences-pass need --lockstep");
+    return 1;
+}
 if (heavy && (mdlOnly || mdlIdle || lmEquiv || lm2Equiv || gridMode || lockstep || coverageOnly || only is not null))
 {
     Console.Error.WriteLine("--heavy runs the heavy calibration rows: not with --only, --mdl, --mdl-idle, --lm-equiv, --lm2-equiv, a grid, --lockstep or --coverage-only");
@@ -458,13 +497,15 @@ if (lm2Equiv)
     scenarios = scenarios.Where(s => s.Options.Lm is { Link2: null } && s.Options.Mdl is null && s.Options.Seed == SeedKind.Connected)
         .Select(s => s with { Options = s.Options with { Lm = s.Options.Lm! with { Link2 = new Link2Options(0, 0) } } })
         .ToList();
+// One shard of the rows selected (--shard K/N), by position.
+if (shard is { } sh) scenarios = scenarios.Where((_, i) => i % sh.N == sh.K).ToList();
 var lmDiffs = new ConcurrentDictionary<string, (bool Verdict, string Text)>(StringComparer.Ordinal);
 var idleDiffs = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
 string MdlDir(MdlTables t) => t == MdlTables.Current
     ? Path.Combine(root, "spec", "json")
     : Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", MdlCheck.FixtureName(t));
 var mdlScenarios = gridMode || (lockstep && !mdlLockstep) || coverageOnly || mdlIdle || lmEquiv || lm2Equiv || heavy ? new List<MdlScenario>()
-    : MdlCheck.Calibration(MdlDir).Where(s => only is null || only.Contains(s.Name)).ToList();
+    : MdlCheck.Calibration(MdlDir).Where(s => only is null || only.Contains(s.Name)).Where((_, i) => shard is not { } sh || i % sh.N == sh.K).ToList();
 if (gridMode)
 {
     if (scenarios.Count == 0)
@@ -546,6 +587,7 @@ if (resultsPath is not null)
 }
 using var resultsOwner = resultsFile;
 
+var policy = new LockstepPolicy(knownTimeouts, differencesPass);
 if (mdlLockstep)
 {
     var mdlLockTlc = new Tlc(jar, mdlHarness, tlaDir, meaning, workers, heap, timeout == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(timeout))
@@ -555,9 +597,9 @@ if (mdlLockstep)
         MdlLockstep = true,
     };
     // The Data Link rows the MDL takes part in: those with it coupled.
-    return Lockstep.RunMdl(mdlScenarios, scenarios.Where(s => s.Options.Mdl is not null).ToList(), mdlLockTlc, tlc, work, iterate, parallel, mdlMeaning);
+    return Lockstep.RunMdl(mdlScenarios, scenarios.Where(s => s.Options.Mdl is not null).ToList(), mdlLockTlc, tlc, work, iterate, parallel, mdlMeaning, policy);
 }
-if (lockstep) return Lockstep.Run(scenarios, tlc, work, iterate, parallel, meaning, gridMode, resultsFile, cellIndex);
+if (lockstep) return Lockstep.Run(scenarios, tlc, work, iterate, parallel, meaning, gridMode, resultsFile, cellIndex, policy);
 if (coverageOnly) return CoverageOnly.Run(scenarios, tlc, work, parallel, meaning, resultsFile, cellIndex);
 
 var results = new ConcurrentDictionary<int, Row>();
@@ -577,15 +619,19 @@ Each(idx =>
         Interlocked.Increment(ref skipped);
         return;
     }
+    // A row that throws (a seed the stepper refuses, say) is recorded as
+    // failed and the run carries on, so one row cannot hide the rest.
     Row row;
+    var threw = false;
+    try { row = Compare(s); }
+    catch (Exception ex) when (ex is not OutOfMemoryException)
+    {
+        row = new Row("", $"error: {ex.GetType().Name}: {ex.Message}", false, "the run failed", new HashSet<string>(), new HashSet<string>(),
+            gridMode ? null : "the run failed", TlcKind: "error");
+        threw = true;
+    }
     if (gridMode)
     {
-        // An unattended grid run records a cell that throws and carries on.
-        try { row = Compare(s); }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            row = new Row("", $"error: {ex.GetType().Name}: {ex.Message}", false, "the run failed", new HashSet<string>(), new HashSet<string>(), TlcKind: "error");
-        }
         resultsFile?.Append(GridRecords.Cross(s.Name, cellIndex[s.Name], Lockstep.MeaningName(meaning), row));
         if (row.Agree)
         {
@@ -593,12 +639,8 @@ Each(idx =>
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
-    else
-    {
-        row = Compare(s);
-    }
-    if (mdlIdle && IdleDiff(s) is { } diff) idleDiffs[s.Name] = diff;
-    if (lmEquiv && LmDiff(s) is { } lmDiff) lmDiffs[s.Name] = lmDiff;
+    if (!threw && mdlIdle && IdleDiff(s) is { } diff) idleDiffs[s.Name] = diff;
+    if (!threw && lmEquiv && LmDiff(s) is { } lmDiff) lmDiffs[s.Name] = lmDiff;
     results[idx] = row;
     var label = gridMode ? GridVerdict.Label(row) : row.Agree ? "agree   " : "DISAGREE";
     Console.Error.WriteLine($"{label} {scenarios[idx].Name}: explorer {row.Explorer}; TLC {row.Tlc}{(row.Why.Length > 0 ? " (" + row.Why + ")" : "")}{(row.Resumed.Length > 0 ? " [resumed: " + row.Resumed + "]" : "")}{(row.CoverageSkipped ? " [coverage skipped: capped]" : "")}");
@@ -624,7 +666,8 @@ if (!mdlOnly)
 // subset or the grid fires less, so it is skipped then.
 var accounted = true;
 // --mdl-idle leaves out the coupled rows, which fire rows the others do not.
-if (only is null && !gridMode && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv && !heavy)
+var whole = only is null && shard is null;
+if (whole && !gridMode && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv && !heavy)
 {
     var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), Coverage.DataLink,
         Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), Coverage.DataLink, currentRuns));
@@ -639,7 +682,7 @@ if (lmRuns.Count > 0 && !gridMode)
 {
     Console.WriteLine($"Link Multiplexer rows fired by the {lmRuns.Count} row(s) with one:");
     Console.WriteLine(Coverage.Report(Dir(TableSetKind.Current), LinkMultiplexer.Machine, lmRuns, explorerReportsPaths: true));
-    if (only is null && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv && !heavy)
+    if (whole && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv && !heavy)
     {
         var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), LinkMultiplexer.Machine,
             Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), LinkMultiplexer.Machine, lmRuns));
@@ -772,7 +815,7 @@ bool RunMdl()
     var current = MdlDir(MdlTables.Current);
     Console.WriteLine(Coverage.Report(current, MdlCheck.Machine, runs, explorerReportsPaths: true));
     var mdlAccounted = true;
-    if (only is null)
+    if (only is null && shard is null)
     {
         var (ok, text) = Coverage.CheckExpectedUnfired(current, MdlCheck.Machine,
             Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(current, MdlCheck.Machine, runs));

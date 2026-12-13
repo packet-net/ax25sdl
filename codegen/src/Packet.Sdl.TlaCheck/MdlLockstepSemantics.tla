@@ -37,7 +37,7 @@
 EXTENDS Ax25MdlValues
 
 \* The reference meaning's options and the runner's, set by the harness.
-CONSTANTS OneCounter, ResponseEchoesP, AbsentDefaults, ReceiveDefaultIsTransmit, NM201, BindEvident, RetransmitStays
+CONSTANTS OneCounter, ResponseEchoesP, AbsentDefaults, ReceiveDefaultIsTransmit, RejectOrdered, NM201, BindEvident, RetransmitStays
 
 MdlLockstepKnown == {}
 

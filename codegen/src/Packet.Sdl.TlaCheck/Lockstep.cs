@@ -19,7 +19,18 @@ public sealed record LockstepCase(string Name, string Tables, Action<string> Pre
 
 /// <summary>A row's lockstep result.</summary>
 /// <param name="Error">Set when a TLC run gave no verdict (a parse error, a timeout, a failure that is not a difference).</param>
-public sealed record LockstepRow(IReadOnlyList<LockstepDiff> Diffs, long States, bool Exhausted, string Error, double Seconds);
+/// <param name="TimedOut">The error is a TLC timeout.</param>
+public sealed record LockstepRow(IReadOnlyList<LockstepDiff> Diffs, long States, bool Exhausted, string Error, double Seconds, bool TimedOut = false);
+
+/// <summary>
+/// How a lockstep run's exit code treats what it finds (ax25sdl#166).
+/// </summary>
+/// <param name="KnownTimeouts">Rows whose TLC timeout is known (docs/tla-independent/differences.md): reported, not counted as a failure.</param>
+/// <param name="DifferencesPass">Differences between the meanings do not fail the run; only errors do (rows that failed to run, timeouts not known).</param>
+public sealed record LockstepPolicy(IReadOnlySet<string> KnownTimeouts, bool DifferencesPass)
+{
+    public static readonly LockstepPolicy Strict = new(new HashSet<string>(StringComparer.Ordinal), false);
+}
 
 /// <summary>
 /// TlaCheck --lockstep: every calibration row under Lockstep.tla, the default
@@ -37,8 +48,9 @@ public static class Lockstep
     /// </param>
     /// <param name="resultsFile">With a grid run, the results file: cells it records with a verdict are skipped, the others appended.</param>
     /// <param name="cellIndex">With a grid run, each cell's index in the whole grid.</param>
+    /// <param name="policy">What fails the run (default: any difference or error).</param>
     public static int Run(IReadOnlyList<Scenario> scenarios, Tlc tlc, string work, int iterate, int parallel, string meaning,
-        bool grid = false, ResultsFile? resultsFile = null, IReadOnlyDictionary<string, int>? cellIndex = null)
+        bool grid = false, ResultsFile? resultsFile = null, IReadOnlyDictionary<string, int>? cellIndex = null, LockstepPolicy? policy = null)
     {
         var results = new ConcurrentDictionary<int, LockstepRow>();
         var skipped = 0;
@@ -56,14 +68,10 @@ public static class Lockstep
                 Interlocked.Increment(ref skipped);
                 return;
             }
-            LockstepRow row;
+            // A row that throws is recorded as an error and the run goes on.
+            var row = Guarded(Case(s, tlc), work, iterate);
             if (grid)
             {
-                try { row = One(Case(s, tlc), work, iterate); }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    row = new LockstepRow(Array.Empty<LockstepDiff>(), 0, false, $"{ex.GetType().Name}: {ex.Message}", 0);
-                }
                 resultsFile?.Append(GridRecords.Lockstep(s.Name, cellIndex is not null && cellIndex.TryGetValue(s.Name, out var i) ? i : idx, MeaningName(meaning), iterate, row));
                 if (row.Error.Length == 0 && row.Diffs.Count == 0)
                 {
@@ -71,17 +79,13 @@ public static class Lockstep
                     if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
                 }
             }
-            else
-            {
-                row = One(Case(s, tlc), work, iterate);
-            }
             results[idx] = row;
             Print(s.Name, row);
         });
 
         var header = $"Lockstep: Ax25Meaning (A) against {Path.GetFileNameWithoutExtension(meaning)} (B), up to {iterate} run(s) per row.";
         var extra = grid ? $"Grid: {skipped} cell(s) read from the results file; {results.Values.Sum(r => r.Seconds):0} s of TLC in all; largest cell {results.Values.Select(r => r.States).DefaultIfEmpty(0).Max()} distinct states.\n" : "";
-        return Report(header, scenarios.Select(s => (s.Name, s.Tables.ToString())).ToList(), results, extra);
+        return Report(header, scenarios.Select(s => (s.Name, s.Tables.ToString())).ToList(), results, extra, policy ?? LockstepPolicy.Strict);
     }
 
     /// <summary>
@@ -94,7 +98,7 @@ public static class Lockstep
     /// <param name="mdlTlc">TLC for MdlTwoStation.tla, with <see cref="Tlc.MdlLockstep"/>.</param>
     /// <param name="dlTlc">TLC for TwoStation.tla, with <see cref="Tlc.MdlLockstep"/>.</param>
     public static int RunMdl(IReadOnlyList<MdlScenario> mdlRows, IReadOnlyList<Scenario> coupledRows, Tlc mdlTlc, Tlc dlTlc,
-        string work, int iterate, int parallel, string mdlMeaning)
+        string work, int iterate, int parallel, string mdlMeaning, LockstepPolicy? policy = null)
     {
         var cases = new List<LockstepCase>();
         foreach (var s in mdlRows)
@@ -124,13 +128,13 @@ public static class Lockstep
         var results = new ConcurrentDictionary<int, LockstepRow>();
         Parallel.For(0, cases.Count, new ParallelOptions { MaxDegreeOfParallelism = parallel }, idx =>
         {
-            var row = One(cases[idx], work, iterate);
+            var row = Guarded(cases[idx], work, iterate);
             results[idx] = row;
             Print(cases[idx].Name, row);
         });
         var header = $"MDL lockstep: {Tlc.DefaultMdlMeaning} (A) against {MeaningName(mdlMeaning)} (B), up to {iterate} run(s) per row; "
             + $"{mdlRows.Count} MDL against MDL row(s), {coupledRows.Count} Data Link row(s) with the MDL coupled (the Data Link on its default meaning).";
-        return Report(header, cases.Select(c => (c.Name, c.Tables)).ToList(), results, "");
+        return Report(header, cases.Select(c => (c.Name, c.Tables)).ToList(), results, "", policy ?? LockstepPolicy.Strict);
     }
 
     private static void Print(string name, LockstepRow row) =>
@@ -138,8 +142,13 @@ public static class Lockstep
             : row.Diffs.Count == 0 ? $"same     {name}: {row.States} states ({row.Seconds:0.0} s)"
             : $"DIFFER   {name}: {string.Join("; ", row.Diffs.Select(d => d.Signature + " (" + d.Steps.Count + " steps)"))}");
 
-    /// <summary>The differences report, printed; the exit code: 0 when no row differed or failed.</summary>
-    private static int Report(string header, IReadOnlyList<(string Name, string Tables)> rows, IReadOnlyDictionary<int, LockstepRow> results, string extra)
+    /// <summary>
+    /// The differences report, printed; the exit code: 0 when no row differed or
+    /// failed, except that under <paramref name="policy"/> a known timeout is
+    /// not a failure and, with <see cref="LockstepPolicy.DifferencesPass"/>, only
+    /// a failure fails the run.
+    /// </summary>
+    private static int Report(string header, IReadOnlyList<(string Name, string Tables)> rows, IReadOnlyDictionary<int, LockstepRow> results, string extra, LockstepPolicy policy)
     {
         var sb = new StringBuilder();
         sb.Append(header).Append("\n\n");
@@ -178,7 +187,13 @@ public static class Lockstep
             }
         var same = results.Values.Count(r => r.Error.Length == 0 && r.Diffs.Count == 0);
         var errors = results.Values.Count(r => r.Error.Length > 0);
-        sb.Append(CultureInfo.InvariantCulture, $"\nRows run: {rows.Count}; the same throughout: {same}; with a difference: {rows.Count - same - errors}; errors: {errors}; distinct differences: {bySig.Count}.\n");
+        bool Known(int i) => results[i].TimedOut && policy.KnownTimeouts.Contains(rows[i].Name);
+        var known = Enumerable.Range(0, rows.Count).Count(Known);
+        var failed = Enumerable.Range(0, rows.Count).Where(i => results[i].Error.Length > 0 && !Known(i)).Select(i => rows[i].Name).ToList();
+        sb.Append(CultureInfo.InvariantCulture, $"\nRows run: {rows.Count}; the same throughout: {same}; with a difference: {rows.Count - same - errors}; errors: {errors} ({known} of them known timeouts); distinct differences: {bySig.Count}.\n");
+        if (failed.Count > 0) sb.Append(CultureInfo.InvariantCulture, $"\nRows that failed to run (not a known timeout): {string.Join(", ", failed)}.\n");
+        var finished = rows.Select((r, i) => (r.Name, i)).Where(x => policy.KnownTimeouts.Contains(x.Name) && !results[x.i].TimedOut).Select(x => x.Name).ToList();
+        if (finished.Count > 0) sb.Append(CultureInfo.InvariantCulture, $"\nListed as known timeouts but did not time out: {string.Join(", ", finished)}.\n");
         sb.Append(extra);
         foreach (var (sig, list) in bySig)
         {
@@ -188,7 +203,8 @@ public static class Lockstep
             sb.Append("\n```\n").Append(first.Detail).Append("\n```\n");
         }
         Console.WriteLine(sb.ToString());
-        return same == rows.Count ? 0 : 1;
+        if (failed.Count > 0) return 1;
+        return policy.DifferencesPass || same == rows.Count ? 0 : 1;
     }
 
     /// <summary>The meaning's module name, as the results file records it.</summary>
@@ -196,6 +212,15 @@ public static class Lockstep
 
     private static LockstepCase Case(Scenario s, Tlc tlc) =>
         new(s.Name, s.Tables.ToString(), dir => tlc.Prepare(dir, s.Options.TablesDir), (dir, known) => tlc.Run(dir, s.Options, Phase.Lockstep, s.DepthBound, known));
+
+    private static LockstepRow Guarded(LockstepCase s, string work, int iterate)
+    {
+        try { return One(s, work, iterate); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return new LockstepRow(Array.Empty<LockstepDiff>(), 0, false, $"{ex.GetType().Name}: {ex.Message}", 0);
+        }
+    }
 
     private static LockstepRow One(LockstepCase s, string work, int iterate)
     {
@@ -214,7 +239,7 @@ public static class Lockstep
             File.Copy(Path.Combine(dir, "tlc_Lockstep.out"), Path.Combine(dir, $"tlc_Lockstep_{run}.out"), overwrite: true);
             if (r.Kind == "clean") return new LockstepRow(diffs, states, false, "", seconds);
             var d = Difference(r, dir);
-            if (d is null) return new LockstepRow(diffs, states, false, (diffs.Count > 0 ? $"after {diffs.Count} difference(s), " : "") + r.Kind + ": " + r.Message, seconds);
+            if (d is null) return new LockstepRow(diffs, states, false, (diffs.Count > 0 ? $"after {diffs.Count} difference(s), " : "") + r.Kind + ": " + r.Message, seconds, r.Kind == "timeout");
             if (known.Contains(d.Signature, StringComparer.Ordinal))
                 return new LockstepRow(diffs, states, false, "difference " + d.Signature + " found again after it was set aside", seconds);
             diffs.Add(d);

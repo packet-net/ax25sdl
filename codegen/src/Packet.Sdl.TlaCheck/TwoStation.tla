@@ -223,6 +223,7 @@ ResponseEchoesP == TRUE
 BindEvident == TRUE
 AbsentDefaults == FALSE
 ReceiveDefaultIsTransmit == TRUE
+RejectOrdered == TRUE
 
 MDL == INSTANCE Ax25MdlSemantics
 

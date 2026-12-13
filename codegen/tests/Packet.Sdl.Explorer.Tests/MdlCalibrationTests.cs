@@ -47,6 +47,7 @@ public class MdlCalibrationTests(ITestOutputHelper output)
         ("mdl-xid-p0", "", o => o with { RequestsA = 0, InjectAt = "B", Inject = MdlInject.XidP0 }, "NoMdlError", Station.B, 1, null),
         ("mdl-157-third-mode", "", o => o with { CapsA = Caps("SREJ_or_REJ_acceptable=t"), CapsB = Caps("SREJ_or_REJ_acceptable=t"), Checks = MdlChecks.Default | MdlChecks.ThirdRejectMode }, "ThirdRejectMode", Station.B, 2, null),
         ("mdl-157-declined", "", o => o with { CapsA = Caps("SREJ_or_REJ_acceptable=t"), Checks = MdlChecks.Default | MdlChecks.ThirdRejectMode }, "clean", null, null, 4),
+        ("mdl-157-as-drawn", "", o => o with { CapsA = Caps("SREJ_or_REJ_acceptable=t"), Readings = Pinned with { RejectOrdered = false } }, "LesserOf", Station.A, 3, null),
         ("mdl-158-keep", "", o => o with { Current = "v20", CapsA = Caps("COP_negotiation_requested=f,OF_negotiation_requested=f") }, "clean", null, null, 4),
         ("mdl-158-default", "", o => o with { Current = "v20", CapsA = Caps("COP_negotiation_requested=f,OF_negotiation_requested=f"), Readings = Pinned with { AbsentDefaults = true } }, "KeepUnasked", Station.B, 2, null),
         ("mdl-213-swap", "", o => o with { OctetSwap = true }, "Agreement", Station.A, 3, null),
@@ -61,7 +62,7 @@ public class MdlCalibrationTests(ITestOutputHelper output)
         {
             CapsA = Caps("OF_negotiation_requested=tf,modulo_128_acceptable=tf,SREJ_or_REJ_acceptable=tf,SREJ_acceptable=tf"),
             CapsB = Caps("modulo_128_acceptable=tf,SREJ_or_REJ_acceptable=tf,SREJ_acceptable=tf"),
-        }, "clean", null, null, 512),
+        }, "clean", null, null, 288),
         ("mdl-caps-cop", "", o => o with
         {
             CapsA = Caps("COP_negotiation_requested=tf,full_duplex_acceptable=tf"),
@@ -83,6 +84,7 @@ public class MdlCalibrationTests(ITestOutputHelper output)
         ("mdl-seeded-xid-undrawn", "tables-mdl-xid-arm-deleted", o => o, "UndrawnInput", Station.B, 2, null),
         ("mdl-seeded-error", "tables-mdl-spurious-error", o => o, "NoMdlError", Station.B, 2, null),
         ("mdl-seeded-unasked", "tables-mdl-unasked-change", o => o with { Current = "v20", CapsA = Caps("COP_negotiation_requested=f,OF_negotiation_requested=f") }, "KeepUnasked", Station.B, 2, null),
+        ("mdl-seeded-lesser", "tables-mdl-lesser", o => o, "LesserOf", Station.A, 3, null),
         ("mdl-seeded-deadlock", "tables-mdl-timer-unstarted", o => o with { Budget = 1, Faults = MdlFaults.Drop, Checks = NoError }, "Deadlock", null, 2, null),
     ];
 
@@ -112,13 +114,13 @@ public class MdlCalibrationTests(ITestOutputHelper output)
         // MdlCheck.cs is in another project; its row names are listed in docs/tla.md and checked by name here.
         var names = Rows.Select(r => r.Name).ToList();
         names.Should().OnlyHaveUniqueItems();
-        names.Should().HaveCount(49);
+        names.Should().HaveCount(51);
     }
 
     [Fact]
     public void Each_property_has_a_row_that_fails_it()
     {
-        foreach (var kind in new[] { "Agreement", "Termination", "XidLost", "NoMdlError", "KeepUnasked", "ThirdRejectMode", "Deadlock", "UndrawnInput", "MachineError" })
+        foreach (var kind in new[] { "Agreement", "Termination", "XidLost", "NoMdlError", "KeepUnasked", "ThirdRejectMode", "LesserOf", "Deadlock", "UndrawnInput", "MachineError" })
             Rows.Should().Contain(r => r.Kind == kind, $"{kind} needs a failing row");
     }
 
