@@ -111,7 +111,3 @@ link_mux:Seized/t07_ph_seize_confirm
 
 group lm-served-list: not-yet: Queue Event for a requestor on the Served List; with one Data Link, Idle's Queue Empty clears the list in the same step as Finish Current Transmission sets it, so no primitive finds it set; two Data Links per station is packet-net/ax25sdl#158 PR 5
 link_mux:Queue_Event:t02_queue_event_no_yes
-
-group lm-release-pending: not-yet: an LM-RELEASE Request at the head of the Current Queue in Seize Pending, and the late PH-SEIZE Confirm it leaves to reach Idle; it needs a Data Link that answers an earlier confirm with nothing to acknowledge while its next seize waits for the channel, which no row builds
-link_mux:SiezePending/t04_lm_release_request
-link_mux:Idle/t07_ph_seize_confirm

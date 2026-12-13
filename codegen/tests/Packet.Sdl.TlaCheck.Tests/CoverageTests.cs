@@ -92,7 +92,7 @@ public class CoverageTests
         rows.Should().HaveCount(42);
         AllKeys(Coverage.DataLink).Should().Contain(rows);
         var lm = all.Where(r => r.StartsWith("link_mux:", StringComparison.Ordinal)).ToList();
-        lm.Should().HaveCount(13);
+        lm.Should().HaveCount(11);
         AllKeys("link_mux").Should().Contain(lm);
     }
 
@@ -108,7 +108,7 @@ public class CoverageTests
         var exact = Coverage.NeverFired(CurrentDir, lm, [(Recorded(all.Where(k => !listed.Contains(k))), None)]);
         var (ok, text) = Coverage.CheckExpectedUnfired(CurrentDir, lm, UnfiredList, exact);
         ok.Should().BeTrue(text);
-        text.Should().StartWith("Accounting: 27 of 40 rows fired, 13 not fired");
+        text.Should().StartWith("Accounting: 29 of 40 rows fired, 11 not fired");
         var everything = Coverage.NeverFired(CurrentDir, lm, [(Recorded(all), None)]);
         (ok, text) = Coverage.CheckExpectedUnfired(CurrentDir, lm, UnfiredList, everything);
         ok.Should().BeFalse();

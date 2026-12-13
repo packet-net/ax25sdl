@@ -459,7 +459,7 @@ edit(F + 'tables-mdl-dl-t3-k8/connected.g.json', t3k8)
 
 ## The Link Multiplexer (packet-net/ax25sdl#158 PR 4)
 
-Five copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at 558ebc0), each with one edit to the Link Multiplexer's tables, so that every rule of the `lm-*` rows that counts something as clean has a row both tools must catch (`Scenarios.cs`; `docs/tla.md`, "The Link Multiplexer"; `docs/mdl-lm-policies.md`, "Checks, and the rules that count as clean"). Every edited row carries a `notes` field starting `SEEDED DEFECT`. Each row is one frame from A at k = 2.
+Ten copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at 558ebc0), each with one edit to the Link Multiplexer's tables (five from the review), so that every rule of the `lm-*` rows that counts something as clean has a row both tools must catch (`Scenarios.cs`; `docs/tla.md`, "The Link Multiplexer"; `docs/mdl-lm-policies.md`, "Checks, and the rules that count as clean"). Every edited row carries a `notes` field starting `SEEDED DEFECT`. Each row is one frame from A at k = 2.
 
 | Fixture | Edit | Scenario (`TlaCheck` row) | What fires, in both tools |
 | --- | --- | --- | --- |
@@ -467,7 +467,12 @@ Five copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at 558ebc0), e
 | `tables-lm-data-twice` | In `link_mux_seized.g.json`, `t02_lm_data_request` sends `PH-DATA Request` twice. | `lm-seeded-twice` (`lm-base`) | LmFifo at A, 1 step (a duplicate) |
 | `tables-lm-replace-drops` | In `link_mux_sieze_pending.g.json`, `t02_lm_data_request` loses `Replace on Current Queue`: the frame is taken and not kept. | `lm-seeded-replace-drops`: a physical layer that answers by a move (`lm-move`, clean, 29 states) | LmFifo at A, 1 step (a lost frame) |
 | `tables-lm-no-confirm` | In `link_mux_sieze_pending.g.json`, `t07_ph_seize_confirm` loses `LM-SIEZE Confirm`. | `lm-seeded-no-confirm`: a physical layer that answers by a move, so B's LM-SEIZE Request is taken in Seize Pending (`lm-move`) | Deadlock, 13 steps (B's seize is never answered) |
-| `tables-lm-no-release` | In `link_mux_subroutines.g.json`, Finish Current Transmission loses `PH-RELEASE Request`. | `lm-seeded-no-release` (`lm-base`) | Deadlock, 5 steps (the channel is never released) |
+| `tables-lm-no-release` | In `link_mux_subroutines.g.json`, Finish Current Transmission loses `PH-RELEASE Request`. | `lm-seeded-no-release` (`lm-base`); `lm-seeded-no-release-rest`, LmHeld off | LmHeld at A, 2 steps; Deadlock, 5 steps (the rest rule) |
+| `tables-lm-seized-other-pending` (review) | In `link_mux_seized.g.json`, `t06_all_other_primitives__from_upper_layer` goes to Seize Pending. | `lm-seeded-seized-pending` (`lm-base`) | MachineError at A, 2 steps (reading 3 refuses it) |
+| `tables-lm-data-after-ask` (review) | In `link_mux_idle.g.json`, `t02_lm_data_request` sends `PH-DATA Request` right after `PH-SIEZE Request`. | `lm-seeded-data-after-ask` (`lm-base`, the physical layer that grants at once) | LmUnseized at A, 1 step |
+| `tables-lm-late-confirm-kept` (review) | In `link_mux_idle.g.json`, `t07_ph_seize_confirm` loses `PH-RELEASE Request`. | `lm-seeded-late-confirm-kept` (`lm-release-pending`, clean, 9789 states) | LmHeld at A, 12 steps |
+| `tables-lm-release-noop` (review) | In `link_mux_seized.g.json`, `t04_lm_release_request` loses Finish Current Transmission. | `lm-seeded-release-noop` (`lm-base`) | LmHeld at A, 2 steps |
+| `tables-lm-busy-unsuspended` (review) | In `link_mux_sieze_pending.g.json`, `t09_ph_busy_indication` loses `Suspend All Link Layer Timing`. | `lm-seeded-busy-unsuspended` (`lm-busy`, clean, 87 states) | LmTiming at A, 2 steps |
 
 The script, run from the repository root:
 
@@ -525,4 +530,39 @@ def f5(d):
     p['actions'] = [a for a in p['actions'] if a['verb'] != 'PH-RELEASE Request']
     p['notes'] = 'SEEDED DEFECT (TlaCheck fixture): PH-RELEASE Request removed.'
 edit(os.path.join(d, 'link_mux_subroutines.g.json'), f5)
+# Review of #162. ax25spec#122's reading applies only to the 2017 slip: Seized's All Other Primitives to Seize Pending is refused.
+d = copy('tables-lm-seized-other-pending')
+def f6(d):
+    t = tr(d, 't06_all_other_primitives__from_upper_layer')
+    t['next'] = 'SiezePending'
+    note(t, 'next state Seize Pending instead of Idle.')
+edit(os.path.join(d, 'link_mux_seized.g.json'), f6)
+# Property 1 with the immediate physical layer: Idle's LM-DATA Request arm sends right after asking, before the confirm.
+d = copy('tables-lm-data-after-ask')
+def f7(d):
+    t = tr(d, 't02_lm_data_request')
+    t['actions'].insert(1, {'verb': 'PH-DATA Request', 'kind': 'signal_lower'})
+    note(t, 'PH-DATA Request right after PH-SIEZE Request.')
+edit(os.path.join(d, 'link_mux_idle.g.json'), f7)
+# LmHeld: Idle's late PH-SEIZE Confirm keeps the channel.
+d = copy('tables-lm-late-confirm-kept')
+def f8(d):
+    t = tr(d, 't07_ph_seize_confirm')
+    t['actions'] = []
+    note(t, 'PH-RELEASE Request removed.')
+edit(os.path.join(d, 'link_mux_idle.g.json'), f8)
+# LmHeld: Seized's LM-RELEASE Request goes to Idle without finishing the transmission.
+d = copy('tables-lm-release-noop')
+def f9(d):
+    t = tr(d, 't04_lm_release_request')
+    t['actions'] = []
+    note(t, 'Finish Current Transmission removed.')
+edit(os.path.join(d, 'link_mux_seized.g.json'), f9)
+# LmTiming: Seize Pending's PH-BUSY Indication does not suspend link layer timing.
+d = copy('tables-lm-busy-unsuspended')
+def f10(d):
+    t = tr(d, 't09_ph_busy_indication')
+    t['actions'] = []
+    note(t, 'Suspend All Link Layer Timing removed.')
+edit(os.path.join(d, 'link_mux_sieze_pending.g.json'), f10)
 ```

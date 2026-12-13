@@ -97,7 +97,7 @@ public enum PeerKind
 
 /// <summary>The invariants, each individually switchable so the calibration suite can say which one fires.</summary>
 [Flags]
-public enum Invariants
+public enum Invariants : long
 {
     None = 0,
     /// <summary>Both stations are in a state the tables define.</summary>
@@ -218,6 +218,10 @@ public enum Invariants
     LmUnseized = 1 << 27,
     LmFifo = 1 << 28,
     LmLivelock = 1 << 29,
+    /// <summary>A station's LM is back in Idle while the station still holds the physical channel (<see cref="LmChecks.Held"/>).</summary>
+    LmHeld = 1L << 30,
+    /// <summary>A station's link layer timing is suspended exactly while its physical layer reports the channel busy (<see cref="LmChecks.Timing"/>).</summary>
+    LmTiming = 1L << 31,
 
     /// <summary>Everything except <see cref="SelectiveProgress"/>.</summary>
     Default = DefinedState | SequenceSanity | Delivery | RejectCoherence | AckCoherence | Quiescence | Deadlock | FlowOffDelivery | BusyTracksFlow | PeerBusyHold | BusyIndication | UnitData | FrameError | DisconnectKept,

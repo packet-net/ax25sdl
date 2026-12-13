@@ -100,6 +100,16 @@ public enum TableSetKind
     LmNoConfirm,
     /// <summary>fixtures/tables-lm-no-release (PR 4): Finish Current Transmission does not release the channel.</summary>
     LmNoRelease,
+    /// <summary>fixtures/tables-lm-seized-other-pending (PR 4 review): Seized's All Other Primitives goes to Seize Pending.</summary>
+    LmSeizedOtherPending,
+    /// <summary>fixtures/tables-lm-data-after-ask (PR 4 review): Idle's LM-DATA Request arm sends right after PH-SEIZE Request.</summary>
+    LmDataAfterAsk,
+    /// <summary>fixtures/tables-lm-late-confirm-kept (PR 4 review): Idle's PH-SEIZE Confirm arm does not release the channel.</summary>
+    LmLateConfirmKept,
+    /// <summary>fixtures/tables-lm-release-noop (PR 4 review): Seized's LM-RELEASE Request arm goes to Idle without finishing.</summary>
+    LmReleaseNoop,
+    /// <summary>fixtures/tables-lm-busy-unsuspended (PR 4 review): Seize Pending's PH-BUSY Indication does not suspend timing.</summary>
+    LmBusyUnsuspended,
 }
 
 /// <summary>
@@ -1083,13 +1093,13 @@ public static class Scenarios
         "BusyIndication at A with the LM (clean or a deadlock with the stub): figc4.5's RR and RNR response arms with F = 1 (t18_rr_received_yes_yes_no, "
         + "t19_rnr_received_yes_yes_no) set Acknowledge Pending with no LM-SEIZE Request; the LM confirms every turn, so the turn of A's own frames gives A an "
         + "LM-SEIZE Confirm, which A, busy, takes through Enquiry Response (F = 0), and that path sends RR past the own-receiver-busy test: "
-        + "ax25spec#171's delayed acknowledgement, which the stub, confirming only a seize the Data Link asked for, never reached";
+        + "ax25spec#171's delayed acknowledgement (the t18 and t19 Set Acknowledge Pending is ax25spec#168's aside), which the stub, confirming only a seize the Data Link asked for, never reached";
 
-    public static readonly IReadOnlyDictionary<string, string> LmEquivalenceDifferences = new Dictionary<string, string>(StringComparer.Ordinal)
+    public static readonly IReadOnlyDictionary<string, (Expectation Expect, string Why)> LmEquivalenceDifferences = new Dictionary<string, (Expectation, string)>(StringComparer.Ordinal)
     {
-        ["busy-a-enq"] = BusyAck,
-        ["busy-a-tr2"] = BusyAck,
-        ["busy-both-trq"] = BusyAck,
+        ["busy-a-enq"] = (Fails(Invariants.BusyIndication, Station.A, 8), BusyAck),
+        ["busy-a-tr2"] = (Fails(Invariants.BusyIndication, Station.A, 9), BusyAck),
+        ["busy-both-trq"] = (Fails(Invariants.BusyIndication, Station.A, 12), BusyAck),
     };
 
     /// <summary>
@@ -1125,13 +1135,28 @@ public static class Scenarios
         Add("lm-192-as-drawn", "#192 item 4", TableSetKind.Current, o => Lm(o, move with { Readings = LmReadings.Pinned with { HaltOnReplace = false } }),
             Fails(Invariants.LmLivelock, Station.A, 1, "Seize Pending replaces and retakes the same frame"));
         Add("lm-122-as-drawn", "#122", TableSetKind.Current, o => Lm(o, l with { Readings = LmReadings.Pinned with { SeizedStays = false } }),
+            Fails(Invariants.LmHeld, Station.A, 2, "Seized goes Idle still holding the channel"));
+        Add("lm-122-as-drawn-stranded", "#122", TableSetKind.Current, o => Lm(o, l with { Readings = LmReadings.Pinned with { SeizedStays = false }, Checks = LmChecks.Default & ~LmChecks.Held }),
             Fails(Invariants.LmFifo, Station.B, 3, "B's acknowledgement is stranded on the Current Queue in Idle"));
+
+        // Review of #162: Seize Pending's LM-RELEASE arm and Idle's late PH-SEIZE Confirm.
+        static ExplorerOptions Pending(ExplorerOptions o) => Lm(o, new LmCoupling { Phy = PhyKind.Move }) with
+        {
+            FramesAb = 2, FramesBa = 1, Budget = 1, Faults = FaultKinds.Drop | FaultKinds.Duplicate,
+        };
+        Add("lm-release-pending", "properties 2, 3", TableSetKind.Current, Pending, Clean(9789, "a release before the grant, then a late PH-SEIZE Confirm in Idle"));
 
         // Seeded broken tables: each new rule caught in both tools.
         Add("lm-seeded-unseized", "seeded", TableSetKind.LmDataUnseized, o => Lm(o), Fails(Invariants.LmUnseized, Station.A, 1));
         Add("lm-seeded-twice", "seeded", TableSetKind.LmDataTwice, o => Lm(o), Fails(Invariants.LmFifo, Station.A, 1));
         Add("lm-seeded-replace-drops", "seeded", TableSetKind.LmReplaceDrops, o => Lm(o, move), Fails(Invariants.LmFifo, Station.A, 1));
         Add("lm-seeded-no-confirm", "seeded", TableSetKind.LmNoConfirm, o => Lm(o, move), Fails(Invariants.Deadlock, null, 13, "B's seize is never answered"));
-        Add("lm-seeded-no-release", "seeded", TableSetKind.LmNoRelease, o => Lm(o), Fails(Invariants.Deadlock, null, 5, "the channel is never released"));
+        Add("lm-seeded-no-release", "seeded", TableSetKind.LmNoRelease, o => Lm(o), Fails(Invariants.LmHeld, Station.A, 2, "the channel is never released"));
+        Add("lm-seeded-no-release-rest", "seeded", TableSetKind.LmNoRelease, o => Lm(o, l with { Checks = LmChecks.Default & ~LmChecks.Held }), Fails(Invariants.Deadlock, null, 5, "the rest rule's channel clause"));
+        Add("lm-seeded-seized-pending", "seeded", TableSetKind.LmSeizedOtherPending, o => Lm(o), Fails(Invariants.MachineError, Station.A, 2, "reading 3 refuses a next state neither edition draws"));
+        Add("lm-seeded-data-after-ask", "seeded", TableSetKind.LmDataAfterAsk, o => Lm(o), Fails(Invariants.LmUnseized, Station.A, 1, "the channel is held from the confirm"));
+        Add("lm-seeded-late-confirm-kept", "seeded", TableSetKind.LmLateConfirmKept, Pending, Fails(Invariants.LmHeld, Station.A, 12));
+        Add("lm-seeded-release-noop", "seeded", TableSetKind.LmReleaseNoop, o => Lm(o), Fails(Invariants.LmHeld, Station.A, 2));
+        Add("lm-seeded-busy-unsuspended", "seeded", TableSetKind.LmBusyUnsuspended, o => Lm(o, move with { BusyAt = "A" }), Fails(Invariants.LmTiming, Station.A, 2));
     }
 }

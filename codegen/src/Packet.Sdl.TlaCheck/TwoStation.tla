@@ -260,7 +260,7 @@ LmUpper(c, verb) ==
 
 LmLower(c, verb) ==
     CASE verb = "PH-SIEZE Request" ->
-            IF LmPhy = "immediate" THEN [c EXCEPT !.lm.phh = TRUE, !.ext = Append(@, LmPrim("PH_SEIZE_confirm", NoFrm))]
+            IF LmPhy = "immediate" THEN [c EXCEPT !.ext = Append(@, LmPrim("PH_SEIZE_confirm", NoFrm))]
             ELSE [c EXCEPT !.lm.pha = TRUE]
       [] verb = "PH-RELEASE Request" -> [c EXCEPT !.lm.phh = FALSE]
       [] verb \in {"PH-DATA Request", "PH-EXPEDITED-DATA Request"} ->
@@ -344,9 +344,17 @@ LmDispatch(c, ev, x, fromq) ==
              IN  IF bad THEN LmFail(c, "LM state " \o st \o ", event " \o ev \o ": an LM atom has no meaning in this harness")
                  ELSE IF Cardinality(ms) # 1 THEN LmFail(c, "LM state " \o st \o ", event " \o ev \o ": " \o ToString(Cardinality(ms)) \o " transitions match")
                  ELSE LET t == ts[CHOOSE i \in ms : TRUE]
-                          c1 == LmActs([c EXCEPT !.x = x, !.fromq = fromq, !.arms = Append(@, st \o "/" \o t.id)], t.actions, 1)
-                          nx == IF LmSeizedStays /\ st = "Seized" /\ ev = LmAllOther THEN "Seized" ELSE t.next
-                      IN  IF c1.err # "" THEN c1 ELSE [c1 EXCEPT !.lm.st = nx, !.lm.halt = IF nx # st THEN FALSE ELSE @]
+                          \* The channel is held from the PH-SEIZE Confirm the LM takes.
+                          c0 == [c EXCEPT !.x = x, !.fromq = fromq, !.arms = Append(@, st \o "/" \o t.id),
+                                          !.lm.phh = IF x.k = "PH_SEIZE_confirm" THEN TRUE ELSE @]
+                          c1 == LmActs(c0, t.actions, 1)
+                          \* Reading 3 (ax25spec#122): the 2017 slip to Idle is read as Seized;
+                          \* any other next state is neither edition's and is refused.
+                          over == LmSeizedStays /\ st = "Seized" /\ ev = LmAllOther /\ t.next # "Seized"
+                          nx == IF over THEN "Seized" ELSE t.next
+                      IN  IF c1.err # "" THEN c1
+                          ELSE IF over /\ t.next # "Idle" THEN LmFail(c1, "Seized's All Other Primitives goes to " \o t.next \o ": neither the 2017 figure (Idle) nor 1998 (Seized)")
+                          ELSE [c1 EXCEPT !.lm.st = nx, !.lm.halt = IF nx # st THEN FALSE ELSE @]
 
 \* Run until the LM waits on a move (LinkMultiplexer.Run): each input (a Data
 \* Link primitive as All Other Primitives under the pinned reading, else its
@@ -377,8 +385,13 @@ LmRun(lm, ext) ==
     LET c0 == [lm |-> lm, ext |-> ext, x |-> LmNoPrim, fromq |-> FALSE, out |-> <<>>, arms |-> <<>>,
                owed |-> FALSE, rx |-> FALSE, vk |-> "", vm |-> "", err |-> ""]
         c1 == LmLoop(c0, 0)
-    IN  IF c1.err = "" /\ c1.vk = "" /\ "Fifo" \in LmChecks /\ Len(c1.lm.fifo) > LmQueued(c1.lm)
-        THEN [c1 EXCEPT !.vk = "LmFifo", !.vm = "the Link Multiplexer lost a frame"]
+    IN  IF c1.err # "" \/ c1.vk # "" THEN c1
+        ELSE IF "Fifo" \in LmChecks /\ Len(c1.lm.fifo) > LmQueued(c1.lm)
+             THEN [c1 EXCEPT !.vk = "LmFifo", !.vm = "the Link Multiplexer lost a frame"]
+        ELSE IF "Held" \in LmChecks /\ c1.lm.st = "Idle" /\ c1.lm.phh
+             THEN [c1 EXCEPT !.vk = "LmHeld", !.vm = "the Link Multiplexer is back in Idle but still holds the channel"]
+        ELSE IF "Timing" \in LmChecks /\ (c1.lm.busy = 1) # c1.lm.susp
+             THEN [c1 EXCEPT !.vk = "LmTiming", !.vm = "link layer timing is not suspended exactly while the channel is busy"]
         ELSE c1
 
 \* The Data Link's primitives handed in: each frame joins the frames waiting,

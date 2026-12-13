@@ -21,7 +21,11 @@ public enum LmChecks
     Unseized = 1,
     /// <summary>Property 3: every frame the Data Link hands its LM reaches the physical layer once, in order.</summary>
     Fifo = 2,
-    Default = Unseized | Fifo,
+    /// <summary>Property 2's channel half: an LM back in Idle no longer holds the physical channel.</summary>
+    Held = 4,
+    /// <summary>Link layer timing is suspended exactly while the physical layer reports the channel busy (PH-BUSY to PH-QUIET Indication).</summary>
+    Timing = 8,
+    Default = Unseized | Fifo | Held | Timing,
 }
 
 /// <summary>

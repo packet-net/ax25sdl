@@ -284,6 +284,11 @@ string Dir(TableSetKind t) => t switch
     TableSetKind.LmReplaceDrops => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-replace-drops"),
     TableSetKind.LmNoConfirm => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-no-confirm"),
     TableSetKind.LmNoRelease => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-no-release"),
+    TableSetKind.LmSeizedOtherPending => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-seized-other-pending"),
+    TableSetKind.LmDataAfterAsk => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-data-after-ask"),
+    TableSetKind.LmLateConfirmKept => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-late-confirm-kept"),
+    TableSetKind.LmReleaseNoop => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-release-noop"),
+    TableSetKind.LmBusyUnsuspended => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-lm-busy-unsuspended"),
     _ => Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", "tables-livelock"),
 };
 
@@ -391,8 +396,9 @@ if (lmEquiv)
         {
             Options = s.Options with { Lm = LmCoupling.Equivalence with { TablesDir = Tlc.HasLmTables(s.Options.TablesDir) ? null : Dir(TableSetKind.Current) } },
             // A row whose verdict differs with the LM, for the reason Scenarios.LmEquivalenceDifferences
-            // gives, is held to that list (LmDiff), not to its stub expectation.
-            Expect = s.Expect is null || Scenarios.LmEquivalenceDifferences.ContainsKey(s.Name) ? null : s.Expect with { Steps = null, States = null },
+            // gives, is held to the verdict pinned there, not to its stub expectation.
+            Expect = Scenarios.LmEquivalenceDifferences.TryGetValue(s.Name, out var known) ? known.Expect
+                : s.Expect is null ? null : s.Expect with { Steps = null, States = null },
         })
         .ToList();
 var lmDiffs = new ConcurrentDictionary<string, (bool Verdict, string Text)>(StringComparer.Ordinal);
@@ -576,7 +582,7 @@ if (lmEquiv)
         + (verdicts == 0 ? "every explorer verdict and station is the same as with the stub." : $"{verdicts} verdict(s) differ, {verdicts - unexplained.Count} of them explained (Scenarios.LmEquivalenceDifferences).")
         + (lmDiffs.IsEmpty ? "" : " What differs, row by row:"));
     foreach (var (name, diff) in lmDiffs.OrderBy(kv => kv.Key, StringComparer.Ordinal))
-        Console.WriteLine($"  {name}: {(diff.Verdict ? (known.TryGetValue(name, out var why) ? "VERDICT (explained: " + why + ") " : "VERDICT (UNEXPLAINED) ") : "")}{diff.Text}");
+        Console.WriteLine($"  {name}: {(diff.Verdict ? (known.TryGetValue(name, out var why) ? "VERDICT (explained: " + why.Why + ") " : "VERDICT (UNEXPLAINED) ") : "")}{diff.Text}");
     foreach (var name in stale) Console.WriteLine($"  {name}: listed in Scenarios.LmEquivalenceDifferences, but its verdict no longer differs");
     lmOk = unexplained.Count == 0 && stale.Count == 0;
 }
@@ -963,6 +969,11 @@ static string Tables(TableSetKind t) => t switch
     TableSetKind.LmReplaceDrops => "seeded lm-replace-drops",
     TableSetKind.LmNoConfirm => "seeded lm-no-confirm",
     TableSetKind.LmNoRelease => "seeded lm-no-release",
+    TableSetKind.LmSeizedOtherPending => "seeded lm-seized-other-pending",
+    TableSetKind.LmDataAfterAsk => "seeded lm-data-after-ask",
+    TableSetKind.LmLateConfirmKept => "seeded lm-late-confirm-kept",
+    TableSetKind.LmReleaseNoop => "seeded lm-release-noop",
+    TableSetKind.LmBusyUnsuspended => "seeded lm-busy-unsuspended",
     _ => "seeded livelock",
 };
 

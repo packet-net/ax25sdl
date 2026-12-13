@@ -184,6 +184,12 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
             }
             if (_violation is null && _checks.HasFlag(LmChecks.Fifo) && Fifo.Count > QueuedFrames())
                 _violation = (Invariants.LmFifo, $"the Link Multiplexer lost a frame: {Fifo.Count} handed in and not sent, {QueuedFrames()} on a queue it serves ({Summary()})");
+            if (_violation is null && _checks.HasFlag(LmChecks.Held) && State == "Idle" && PhHeld)
+                _violation = (Invariants.LmHeld, $"the Link Multiplexer is back in Idle but still holds the channel ({Summary()})");
+            if (_violation is null && _checks.HasFlag(LmChecks.Timing) && (Busy == 1) != Suspended)
+                _violation = (Invariants.LmTiming, Suspended
+                    ? $"link layer timing is suspended while the channel is not busy ({Summary()})"
+                    : $"the channel is busy but link layer timing runs ({Summary()})");
         }
         catch (InvalidOperationException ex)
         {
@@ -203,9 +209,15 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
         var t = SelectTransition(ev);
         _x = x;
         _fromQueue = fromQueue;
+        // The channel is held from the PH-SEIZE Confirm the LM takes.
+        if (x?.Kind == "PH_SEIZE_confirm") PhHeld = true;
         _arms.Add(from + "/" + t.Id);
         ExecuteActions(t.Actions, t.Loops, 0);
-        var next = _readings.SeizedStays && from == "Seized" && ev == AllOther ? "Seized" : t.Next;
+        var next = t.Next;
+        // Reading 3 (ax25spec#122): the 2017 slip to Idle is read as Seized; any other
+        // next state is neither edition's and is refused.
+        if (_readings.SeizedStays && from == "Seized" && ev == AllOther && next != "Seized")
+            next = next == "Idle" ? "Seized" : throw new InvalidOperationException($"Seized's All Other Primitives goes to {next}: neither the 2017 figure (Idle) nor 1998 (Seized)");
         Enter(next, t.Id);
         if (next != from) Halted = false;
     }
@@ -252,7 +264,6 @@ public sealed class LinkMultiplexer : TableMachine<LmPrim>
             case "PH-SIEZE Request":
                 if (_immediate)
                 {
-                    PhHeld = true;
                     _ext.Enqueue(new LmPrim("PH_SEIZE_confirm"));
                 }
                 else
