@@ -15,8 +15,8 @@ EXTENDS Integers, Sequences, FiniteSets, TLC
 NoOf == [p |-> FALSE, m |-> FALSE, sr |-> FALSE, s |-> FALSE]
 
 \* The scale of N1, k, N2 and T1 values (MdlValues): only their order
-\* matters. A station states its own value as its limit; a refusal falls
-\* back to the default; every view starts at the current value.
+\* matters. OwnValue(s, low) is the value station s states as its own
+\* (spec/tla/MdlMeaningInterface.md, "Values").
 LowValue == 1
 DefaultValue == 2
 CurrentValue == 3
