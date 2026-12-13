@@ -41,6 +41,9 @@ its expectation fails, even where the two tools agree.
                     state counts that differ are listed. TLC is compared with
                     the explorer as usual. Not with --mdl, --mdl-idle, a grid
                     or --lockstep
+  --heavy           only the rows marked heavy (Scenarios.HeavyRows: PR 5's larger
+                    two-link rows), which the plain run leaves out; on pushes
+                    to main and on demand. --only names rows whether heavy or not
   --lm2-equiv       the Link Multiplexer with one client active (packet-net/ax25sdl#158
                     PR 5): every one-link LM row on the connected seed (PR 4's)
                     runs with a second link at A that has nothing to send, and
@@ -181,6 +184,7 @@ var mdlOnly = false;
 var mdlIdle = false;
 var lmEquiv = false;
 var lm2Equiv = false;
+var heavy = false;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -196,6 +200,7 @@ for (var i = 0; i < args.Length; i++)
         case "--mdl-idle": mdlIdle = true; break;
         case "--lm-equiv": lmEquiv = true; break;
         case "--lm2-equiv": lm2Equiv = true; break;
+        case "--heavy": heavy = true; break;
         case "--grid": grid = true; break;
         case "--grid-flow": grid = true; gridFlow = true; break;
         case "--grid-stub": gridStub = true; break;
@@ -394,8 +399,15 @@ if (mdlOnly && (gridMode || lockstep || coverageOnly))
     Console.Error.WriteLine("--mdl runs the MDL calibration rows: not with a grid, --lockstep or --coverage-only");
     return 1;
 }
+if (heavy && (mdlOnly || mdlIdle || lmEquiv || lm2Equiv || gridMode || lockstep || coverageOnly || only is not null))
+{
+    Console.Error.WriteLine("--heavy runs the heavy calibration rows: not with --only, --mdl, --mdl-idle, --lm-equiv, --lm2-equiv, a grid, --lockstep or --coverage-only");
+    return 1;
+}
+// The heavy rows (Scenarios.HeavyRows) run only with --heavy, or when --only names them.
 var scenarios = mdlOnly ? new List<Scenario>()
-    : allScenarios.Where((s, i) => (only is null || only.Contains(s.Name)) && (cellFilter is null || cellFilter(i, s.Name))).ToList();
+    : allScenarios.Where((s, i) => (only is null || only.Contains(s.Name)) && (cellFilter is null || cellFilter(i, s.Name))
+        && (only is not null || s.Heavy == heavy)).ToList();
 // Property 7: the rows without an MDL, with it present and idle. A row whose
 // tables carry no MDL (an older fixture) takes the MDL tables from spec/json.
 if (mdlIdle)
@@ -430,7 +442,7 @@ var idleDiffs = new ConcurrentDictionary<string, string>(StringComparer.Ordinal)
 string MdlDir(MdlTables t) => t == MdlTables.Current
     ? Path.Combine(root, "spec", "json")
     : Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "fixtures", MdlCheck.FixtureName(t));
-var mdlScenarios = gridMode || lockstep || coverageOnly || mdlIdle || lmEquiv || lm2Equiv ? new List<MdlScenario>()
+var mdlScenarios = gridMode || lockstep || coverageOnly || mdlIdle || lmEquiv || lm2Equiv || heavy ? new List<MdlScenario>()
     : MdlCheck.Calibration(MdlDir).Where(s => only is null || only.Contains(s.Name)).ToList();
 if (gridMode)
 {
@@ -570,7 +582,7 @@ if (!mdlOnly)
 // subset or the grid fires less, so it is skipped then.
 var accounted = true;
 // --mdl-idle leaves out the coupled rows, which fire rows the others do not.
-if (only is null && !gridMode && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv)
+if (only is null && !gridMode && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv && !heavy)
 {
     var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), Coverage.DataLink,
         Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), Coverage.DataLink, currentRuns));
@@ -585,7 +597,7 @@ if (lmRuns.Count > 0 && !gridMode)
 {
     Console.WriteLine($"Link Multiplexer rows fired by the {lmRuns.Count} row(s) with one:");
     Console.WriteLine(Coverage.Report(Dir(TableSetKind.Current), LinkMultiplexer.Machine, lmRuns, explorerReportsPaths: true));
-    if (only is null && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv)
+    if (only is null && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv && !heavy)
     {
         var (ok, text) = Coverage.CheckExpectedUnfired(Dir(TableSetKind.Current), LinkMultiplexer.Machine,
             Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"), Coverage.NeverFired(Dir(TableSetKind.Current), LinkMultiplexer.Machine, lmRuns));

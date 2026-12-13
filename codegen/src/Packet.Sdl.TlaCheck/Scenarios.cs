@@ -151,7 +151,8 @@ public sealed record Expectation(string Kind, Station? At = null, int? Steps = n
 /// <summary>One cross-check row: a named explorer scenario and what the calibration suite says it shows.</summary>
 /// <param name="Expect">The expected verdict, enforced by the cross-check; null on the grid, whose cells have none.</param>
 /// <param name="DepthBound">The row relies on the explorer's depth bound (an infinite space); TLC applies the same bound as a state constraint.</param>
-public sealed record Scenario(string Name, string Defect, TableSetKind Tables, ExplorerOptions Options, Expectation? Expect, bool DepthBound = false);
+/// <param name="Heavy">A row TLC takes minutes over (packet-net/ax25sdl#158 PR 5): left out of the pull request cross-check and run by <c>TlaCheck --heavy</c> in the LM equivalence job, on pushes to main and on demand.</param>
+public sealed record Scenario(string Name, string Defect, TableSetKind Tables, ExplorerOptions Options, Expectation? Expect, bool DepthBound = false, bool Heavy = false);
 
 /// <summary>
 /// The explorer's calibration suite (codegen/tests/Packet.Sdl.Explorer.Tests/CalibrationTests.cs),
@@ -166,12 +167,18 @@ public static class Scenarios
     private static Expectation Bound(string? note = null) => new("bound", Note: note);
     private static Expectation Fails(Invariants kind, Station? at = null, int? steps = null, string? note = null) => new(kind.ToString(), at, steps, Note: note);
 
+    /// <summary>The rows TLC takes minutes over on a busy runner (PR 5's larger two-link rows): run by <c>TlaCheck --heavy</c>, not on pull requests.</summary>
+    public static readonly IReadOnlySet<string> HeavyRows = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "lm2-move", "lm2-two", "lm2-loss", "lm2-busy", "lm2-seeded-pending-starved", "lm2-seeded-pending-rest",
+    };
+
     public static IReadOnlyList<Scenario> Calibration(Func<TableSetKind, string> dir)
     {
         ExplorerOptions O(TableSetKind t) => new() { TablesDir = dir(t) };
         var list = new List<Scenario>();
         void Add(string name, string defect, TableSetKind t, Func<ExplorerOptions, ExplorerOptions> with, Expectation expect, bool depthBound = false) =>
-            list.Add(new Scenario(name, defect, t, with(O(t)), expect, depthBound));
+            list.Add(new Scenario(name, defect, t, with(O(t)), expect, depthBound, Heavy: HeavyRows.Contains(name)));
 
         // #40: out-of-window duplicate raises an unclearable exception.
         ExplorerOptions S40(ExplorerOptions o, bool srej) => o with { FramesAb = 2, FramesBa = 0, K = 4, Srej = srej, Budget = 1, Faults = FaultKinds.Duplicate };

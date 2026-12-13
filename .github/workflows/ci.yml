@@ -414,6 +414,15 @@ jobs:
       # LM row on the connected seed again with a second link at A that has
       # nothing to send; each must meet its own verdict, station, length and
       # state count unchanged (TlaCheck --lm2-equiv).
+      # PR 5: the larger two-link rows (Scenarios.HeavyRows), which the pull
+      # request cross-check leaves out, explorer against TLC.
+      - name: the heavy calibration rows
+        run: |
+          set -euo pipefail
+          cores=$(nproc)
+          parallel=$(( cores >= 8 ? 4 : 2 ))
+          dotnet run --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 2g \
+            --work "$RUNNER_TEMP/tlacheck-heavy" --heavy
       - name: the one-link LM rows with an idle second client
         run: |
           set -euo pipefail
