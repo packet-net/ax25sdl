@@ -60,6 +60,8 @@ ASSUME
                   "meaning interface: Begin lacks the context field(s) " \o ToString(MDL!MdlContextFields \ DOMAIN c))
         /\ Assert(DOMAIN m.v = DOMAIN MDL!V22,
                   "meaning interface: the views field v must have exactly the fields of V22")
+        /\ Assert(m.st = "Ready" /\ m.tm = "stopped" /\ m.v = MDL!V22,
+                  "meaning interface: NewStation must start in Ready with TM201 stopped and v = cur")
 
 Stations == {"A", "B"}
 Other(s) == IF s = "A" THEN "B" ELSE "A"

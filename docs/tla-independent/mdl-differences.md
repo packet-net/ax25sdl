@@ -2,7 +2,7 @@
 
 The existing Management Data Link meaning (`spec/tla/Ax25MdlMeaning.tla`, A, a port of the MDL interpreter, readings in `docs/mdl-lm-policies.md`) and the independent one (`spec/tla/Ax25MdlMeaningIndependent.tla`, B, written in a stripped copy of the repository from the spec text, the figures and `spec/tla/MdlMeaningInterface.md` alone; choices C1 to C24 in `docs/tla-independent/mdl-choices.md`) were run side by side with `TlaCheck --lockstep --mdl-meaning Ax25MdlMeaningIndependent --lockstep-iterate 8` (docs/tla.md, "Lockstep for the Management Data Link"). A drives the system and B shadows it; after every dispatch the lockstep compares the error flag, the effects (XID frames with every field and the retransmission mark, signals to layer 3), the state, TM201, every field of the views, and the refusals.
 
-Verdict classes, as for the Data Link (`differences.md`), to be filled in by a second reader:
+Verdict classes, as for the Data Link (`differences.md`), given by the second reader (the review of packet-net/ax25sdl#164):
 
 - **(a)** the existing meaning misreads the spec;
 - **(b)** the independent meaning misreads the spec;
@@ -22,12 +22,12 @@ Neither meaning module is changed here; the independent module is the author's f
 
 | | Difference | Rows | Verdict |
 | --- | --- | --- | --- |
-| M1 | The initiator's Optional Functions offer: A offers every reject mode the station can do (selective reject-reject and selective reject both set); B offers only the highest | `mdl-157-third-mode`, `mdl-157-declined`, `mdl-caps-of` | |
-| M2 | The responder's `SREJ_acceptable` when the command offers selective reject-reject but not selective reject: A false (reads the SREJ bit only), B true (the higher offer includes it) | `mdl-caps-of` | |
-| M3 | The XID response's F bit with the existing meaning's "response echoes P" reading off: A sends F = 0, B sends F = 1 | `mdl-129-as-drawn` | |
-| M4 | AC, AV and RC as three counters (the existing meaning's reading off): A retries again, B gives up with MDL-ERROR (C) | `mdl-126-as-drawn` | |
-| M5 | The initiator's "Set Receive N1 to Default" with the existing meaning's reading off: A sets the receive view, B the transmit view | `mdl-130-as-drawn` | |
-| M6 | An absent Optional Functions field with the existing meaning's "absent selects the default" option on: A moves to modulo 128 with selective reject, B keeps the current values | `mdl-158-default` | |
+| M1 | The initiator's Optional Functions offer: A offers every reject mode the station can do (selective reject-reject and selective reject both set); B offers only the highest | `mdl-157-third-mode`, `mdl-157-declined`, `mdl-caps-of` | (a): 4.3.3.7 (1998 p.25) encodes the reject mode as one two-bit code, 6.3.2 says "lesser of the selection offered", and 1998 C5.7 asks "SREJ & REJ selected?" then "SREJ selected?"; the field is one selection, and A's offer with both bits set cannot be sent |
+| M2 | The responder's `SREJ_acceptable` when the command offers selective reject-reject but not selective reject: A false (reads the SREJ bit only), B true (the higher offer includes it) | `mdl-caps-of` | (a) against 1998: that ordering puts selective reject-reject above selective reject, so offering it admits selective reject; 2017 and 2025 dropped the mode (ax25spec#157) |
+| M3 | The XID response's F bit with the existing meaning's "response echoes P" reading off: A sends F = 0, B sends F = 1 | `mdl-129-as-drawn` | (d) row option; spec side ax25spec#129 |
+| M4 | AC, AV and RC as three counters (the existing meaning's reading off): A retries again, B gives up with MDL-ERROR (C) | `mdl-126-as-drawn` | (d) row option; spec side ax25spec#126, (c) |
+| M5 | The initiator's "Set Receive N1 to Default" with the existing meaning's reading off: A sets the receive view, B the transmit view | `mdl-130-as-drawn` | (d) row option; 1998 C5.3 p.114 draws "set TX N1 to default", so both meanings are right; spec side ax25spec#130 |
+| M6 | An absent Optional Functions field with the existing meaning's "absent selects the default" option on: A moves to modulo 128 with selective reject, B keeps the current values | `mdl-158-default` | (d) row option on a real prose conflict, ax25spec#158 |
 
 ### M1. What the initiator's Optional Functions field offers
 
@@ -85,10 +85,10 @@ Neither meaning module is changed here; the independent module is the author's f
 
 ## Where the two agree
 
-Everything else: on all 44 coupled rows (both XID timings, both XID routings, FRMR, ignoring and DM-ing peers, the Link Multiplexer rows) and on 42 of 49 MDL rows the effects, states, timers, views and refusals were identical at every dispatch. That includes the points where B's choices coincide with the existing meaning's pinned readings without having seen them: one counter with the increment counted (C4), the response's F bit (C15), refusals setting the transmit view (C22), the offer chosen at initiation and the views set on completion (C18), absent fields keeping the current value. Runner options (call bindings, the retransmitting arm's next state) are the same for both by construction (interface concern 2), so `mdl-127-*` and `mdl-131-as-drawn` show nothing.
+Everything else: on all 44 coupled rows (both XID timings, both XID routings, FRMR, ignoring and DM-ing peers, the Link Multiplexer rows) and on 42 of 49 MDL rows the effects, states, timers, views and refusals were identical at every dispatch. That includes points where B's choices coincide with the existing meaning's pinned readings without B having seen them: the response's F bit (C15) and the offer chosen at initiation with the views set on completion (C18) were reached from the figures and prose alone. Three others confirm less than independent arrival would, because `MdlMeaningInterface.md` pointed the author there: the increment counted before `AC > NM201` (C4; interface concern 1), refusals setting the transmit view (C22; concern 3, the Agreement check), and absent fields keeping the current value (concern 5, Keep unasked on by default). B records each of these under "Where the interface forced an answer". Runner options (call bindings, the retransmitting arm's next state) are the same for both by construction (interface concern 2), so `mdl-127-*` and `mdl-131-as-drawn` show nothing.
 
 Places B left as drawn and recorded, not differences here because A does the same: TM201 left running after either FRMR leg (C11, ax25spec#128 point 2), the FRMR that does not reject an XID answering nothing, MDL-ERROR (E) emitted though the error list omits it (C23).
 
-## Possible spec lead (for a second reader; not filed)
+## Spec lead
 
-M1 and M2 together: the text does not say whether a command's Optional Functions field is a set of independent capability bits or one selection on 6.3.2's ordering. Figure C5.4 tests "SREJ/REJ acceptable" and "SREJ acceptable" as separate questions, which suits independent bits; 6.3.2's "lesser of the selection offered" with an ordering of the reject modes suits one selection. Two implementations reading it the two ways can settle a link on different reject modes. It sits next to ax25spec#157 (the third reject mode) and may be covered there; a second reader should check before anything is raised.
+Not new. The question M1 and M2 raise (is a command's Optional Functions field a set of independent capability bits or one selection?) is settled by 4.3.3.7, which encodes the reject mode as one two-bit code: one selection. What remains is ax25spec#157 (the third reject mode, dropped from the 2017 and 2025 text). The reference meaning's M1 and M2 readings are left for a follow-up issue; neither meaning is changed here.

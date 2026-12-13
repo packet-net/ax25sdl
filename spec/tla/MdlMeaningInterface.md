@@ -71,7 +71,7 @@ What persists between dispatches, and so is part of the model's state. `NewStati
 
 ### Fixed fields
 
-The harness reads, seeds or writes these, so their names, types and meanings are fixed. The list is `MdlFixedFields` in `Ax25MdlValues.tla`, and both harnesses check it at start-up: a meaning whose `NewStation` or `Persist` lacks one, or whose context lacks one of `MdlContextFields`, or whose `v` is not shaped as `V22`, stops TLC before any state is explored with an error that starts "meaning interface:".
+The harness reads, seeds or writes these, so their names, types and meanings are fixed. The list is `MdlFixedFields` in `Ax25MdlValues.tla`, and both harnesses check it at start-up: a meaning whose `NewStation` or `Persist` lacks one, or whose context lacks one of `MdlContextFields`, or whose `v` is not shaped as `V22`, or whose `NewStation` does not start in `Ready` with `tm = "stopped"` and `v = cur`, stops TLC before any state is explored with an error that starts "meaning interface:".
 
 | Field | What it is | Type |
 | --- | --- | --- |
