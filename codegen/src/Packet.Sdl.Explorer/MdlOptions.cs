@@ -27,8 +27,10 @@ public enum MdlChecks
     ModulusFixed = 128,
     /// <summary>Coupled to the Data Link (property 6, informational): from the MDL-NEGOTIATE Confirm (the initiator) or the XID response (the responder) until the link ends, the Data Link runs the modulus, reject mode, k and N2 that exchange left it with. Off by default.</summary>
     SettingsFixed = 256,
+    /// <summary>6.3.2's "lesser of" (ax25sdl#165): when an initiator reports MDL-NEGOTIATE Confirm, each field it asked about (Classes of Procedures, Optional Functions) settled on the best both stations can do: full duplex only if both can, modulo 128 only if both can, and the highest reject mode both can do. The MDL pair only.</summary>
+    LesserOf = 512,
 
-    Default = Agreement | Termination | XidLost | NoMdlError | KeepUnasked | Deadlock,
+    Default = Agreement | Termination | XidLost | NoMdlError | KeepUnasked | Deadlock | LesserOf,
 
     /// <summary>The checks of a coupled row unless it says otherwise (<see cref="MdlCoupling"/>): the MDL pair's, less Deadlock (the Data Link's deadlock check covers the coupled system), with property 5.</summary>
     CoupledDefault = Agreement | Termination | XidLost | NoMdlError | KeepUnasked | ModulusFixed,
@@ -85,6 +87,9 @@ public sealed record MdlOptions
 
     /// <summary>ax25spec#213: the two ends use different octet orders for the bit-field parameters, so every XID frame delivered has its Classes of Procedures and Optional Functions bits swapped (docs/mdl-lm-policies.md).</summary>
     public bool OctetSwap { get; init; }
+
+    /// <summary>ax25spec#157: seed a station that can do selective reject-reject but not selective reject even under <see cref="MdlReadings.RejectOrdered"/>, which otherwise seeds none (docs/mdl-lm-policies.md, reading 8).</summary>
+    public bool AllowUnordered { get; init; }
 
     /// <summary>The values both stations hold before any exchange: "v22" (after Set Version 2.2) or "v20".</summary>
     public string Current { get; init; } = "v22";
@@ -145,9 +150,11 @@ public sealed record MdlOptions
         if (!r.BindEvident) sb.Append(", #131 as drawn");
         if (r.AbsentDefaults) sb.Append(", absent field = default");
         if (!r.ReceiveDefaultIsTransmit) sb.Append(", #130 as drawn");
+        if (!r.RejectOrdered) sb.Append(", #157 as drawn");
         if (LowLimitAt.Length > 0) sb.Append(CultureInfo.InvariantCulture, $", low limit at {LowLimitAt}");
         if (UndrawnIgnore) sb.Append(", undrawn ignored");
         if (OctetSwap) sb.Append(", octet order differs");
+        if (AllowUnordered) sb.Append(", unordered reject capabilities allowed");
         if (Inject != MdlInject.None) sb.Append(CultureInfo.InvariantCulture, $", inject {Inject} at {InjectAt}");
         foreach (var (who, caps) in new[] { ("A", CapsA), ("B", CapsB) })
             foreach (var kv in caps.OrderBy(k => k.Key, StringComparer.Ordinal))

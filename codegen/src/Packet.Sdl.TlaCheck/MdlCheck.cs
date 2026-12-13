@@ -31,6 +31,12 @@ public enum MdlTables
     ConfirmRemoved,
     /// <summary>fixtures/tables-mdl-frmr-other-error: an FRMR that does not reject the XID reports MDL-ERROR (E).</summary>
     FrmrOtherError,
+    /// <summary>fixtures/tables-mdl-lesser: OF Negotiation Response settles on implicit reject where both stations can do selective reject (ax25sdl#165).</summary>
+    Lesser,
+    /// <summary>fixtures/tables-mdl-lesser-mod: OF Negotiation Response sets modulo 8 where both stations can do modulo 128.</summary>
+    LesserMod,
+    /// <summary>fixtures/tables-mdl-lesser-dup: COP Negotiation Response sets half duplex where both stations can do full duplex.</summary>
+    LesserDup,
 }
 
 /// <summary>One MDL cross-check row: a named scenario, the issue or rule it shows, and its expected verdict.</summary>
@@ -66,6 +72,9 @@ public static class MdlCheck
         MdlTables.RefusalAccepts => "tables-mdl-refusal-accepts",
         MdlTables.ConfirmRemoved => "tables-mdl-confirm-removed",
         MdlTables.FrmrOtherError => "tables-mdl-frmr-other-error",
+        MdlTables.Lesser => "tables-mdl-lesser",
+        MdlTables.LesserMod => "tables-mdl-lesser-mod",
+        MdlTables.LesserDup => "tables-mdl-lesser-dup",
         _ => "",
     };
 
@@ -115,7 +124,12 @@ public static class MdlCheck
         // ax25spec#157: the third reject mode.
         Add("mdl-157-third-mode", "#157", MdlTables.Current, o => o with { CapsA = Caps("SREJ_or_REJ_acceptable=t"), CapsB = Caps("SREJ_or_REJ_acceptable=t"), Checks = MdlChecks.Default | MdlChecks.ThirdRejectMode },
             Fails("ThirdRejectMode", Station.B, 2));
+        // A offers only its highest mode (ax25sdl#165); pinned, B (selective reject only) accepts the lower mode it admits.
         Add("mdl-157-declined", "#157", MdlTables.Current, o => o with { CapsA = Caps("SREJ_or_REJ_acceptable=t"), Checks = MdlChecks.Default | MdlChecks.ThirdRejectMode }, Clean(4));
+        // As drawn (2017 and 2025: two modes), B reads the selective reject bit alone and the link settles on implicit reject.
+        // The ordering's other half, opted out of: A can do selective reject-reject but not selective reject, offers it, B picks the selective reject it admits, A cannot run it.
+        Add("mdl-157-unordered", "#157", MdlTables.Current, o => o with { CapsA = Caps("SREJ_or_REJ_acceptable=t,SREJ_acceptable=f"), AllowUnordered = true }, Fails("Agreement", Station.A, 3));
+        Add("mdl-157-as-drawn", "#157", MdlTables.Current, o => o with { CapsA = Caps("SREJ_or_REJ_acceptable=t"), Readings = pinned with { RejectOrdered = false } }, Fails("LesserOf", Station.A, 3));
 
         // ax25spec#158: an absent field keeps the current value (the figures), or selects the default (6.3.2).
         Add("mdl-158-keep", "#158", MdlTables.Current, o => o with { Current = "v20", CapsA = Caps("COP_negotiation_requested=f,OF_negotiation_requested=f") }, Clean(4));
@@ -139,7 +153,7 @@ public static class MdlCheck
         {
             CapsA = Caps("OF_negotiation_requested=tf,modulo_128_acceptable=tf,SREJ_or_REJ_acceptable=tf,SREJ_acceptable=tf"),
             CapsB = Caps("modulo_128_acceptable=tf,SREJ_or_REJ_acceptable=tf,SREJ_acceptable=tf"),
-        }, Clean(512));
+        }, Clean(288));
         Add("mdl-caps-cop", "property 1", MdlTables.Current, o => o with
         {
             CapsA = Caps("COP_negotiation_requested=tf,full_duplex_acceptable=tf"),
@@ -163,6 +177,9 @@ public static class MdlCheck
         Add("mdl-seeded-xid-undrawn", "seeded", MdlTables.XidArmDeleted, o => o, Fails("UndrawnInput", Station.B, 2));
         Add("mdl-seeded-error", "seeded", MdlTables.SpuriousError, o => o, Fails("NoMdlError", Station.B, 2));
         Add("mdl-seeded-unasked", "seeded", MdlTables.UnaskedChange, o => o with { Current = "v20", CapsA = Caps("COP_negotiation_requested=f,OF_negotiation_requested=f") }, Fails("KeepUnasked", Station.B, 2));
+        Add("mdl-seeded-lesser", "seeded", MdlTables.Lesser, o => o, Fails("LesserOf", Station.A, 3));
+        Add("mdl-seeded-lesser-mod", "seeded", MdlTables.LesserMod, o => o, Fails("LesserOf", Station.A, 3));
+        Add("mdl-seeded-lesser-dup", "seeded", MdlTables.LesserDup, o => o, Fails("LesserOf", Station.A, 3));
         Add("mdl-seeded-deadlock", "seeded", MdlTables.TimerUnstarted, o => o with { Budget = 1, Faults = MdlFaults.Drop, Checks = noError }, Fails("Deadlock", null, 2));
         return list;
     }
@@ -196,9 +213,11 @@ public static class MdlCheck
         C("BindEvident", Bool(o.Readings.BindEvident));
         C("AbsentDefaults", Bool(o.Readings.AbsentDefaults));
         C("ReceiveDefaultIsTransmit", Bool(o.Readings.ReceiveDefaultIsTransmit));
+        C("RejectOrdered", Bool(o.Readings.RejectOrdered));
         C("LowLimitAt", Set(o.LowLimitAt.Select(ch => ch.ToString())));
         C("UndrawnIgnore", Bool(o.UndrawnIgnore));
         C("OctetSwap", Bool(o.OctetSwap));
+        C("AllowUnordered", Bool(o.AllowUnordered));
         C("Current", "\"" + o.Current + "\"");
         C("InjectAt", "\"" + o.InjectAt + "\"");
         C("InjectForm", o.Inject switch

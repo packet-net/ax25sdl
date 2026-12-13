@@ -154,6 +154,8 @@ public static class MdlExplorer
         ArgumentNullException.ThrowIfNull(o);
         tables ??= TableLoader.Load(o.TablesDir, "management_data_link");
         var seeds = Seeds(o, tables);
+        if (seeds.Count == 0)
+            throw new ArgumentException("no initial state: under ax25spec#157's ordering (reading 8) a station that can do selective reject-reject must be able to do selective reject; allow it with AllowUnordered (--allow-unordered) or read #157 as drawn");
         var parent = new List<(int Parent, MdlMove Move)>();
         var terminal = new List<bool>();
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -210,13 +212,19 @@ public static class MdlExplorer
 
     // ─── Seeds ────────────────────────────────────────────────────────
 
-    /// <summary>Every initial state: each station's capabilities over their domains, A's varying slowest.</summary>
+    /// <summary>
+    /// Every initial state: each station's capabilities over their domains, A's
+    /// varying slowest. Under ax25spec#157's ordering (<see cref="MdlReadings.RejectOrdered"/>)
+    /// a station that can do selective reject-reject can do selective reject, so
+    /// capabilities that say otherwise are not seeded.
+    /// </summary>
     public static List<MdlState> Seeds(MdlOptions o, TableSet tables)
     {
         var current = o.Current == "v20" ? MdlViews.Version20 : MdlViews.Version22;
         var seeds = new List<MdlState>();
-        foreach (var capsA in CapCombos(o, Station.A))
-            foreach (var capsB in CapCombos(o, Station.B))
+        bool Ordered(IReadOnlyDictionary<string, bool> c) => !o.Readings.RejectOrdered || o.AllowUnordered || !c["SREJ_or_REJ_acceptable"] || c["SREJ_acceptable"];
+        foreach (var capsA in CapCombos(o, Station.A).Where(Ordered))
+            foreach (var capsB in CapCombos(o, Station.B).Where(Ordered))
                 seeds.Add(new MdlState
                 {
                     A = new ManagementDataLinkMachine(tables, MdlValues.Own("A", o.LowLimitAt.Contains('A')), capsA, current, o.Nm201, o.Readings),
@@ -397,6 +405,10 @@ public static class MdlExplorer
             && Disagreement(m.Views, s.M(peer).Views) is { } why)
             return (step.TransitionId, new MdlViolation("Agreement", st, $"MDL-NEGOTIATE Confirm at {st}, but {why} ({st}: {m.Views.Render()}; {peer}: {s.M(peer).Views.Render()})"));
 
+        if (o.Checks.HasFlag(MdlChecks.LesserOf) && step.Effects.OfType<UpperEffect>().Any(u => u.Primitive == "MDL_NEGOTIATE_confirm")
+            && NotLesser(m.Caps, s.M(peer).Caps, m.Views) is { } lesser)
+            return (step.TransitionId, new MdlViolation("LesserOf", st, $"MDL-NEGOTIATE Confirm at {st}, but {lesser} ({st}: {m.Views.Render()})"));
+
         if (o.Checks.HasFlag(MdlChecks.KeepUnasked) && input.Fields is { } fl && input.Event is "XID_command_received" or "XID_response_received"
             && Unasked(fl, before, m.Views) is { } changed)
             return (step.TransitionId, new MdlViolation("KeepUnasked", st, $"{changed} changed on {input.Event}, which carries no field for it"));
@@ -420,6 +432,22 @@ public static class MdlExplorer
         if (x.Reject != y.Reject) return "reject mode differs";
         foreach (var p in new[] { "N1", "k", "N2", "T1" })
             if (x.Tx(p) > y.Rx(p) || y.Tx(p) > x.Rx(p)) return p + " exceeds the limit the other end stated";
+        return null;
+    }
+
+    /// <summary>
+    /// 6.3.2's "lesser of" at the initiator's Confirm (ax25sdl#165): for each
+    /// field the initiator <paramref name="a"/> asked about, the value it settled
+    /// on is the best both stations can do, by the ordering selective
+    /// reject-reject, selective reject, implicit reject; null when it is.
+    /// </summary>
+    public static string? NotLesser(IReadOnlyDictionary<string, bool> a, IReadOnlyDictionary<string, bool> b, MdlViews v)
+    {
+        bool Both(string atom) => a[atom] && b[atom];
+        if (a["COP_negotiation_requested"] && v.Duplex != (Both("full_duplex_acceptable") ? "full" : "half")) return "the duplex is not the lesser of the two stations' capabilities";
+        if (a["OF_negotiation_requested"] && v.Modulo != (Both("modulo_128_acceptable") ? 128 : 8)) return "the modulus is not the lesser of the two stations' capabilities";
+        var best = Both("SREJ_or_REJ_acceptable") ? "srej/rej" : Both("SREJ_acceptable") ? "srej" : "implicit";
+        if (a["OF_negotiation_requested"] && v.Reject != best) return $"the reject mode is {v.Reject}, where both stations can do {best}";
         return null;
     }
 

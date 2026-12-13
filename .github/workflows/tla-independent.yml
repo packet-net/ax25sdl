@@ -5,8 +5,12 @@ name: tla-independent
 # then the plain cross-check (explorer against TLC) on the independent meaning,
 # then the same lockstep for the Management Data Link's independent meaning.
 # Informational: the differences are the product
-# (docs/tla-independent/differences.md), so both steps may fail without failing
-# the job; the reports are in the job summary and the uploaded artifact. About
+# (docs/tla-independent/differences.md), so they do not fail the job; the
+# reports are in the job summary and the uploaded artifact. A lockstep row that
+# fails to run does (packet-net/ax25sdl#166: the Data Link lockstep failed to
+# parse for a day unseen), except the five rows known to time out
+# (docs/tla-independent/differences.md). The plain cross-check on the
+# independent meaning stays informational. About
 # an hour on a self-hosted runner, so it runs only when what it checks changes,
 # weekly, and on demand. Its own workflow because GitHub has no job-level path
 # filter.
@@ -77,15 +81,20 @@ jobs:
         run: dotnet build codegen/src/Packet.Sdl.TlaCheck --configuration Release --nologo -v q
       # Up to 8 runs per row: each run sets the differences already found aside
       # and looks for the next one.
+      # Fails only on a row that did not run (an error, or a timeout other than
+      # the five known ones); differences pass.
       - name: lockstep, Ax25Meaning against Ax25MeaningIndependent
-        continue-on-error: true
         run: |
           set -euo pipefail
           cores=$(nproc)
           parallel=$(( cores >= 8 ? 4 : 2 ))
           dotnet run --no-build --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 1g \
-            --work "$RUNNER_TEMP/tla-lockstep" --timeout 300 --lockstep --meaning Ax25MeaningIndependent --lockstep-iterate 8 | tee "$RUNNER_TEMP/reports/lockstep.md"
+            --work "$RUNNER_TEMP/tla-lockstep" --timeout 300 --lockstep --meaning Ax25MeaningIndependent --lockstep-iterate 8 \
+            --lockstep-differences-pass --lockstep-known-timeouts "$KNOWN_TIMEOUTS" | tee "$RUNNER_TEMP/reports/lockstep.md"
+        env:
+          KNOWN_TIMEOUTS: d54-cold-v20-wrap,d54-cold-v22-wrap,sabm-b-mod128-wrap,set-version-flag-only-v20,set-version-flag-only-v22
       - name: cross-check, explorer against TLC on Ax25MeaningIndependent
+        if: ${{ !cancelled() }}
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -96,14 +105,16 @@ jobs:
       # packet-net/ax25sdl#158 PR 6: the Management Data Link's independent
       # meaning, in lockstep with Ax25MdlMeaning on every MDL row and every row
       # with the MDL coupled (docs/tla-independent/mdl-differences.md).
+      # Fails only on a row that did not run; differences pass.
       - name: MDL lockstep, Ax25MdlMeaning against Ax25MdlMeaningIndependent
-        continue-on-error: true
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           cores=$(nproc)
           parallel=$(( cores >= 8 ? 4 : 2 ))
           dotnet run --no-build --project codegen/src/Packet.Sdl.TlaCheck --configuration Release -- --jar "$TLA2TOOLS_JAR" --parallel "$parallel" --heap 1g \
-            --work "$RUNNER_TEMP/tla-mdl-lockstep" --timeout 300 --lockstep --mdl-meaning Ax25MdlMeaningIndependent --lockstep-iterate 8 | tee "$RUNNER_TEMP/reports/mdl-lockstep.md"
+            --work "$RUNNER_TEMP/tla-mdl-lockstep" --timeout 300 --lockstep --mdl-meaning Ax25MdlMeaningIndependent --lockstep-iterate 8 \
+            --lockstep-differences-pass | tee "$RUNNER_TEMP/reports/mdl-lockstep.md"
       - name: job summary
         if: always()
         run: |

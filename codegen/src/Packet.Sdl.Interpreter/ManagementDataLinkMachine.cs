@@ -6,9 +6,10 @@ namespace Packet.Sdl.Interpreter;
 
 /// <summary>
 /// The Optional Functions parameter field of an XID frame, as values: in a
-/// command, what the sender offers (its capabilities); in a response, the one
-/// selection the responder made. <see cref="Present"/> false is an absent
-/// field.
+/// command, what the sender offers (its modulus capability and the one reject
+/// mode it offers, its highest: 4.3.3.7 encodes the reject mode as one two-bit
+/// code, ax25sdl#165); in a response, the one selection the responder made.
+/// <see cref="Present"/> false is an absent field.
 /// </summary>
 /// <param name="Present">The frame carries the field.</param>
 /// <param name="Mod128">Modulo 128 (extended) offered or selected.</param>
@@ -141,6 +142,7 @@ public sealed record MdlViews(
 /// <param name="ResponseEchoesP">ax25spec#129: the XID response carries F = the command's P. Off: the responder sets P := 1 and the response carries the pending F, 0.</param>
 /// <param name="BindEvident">ax25spec#131: the 15 call names that name no subroutine bind to the evident one. Off: only the three T1 calls bind (their names are their subroutines' with spaces for underscores).</param>
 /// <param name="ReceiveDefaultIsTransmit">ax25spec#130: the initiator's "Set Receive p to Default" sets the value it transmits with, the one its "Accept Receive p from XID Response" sets. Off: it sets its receive view, as the words say.</param>
+/// <param name="RejectOrdered">ax25spec#157 (the 1998 ordering, 6.3.2 "lesser of"): the reject modes are one ordered selection, selective reject-reject above selective reject above implicit reject, so an offer or selection of selective reject-reject also admits selective reject, and a station that can do selective reject-reject can do selective reject (the explorer seeds no other). Off (the 2017 and 2025 text, which defines two modes): "SREJ Acceptable?" reads the selective reject bit alone.</param>
 /// <param name="AbsentDefaults">ax25spec#158 (6.3.2's reading): an absent Classes of Procedures or Optional Functions field selects the default (half duplex; modulo 128 and selective reject). Off (the figures' reading): the current value is kept.</param>
 public sealed record MdlReadings(
     bool OneCounter = true,
@@ -148,7 +150,8 @@ public sealed record MdlReadings(
     bool ResponseEchoesP = true,
     bool BindEvident = true,
     bool AbsentDefaults = false,
-    bool ReceiveDefaultIsTransmit = true)
+    bool ReceiveDefaultIsTransmit = true,
+    bool RejectOrdered = true)
 {
     public static readonly MdlReadings Pinned = new();
 }
@@ -401,7 +404,8 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
             case "full_duplex_acceptable": return Caps[atom] && Fields(atom).Cop == "full";
             case "modulo_128_acceptable": return Caps[atom] && Fields(atom).Of.Mod128;
             case "SREJ_or_REJ_acceptable": return Caps[atom] && Fields(atom).Of.SrejRej;
-            case "SREJ_acceptable": return Caps[atom] && Fields(atom).Of.Srej;
+            // ax25sdl#165, ax25spec#157 pinned: an offer of the higher mode admits the lower.
+            case "SREJ_acceptable": return Caps[atom] && (Fields(atom).Of.Srej || (_readings.RejectOrdered && Fields(atom).Of.SrejRej));
             default:
                 if (Caps.TryGetValue(atom, out var cap)) return cap;
                 throw new InvalidOperationException($"guard atom `{atom}` has no binding in the MDL interpreter");
@@ -499,7 +503,9 @@ public sealed class ManagementDataLinkMachine : TableMachine<MdlInput>
 
             // Optional functions (figc5.4).
             case "Select Required Functions":
-                _offer = new OfField(true, Caps["modulo_128_acceptable"], Caps["SREJ_or_REJ_acceptable"], Caps["SREJ_acceptable"]);
+                // One reject mode, the highest the station can do (4.3.3.7's two-bit code; ax25sdl#165).
+                var srejRej = Caps["SREJ_or_REJ_acceptable"];
+                _offer = new OfField(true, Caps["modulo_128_acceptable"], srejRej, !srejRej && Caps["SREJ_acceptable"]);
                 return;
             case "Add Receive OF Parameter field to XID Command":
                 _out = _out with { Of = _offer ?? throw new InvalidOperationException($"`{verb}` before Select Required Functions") };

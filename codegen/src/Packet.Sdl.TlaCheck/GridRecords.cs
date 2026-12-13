@@ -184,7 +184,8 @@ internal static class GridRecords
             (string?)d["signature"] ?? "",
             (d["steps"] as JsonArray ?? new JsonArray()).Select(x => (string)x!).ToList(),
             (string?)d["detail"] ?? "")).ToList();
-        return new LockstepRow(diffs, (long?)o["states"] ?? 0, (bool?)o["exhausted"] ?? false, (string?)o["error"] ?? "", (double?)o["seconds"] ?? 0);
+        return new LockstepRow(diffs, (long?)o["states"] ?? 0, (bool?)o["exhausted"] ?? false, (string?)o["error"] ?? "", (double?)o["seconds"] ?? 0,
+            ((string?)o["error"] ?? "").Contains("timeout: ", StringComparison.Ordinal));
     }
 
     /// <summary>The closing summary of a cross-check grid run: the verdicts, agreement and the time spent.</summary>

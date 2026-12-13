@@ -18,17 +18,18 @@ Two Management Data Link machines (figc5) over an XID channel.
   --budget N            channel fault budget (default 0)
   --faults LIST         comma list of drop,dup (default drop,dup)
   --current v22|v20     values before any exchange (default v22)
-  --as-drawn LIST       read these slips as drawn: 126,127,129,130,131 (default: all pinned)
+  --as-drawn LIST       read these slips as drawn: 126,127,129,130,131,157 (default: all pinned)
   --low-limit A|B|AB    that station states N1, k, N2 and T1 limits below the default
   --absent-default      an absent COP or OF field selects the default (6.3.2), not the current value
   --undrawn-ignore      an undrawn input is ignored, not reported (ax25spec#133)
   --octet-swap          the two ends use different octet orders for the bit-field parameters (ax25spec#213)
+  --allow-unordered     seed a station that can do SREJ/REJ but not SREJ even under #157's ordering (reading 8)
   --inject-at A|B       hand that station one frame, as received, once
   --inject FORM         frmr-xid, frmr-other, xid-p0 or xid-response
   --caps-a SPEC         A's capabilities: atom=t|f|tf,... (atoms not listed keep their default)
   --caps-b SPEC         the same for B
   --check LIST          add checks: third-reject-mode
-  --disable LIST        drop checks: agreement, termination, xid-lost, no-mdl-error, keep-unasked, deadlock
+  --disable LIST        drop checks: agreement, termination, xid-lost, no-mdl-error, keep-unasked, lesser-of, deadlock
   --max-states N        visited-state cap (default 2000000)
   --fired               list the table rows fired
 
@@ -73,7 +74,8 @@ exit code: 0 clean, 1 violation, 2 cap hit
                                     "129" => o.Readings with { ResponseEchoesP = false },
                                     "130" => o.Readings with { ReceiveDefaultIsTransmit = false },
                                     "131" => o.Readings with { BindEvident = false },
-                                    _ => throw new ArgumentException($"--as-drawn: 126, 127, 129, 130 or 131, not `{n}`"),
+                                    "157" => o.Readings with { RejectOrdered = false },
+                                    _ => throw new ArgumentException($"--as-drawn: 126, 127, 129, 130, 131 or 157, not `{n}`"),
                                 },
                             };
                         break;
@@ -81,6 +83,7 @@ exit code: 0 clean, 1 violation, 2 cap hit
                     case "--low-limit": o = o with { LowLimitAt = Next() }; break;
                     case "--undrawn-ignore": o = o with { UndrawnIgnore = true }; break;
                     case "--octet-swap": o = o with { OctetSwap = true }; break;
+                    case "--allow-unordered": o = o with { AllowUnordered = true }; break;
                     case "--inject-at":
                     {
                         var a = Next();
@@ -117,6 +120,7 @@ exit code: 0 clean, 1 violation, 2 cap hit
                                     "xid-lost" => MdlChecks.XidLost,
                                     "no-mdl-error" => MdlChecks.NoMdlError,
                                     "keep-unasked" => MdlChecks.KeepUnasked,
+                                    "lesser-of" => MdlChecks.LesserOf,
                                     "deadlock" => MdlChecks.Deadlock,
                                     _ => throw new ArgumentException($"unknown check `{n}`"),
                                 }),
@@ -136,7 +140,13 @@ exit code: 0 clean, 1 violation, 2 cap hit
         }
 
         Console.WriteLine("scenario: " + o);
-        var r = MdlExplorer.Run(o);
+        MdlResult r;
+        try { r = MdlExplorer.Run(o); }
+        catch (ArgumentException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 64;
+        }
         Console.WriteLine(r.Render());
         if (fired) foreach (var f in r.Fired.Order(StringComparer.Ordinal)) Console.WriteLine("fired " + f);
         return r.Kind switch { "clean" => 0, "bound" => 2, _ => 1 };
