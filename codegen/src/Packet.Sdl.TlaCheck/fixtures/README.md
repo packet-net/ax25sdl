@@ -408,11 +408,13 @@ print('ok')
 
 ## The MDL's lesser-of rule (packet-net/ax25sdl#165, #158 PR 7)
 
-One copy of `spec/json` at ax25spec bbad1a0 (the pin of `main` at 5841915), with one edit, so that the new MDL check LesserOf, which counts the capability rows clean, has a seeded row both tools must catch (`MdlCheck.cs`; `docs/tla.md`, "The Management Data Link"). The edited path carries a `notes` field starting `SEEDED DEFECT`.
+Three copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at 5841915), each with one edit (the last two from the review of #167), so that each clause of the new MDL check LesserOf, which counts the capability rows clean, has a seeded row both tools must catch (`MdlCheck.cs`; `docs/tla.md`, "The Management Data Link"). The edited path carries a `notes` field starting `SEEDED DEFECT`.
 
 | Fixture | Edit | Scenario (`TlaCheck` row) | What fires, in both tools |
 | --- | --- | --- | --- |
 | `tables-mdl-lesser` | In `optional_functions_subroutines.g.json`, OF Negotiation Response's path `t02_of_negotiation_response_yes_yes_no_yes` (both can do modulo 128 and selective reject) draws `Set Implicit Reject` instead of `Set Selective Reject`. | `mdl-seeded-lesser` (`mdl-base`, clean, 4 states) | LesserOf at A, 3 steps (the two ends agree, on implicit reject) |
+| `tables-mdl-lesser-mod` | In `optional_functions_subroutines.g.json`, the same path draws `Set Normal` instead of `Set Extended`. | `mdl-seeded-lesser-mod` (`mdl-base`) | LesserOf at A, 3 steps (both on modulo 8) |
+| `tables-mdl-lesser-dup` | In `classes_of_procedures_negotiation_subroutines.g.json`, COP Negotiation Response's path `t01_cop_negotiation_response_yes_yes` (both can do full duplex) draws `Set Half Duplex` instead of `Set Full Duplex`. | `mdl-seeded-lesser-dup` (`mdl-base`) | LesserOf at A, 3 steps (both half duplex) |
 
 The script, run from the repository root as `python3 -I script.py .`:
 
@@ -444,6 +446,22 @@ def lesser(d):
         if a['verb'] == 'Set Selective Reject': a['verb'] = 'Set Implicit Reject'
     p['notes'] = NOTE + 'the path where both can do selective reject sets implicit reject.'
 edit(os.path.join(copy('tables-mdl-lesser'), 'optional_functions_subroutines.g.json'), lesser)
+
+# Lesser of, the modulus: OF Negotiation Response sets modulo 8 where both stations can do modulo 128.
+def lesser_mod(d):
+    p = path_of(d, 'OF_Negotiation_Response', 't02_of_negotiation_response_yes_yes_no_yes')
+    for a in p['actions']:
+        if a['verb'] == 'Set Extended': a['verb'] = 'Set Normal'
+    p['notes'] = NOTE + 'the path where both can do modulo 128 sets modulo 8.'
+edit(os.path.join(copy('tables-mdl-lesser-mod'), 'optional_functions_subroutines.g.json'), lesser_mod)
+
+# Lesser of, the duplex: COP Negotiation Response sets half duplex where both stations can do full duplex.
+def lesser_dup(d):
+    p = path_of(d, 'COP_Negotiation_Response', 't01_cop_negotiation_response_yes_yes')
+    for a in p['actions']:
+        if a['verb'] == 'Set Full Duplex': a['verb'] = 'Set Half Duplex'
+    p['notes'] = NOTE + 'the path where both can do full duplex sets half duplex.'
+edit(os.path.join(copy('tables-mdl-lesser-dup'), 'classes_of_procedures_negotiation_subroutines.g.json'), lesser_dup)
 print('ok')
 ```
 

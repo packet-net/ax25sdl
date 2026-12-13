@@ -154,6 +154,8 @@ public static class MdlExplorer
         ArgumentNullException.ThrowIfNull(o);
         tables ??= TableLoader.Load(o.TablesDir, "management_data_link");
         var seeds = Seeds(o, tables);
+        if (seeds.Count == 0)
+            throw new ArgumentException("no initial state: under ax25spec#157's ordering (reading 8) a station that can do selective reject-reject must be able to do selective reject; allow it with AllowUnordered (--allow-unordered) or read #157 as drawn");
         var parent = new List<(int Parent, MdlMove Move)>();
         var terminal = new List<bool>();
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -220,7 +222,7 @@ public static class MdlExplorer
     {
         var current = o.Current == "v20" ? MdlViews.Version20 : MdlViews.Version22;
         var seeds = new List<MdlState>();
-        bool Ordered(IReadOnlyDictionary<string, bool> c) => !o.Readings.RejectOrdered || !c["SREJ_or_REJ_acceptable"] || c["SREJ_acceptable"];
+        bool Ordered(IReadOnlyDictionary<string, bool> c) => !o.Readings.RejectOrdered || o.AllowUnordered || !c["SREJ_or_REJ_acceptable"] || c["SREJ_acceptable"];
         foreach (var capsA in CapCombos(o, Station.A).Where(Ordered))
             foreach (var capsB in CapCombos(o, Station.B).Where(Ordered))
                 seeds.Add(new MdlState

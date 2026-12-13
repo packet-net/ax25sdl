@@ -88,6 +88,9 @@ public sealed record MdlOptions
     /// <summary>ax25spec#213: the two ends use different octet orders for the bit-field parameters, so every XID frame delivered has its Classes of Procedures and Optional Functions bits swapped (docs/mdl-lm-policies.md).</summary>
     public bool OctetSwap { get; init; }
 
+    /// <summary>ax25spec#157: seed a station that can do selective reject-reject but not selective reject even under <see cref="MdlReadings.RejectOrdered"/>, which otherwise seeds none (docs/mdl-lm-policies.md, reading 8).</summary>
+    public bool AllowUnordered { get; init; }
+
     /// <summary>The values both stations hold before any exchange: "v22" (after Set Version 2.2) or "v20".</summary>
     public string Current { get; init; } = "v22";
 
@@ -151,6 +154,7 @@ public sealed record MdlOptions
         if (LowLimitAt.Length > 0) sb.Append(CultureInfo.InvariantCulture, $", low limit at {LowLimitAt}");
         if (UndrawnIgnore) sb.Append(", undrawn ignored");
         if (OctetSwap) sb.Append(", octet order differs");
+        if (AllowUnordered) sb.Append(", unordered reject capabilities allowed");
         if (Inject != MdlInject.None) sb.Append(CultureInfo.InvariantCulture, $", inject {Inject} at {InjectAt}");
         foreach (var (who, caps) in new[] { ("A", CapsA), ("B", CapsB) })
             foreach (var kv in caps.OrderBy(k => k.Key, StringComparer.Ordinal))

@@ -520,6 +520,13 @@ if (gridMode)
         return 1;
     }
 }
+// A known timeout must name a calibration row: a misspelt name would never match.
+var rowNames = allScenarios.Select(s => s.Name).Concat(MdlCheck.Calibration(MdlDir).Select(s => s.Name)).ToHashSet(StringComparer.Ordinal);
+if (knownTimeouts.FirstOrDefault(n => !rowNames.Contains(n)) is { } unknownRow)
+{
+    Console.Error.WriteLine($"--lockstep-known-timeouts: no calibration row is named `{unknownRow}`");
+    return 1;
+}
 if (list)
 {
     foreach (var s in scenarios) Console.WriteLine(gridMode ? $"{cellIndex[s.Name],4} {s.Name}" : $"{s.Name,-22} {s.Defect,-18} {s.Tables,-8} {s.Expect?.Label}");

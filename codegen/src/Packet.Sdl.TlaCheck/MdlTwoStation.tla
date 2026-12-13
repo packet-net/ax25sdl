@@ -27,6 +27,7 @@ CONSTANTS
     LowLimitAt,       \* stations that state N1, k, N2 and T1 limits below the default
     UndrawnIgnore,    \* ax25spec#133: an undrawn input is ignored instead of reported
     OctetSwap,        \* ax25spec#213: the two ends use different octet orders for the bit-field parameters
+    AllowUnordered,   \* ax25spec#157: seed a station that can do selective reject-reject but not selective reject anyway
     Current,          \* the values before any exchange: "v22" or "v20"
     InjectAt,         \* the station the harness hands one frame to, or ""
     InjectForm,       \* "frmr-xid", "frmr-other", "xid-p0", "xid-response" or "none"
@@ -80,7 +81,11 @@ Dom(trues, falses, a) == (IF a \in trues THEN {TRUE} ELSE {}) \cup (IF a \in fal
 \* Under ax25spec#157's ordering a station that can do selective
 \* reject-reject can do selective reject; other capabilities are not seeded.
 CapSet(trues, falses) == {f \in [CapAtoms -> BOOLEAN] : (\A a \in CapAtoms : f[a] \in Dom(trues, falses, a))
-                                                       /\ (RejectOrdered /\ f["SREJ_or_REJ_acceptable"] => f["SREJ_acceptable"])}
+                                                       /\ (RejectOrdered /\ ~AllowUnordered /\ f["SREJ_or_REJ_acceptable"] => f["SREJ_acceptable"])}
+
+\* A row with no initial state checks nothing (MdlExplorer.Run refuses it too).
+ASSUME Assert(CapSet(CapTrueA, CapFalseA) # {} /\ CapSet(CapTrueB, CapFalseB) # {},
+              "no initial state: under ax25spec#157's ordering a station that can do selective reject-reject must be able to do selective reject (AllowUnordered)")
 
 CurrentViews == IF Current = "v20" THEN V20 ELSE V22
 

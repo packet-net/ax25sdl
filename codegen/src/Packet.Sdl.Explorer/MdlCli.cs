@@ -23,6 +23,7 @@ Two Management Data Link machines (figc5) over an XID channel.
   --absent-default      an absent COP or OF field selects the default (6.3.2), not the current value
   --undrawn-ignore      an undrawn input is ignored, not reported (ax25spec#133)
   --octet-swap          the two ends use different octet orders for the bit-field parameters (ax25spec#213)
+  --allow-unordered     seed a station that can do SREJ/REJ but not SREJ even under #157's ordering (reading 8)
   --inject-at A|B       hand that station one frame, as received, once
   --inject FORM         frmr-xid, frmr-other, xid-p0 or xid-response
   --caps-a SPEC         A's capabilities: atom=t|f|tf,... (atoms not listed keep their default)
@@ -82,6 +83,7 @@ exit code: 0 clean, 1 violation, 2 cap hit
                     case "--low-limit": o = o with { LowLimitAt = Next() }; break;
                     case "--undrawn-ignore": o = o with { UndrawnIgnore = true }; break;
                     case "--octet-swap": o = o with { OctetSwap = true }; break;
+                    case "--allow-unordered": o = o with { AllowUnordered = true }; break;
                     case "--inject-at":
                     {
                         var a = Next();
@@ -138,7 +140,13 @@ exit code: 0 clean, 1 violation, 2 cap hit
         }
 
         Console.WriteLine("scenario: " + o);
-        var r = MdlExplorer.Run(o);
+        MdlResult r;
+        try { r = MdlExplorer.Run(o); }
+        catch (ArgumentException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 64;
+        }
         Console.WriteLine(r.Render());
         if (fired) foreach (var f in r.Fired.Order(StringComparer.Ordinal)) Console.WriteLine("fired " + f);
         return r.Kind switch { "clean" => 0, "bound" => 2, _ => 1 };
