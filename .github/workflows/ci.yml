@@ -262,7 +262,9 @@ jobs:
     name: semantic validation - TLA+ cross-check
     runs-on: [self-hosted, Linux, X64]
     needs: csharp
-    timeout-minutes: 30
+    # About 11 minutes on a fast runner; on the 8-core studybox the suite
+    # (PR 4's rows included) takes about 30, so the stop is 45.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:

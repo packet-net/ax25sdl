@@ -410,8 +410,9 @@ var scenarios = mdlOnly ? new List<Scenario>()
         && (only is not null || s.Heavy == heavy)).ToList();
 // Property 7: the rows without an MDL, with it present and idle. A row whose
 // tables carry no MDL (an older fixture) takes the MDL tables from spec/json.
+// The two-link rows (PR 5) are left out: a second link takes no MDL.
 if (mdlIdle)
-    scenarios = scenarios.Where(s => s.Options.Mdl is null)
+    scenarios = scenarios.Where(s => s.Options.Mdl is null && s.Options.Lm?.Link2 is null)
         .Select(s => s with { Options = s.Options with { Mdl = MdlCoupling.Idle with { TablesDir = Tlc.HasMdlTables(s.Options.TablesDir) ? null : Dir(TableSetKind.Current) } } })
         .ToList();
 // The Link Multiplexer's equivalence check: the rows without an LM, with it.
