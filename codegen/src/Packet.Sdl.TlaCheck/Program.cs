@@ -390,7 +390,9 @@ if (lmEquiv)
         .Select(s => s with
         {
             Options = s.Options with { Lm = LmCoupling.Equivalence with { TablesDir = Tlc.HasLmTables(s.Options.TablesDir) ? null : Dir(TableSetKind.Current) } },
-            Expect = s.Expect is null ? null : s.Expect with { Steps = null, States = null },
+            // A row whose verdict differs with the LM, for the reason Scenarios.LmEquivalenceDifferences
+            // gives, is held to that list (LmDiff), not to its stub expectation.
+            Expect = s.Expect is null || Scenarios.LmEquivalenceDifferences.ContainsKey(s.Name) ? null : s.Expect with { Steps = null, States = null },
         })
         .ToList();
 var lmDiffs = new ConcurrentDictionary<string, (bool Verdict, string Text)>(StringComparer.Ordinal);
