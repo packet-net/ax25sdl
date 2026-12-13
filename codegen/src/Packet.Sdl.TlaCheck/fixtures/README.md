@@ -406,6 +406,47 @@ edit(os.path.join(copy('tables-mdl-frmr-other-error'), 'negotiating.g.json'), fr
 print('ok')
 ```
 
+## The MDL's lesser-of rule (packet-net/ax25sdl#165, #158 PR 7)
+
+One copy of `spec/json` at ax25spec bbad1a0 (the pin of `main` at 5841915), with one edit, so that the new MDL check LesserOf, which counts the capability rows clean, has a seeded row both tools must catch (`MdlCheck.cs`; `docs/tla.md`, "The Management Data Link"). The edited path carries a `notes` field starting `SEEDED DEFECT`.
+
+| Fixture | Edit | Scenario (`TlaCheck` row) | What fires, in both tools |
+| --- | --- | --- | --- |
+| `tables-mdl-lesser` | In `optional_functions_subroutines.g.json`, OF Negotiation Response's path `t02_of_negotiation_response_yes_yes_no_yes` (both can do modulo 128 and selective reject) draws `Set Implicit Reject` instead of `Set Selective Reject`. | `mdl-seeded-lesser` (`mdl-base`, clean, 4 states) | LesserOf at A, 3 steps (the two ends agree, on implicit reject) |
+
+The script, run from the repository root as `python3 -I script.py .`:
+
+```python
+import json, shutil, os, sys
+root = sys.argv[1]
+SRC = os.path.join(root, 'spec', 'json')
+FIX = os.path.join(root, 'codegen', 'src', 'Packet.Sdl.TlaCheck', 'fixtures')
+NOTE = 'SEEDED DEFECT (TlaCheck MDL fixture): '
+def copy(name):
+    dst = os.path.join(FIX, name)
+    if os.path.exists(dst): shutil.rmtree(dst)
+    shutil.copytree(SRC, dst)
+    return dst
+def edit(path, fn):
+    d = json.load(open(path)); fn(d)
+    with open(path, 'w') as fh: json.dump(d, fh, indent=2, ensure_ascii=False); fh.write('\n')
+def path_of(d, name, pid):
+    for s in d['subroutines']:
+        if s['name'] == name:
+            for p in s['paths']:
+                if p['id'] == pid: return p
+    raise KeyError(pid)
+
+# Lesser of: OF Negotiation Response settles on implicit reject where both stations can do selective reject.
+def lesser(d):
+    p = path_of(d, 'OF_Negotiation_Response', 't02_of_negotiation_response_yes_yes_no_yes')
+    for a in p['actions']:
+        if a['verb'] == 'Set Selective Reject': a['verb'] = 'Set Implicit Reject'
+    p['notes'] = NOTE + 'the path where both can do selective reject sets implicit reject.'
+edit(os.path.join(copy('tables-mdl-lesser'), 'optional_functions_subroutines.g.json'), lesser)
+print('ok')
+```
+
 ## The MDL coupled to the Data Link (packet-net/ax25sdl#158 PR 3)
 
 Four copies of `spec/json` at ax25spec bbad1a0 (the pin of `main` at 170f004), each with one edit (the fourth from review), so that every new rule of the coupled rows that counts something as clean has a row both tools must catch (`Scenarios.cs`, the `mdl-dl-*` rows; `docs/tla.md`, "The MDL coupled to the Data Link"). Every edited row carries a `notes` field starting `SEEDED DEFECT`. The coupled rows also use four of the MDL fixtures above: `tables-mdl-xid-arm-deleted` (XidLost and UndrawnInput with the MDL coupled), `tables-mdl-retry-unbounded` (Termination before SABME, against a peer that ignores XID) and `tables-mdl-confirm-removed` (the coupled rest rule: a Data Link that is up while its MDL never answers is not at rest).

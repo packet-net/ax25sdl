@@ -18,6 +18,10 @@ Neither meaning module is changed here; the independent module is the author's f
 - Rows with at least one difference: 7, all MDL against MDL.
 - Distinct signatures: 6, one per difference below. M3 to M6 appear only on rows that switch one of the existing meaning's readings to the figure as drawn; on those points B agrees with the pinned reading.
 
+## Update, 13 December 2026: M1 and M2 fixed (packet-net/ax25sdl#165, #158 PR 7)
+
+The second reader's verdict (a) on M1 and M2 is acted on in the reference meaning, in `Ax25MdlMeaning.tla` and the C# interpreter together: Select Required Functions offers one reject mode, the highest the station can do (M1), and under the new pinned reading 8, `RejectOrdered` (`docs/mdl-lm-policies.md`; ax25spec#157, the 1998 ordering), `SREJ_acceptable` admits an offer or selection of selective reject-reject (M2), and a station able to do selective reject-reject but not selective reject is not seeded. The independent module is unchanged. Lockstep on the PR's head (tla-independent run 49135658512, `--lockstep-iterate 8`): 95 rows (the MDL rows are now 51), 90 the same throughout, 5 with a difference, no errors; M1 and M2 appear on no row. The five are M3 to M6 as before, and one new row option, `mdl-157-as-drawn` (reading 8 off): `Ready / XID_command_received / fx, v.rej`, A (as drawn) answers implicit reject where B takes the selective reject the offer admits; (d), a row option whose spec side is ax25spec#157. On every default row the two meanings now agree. The table and the sections below are the PR 6 record, kept as found.
+
 ## The differences
 
 | | Difference | Rows | Verdict |
@@ -91,4 +95,4 @@ Places B left as drawn and recorded, not differences here because A does the sam
 
 ## Spec lead
 
-Not new. The question M1 and M2 raise (is a command's Optional Functions field a set of independent capability bits or one selection?) is settled by 4.3.3.7, which encodes the reject mode as one two-bit code: one selection. What remains is ax25spec#157 (the third reject mode, dropped from the 2017 and 2025 text). The reference meaning's M1 and M2 readings are left for a follow-up issue; neither meaning is changed here.
+Not new. The question M1 and M2 raise (is a command's Optional Functions field a set of independent capability bits or one selection?) is settled by 4.3.3.7, which encodes the reject mode as one two-bit code: one selection. What remains is ax25spec#157 (the third reject mode, dropped from the 2017 and 2025 text). The reference meaning's M1 and M2 readings are left for a follow-up issue; neither meaning is changed here. (Done in packet-net/ax25sdl#165, above.)
