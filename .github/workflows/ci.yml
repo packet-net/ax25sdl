@@ -348,6 +348,8 @@ jobs:
           name: tla-fired-shard-${{ matrix.id }}
           path: ${{ runner.temp }}/fired/fired.json
           if-no-files-found: error
+          # A rerun of one shard replaces its earlier artefact instead of failing on the name.
+          overwrite: true
           retention-days: 7
 
   # ─── The cross-check's result: every shard passed, every calibration row ran

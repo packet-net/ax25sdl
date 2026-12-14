@@ -512,7 +512,11 @@ if (lm2Equiv)
     scenarios = scenarios.Where(s => s.Options.Lm is { Link2: null } && s.Options.Mdl is null && s.Options.Seed == SeedKind.Connected)
         .Select(s => s with { Options = s.Options with { Lm = s.Options.Lm! with { Link2 = new Link2Options(0, 0) } } })
         .ToList();
-// One shard of the rows selected (--shard K/N), by position.
+// One shard of the rows selected (--shard K/N), by position. The MDL lockstep
+// shards (--lockstep --mdl-meaning --shard) take their Data Link rows from this
+// same selection, and the MDL rows below by the same rule, so their split is
+// complete too; --accounting checks only the plain run's split, so a lockstep
+// selection of its own would need its own check.
 if (shard is { } sh) scenarios = scenarios.Where((_, i) => i % sh.N == sh.K).ToList();
 var lmDiffs = new ConcurrentDictionary<string, (bool Verdict, string Text)>(StringComparer.Ordinal);
 var idleDiffs = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
