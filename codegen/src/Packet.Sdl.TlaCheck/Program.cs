@@ -137,7 +137,18 @@ its expectation fails, even where the two tools agree.
   --shard K/N       calibration runs (not a grid): only the selected rows whose
                     position in the selection is K modulo N (K from 0), so a
                     long run can be split over parallel jobs; the accounting
-                    check (unfired.txt) needs the whole suite and is skipped
+                    check (unfired.txt) needs the whole suite and is skipped;
+                    write --fired-out and check them together with --accounting
+  --fired-out FILE  the plain calibration run (no --only, --mdl, --mdl-idle,
+                    --lm-equiv, --lm2-equiv, --heavy, grid or --lockstep):
+                    write FILE, the rows this run (or shard) ran and the rows
+                    of each machine they fired, for --accounting
+  --accounting DIR  read every --fired-out file under DIR, one per shard of
+                    one --shard K/N split (or one unsharded run), and check
+                    that shards 0 to N-1 are each there once, that every
+                    calibration row ran exactly once across them, and the
+                    accounting (unfired.txt) on the rows all of them fired.
+                    Runs nothing else
   --coverage-only   grid runs: run only the Coverage phase of each selected
                     cell (no explorer, no Safety, Deadlock or liveness
                     phases), for cells whose coverage was cut; with --results
@@ -211,6 +222,8 @@ var heavy = false;
 var knownTimeouts = new HashSet<string>(StringComparer.Ordinal);
 var differencesPass = false;
 (int K, int N)? shard = null;
+string? firedOut = null;
+string? accountingDir = null;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -259,6 +272,8 @@ for (var i = 0; i < args.Length; i++)
             shard = (k, n);
             break;
         }
+        case "--fired-out": firedOut = Next(); break;
+        case "--accounting": accountingDir = Next(); break;
         case "--coverage-only": coverageOnly = true; break;
         case "--merge-coverage": mergeCoverage = [Next(), Next(), Next()]; break;
         case "--progress": progress = true; break;
@@ -497,7 +512,11 @@ if (lm2Equiv)
     scenarios = scenarios.Where(s => s.Options.Lm is { Link2: null } && s.Options.Mdl is null && s.Options.Seed == SeedKind.Connected)
         .Select(s => s with { Options = s.Options with { Lm = s.Options.Lm! with { Link2 = new Link2Options(0, 0) } } })
         .ToList();
-// One shard of the rows selected (--shard K/N), by position.
+// One shard of the rows selected (--shard K/N), by position. The MDL lockstep
+// shards (--lockstep --mdl-meaning --shard) take their Data Link rows from this
+// same selection, and the MDL rows below by the same rule, so their split is
+// complete too; --accounting checks only the plain run's split, so a lockstep
+// selection of its own would need its own check.
 if (shard is { } sh) scenarios = scenarios.Where((_, i) => i % sh.N == sh.K).ToList();
 var lmDiffs = new ConcurrentDictionary<string, (bool Verdict, string Text)>(StringComparer.Ordinal);
 var idleDiffs = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
@@ -526,6 +545,27 @@ if (knownTimeouts.FirstOrDefault(n => !rowNames.Contains(n)) is { } unknownRow)
 {
     Console.Error.WriteLine($"--lockstep-known-timeouts: no calibration row is named `{unknownRow}`");
     return 1;
+}
+// The plain calibration suite: what --fired-out records and --accounting checks.
+var plainRun = !gridMode && !lockstep && !coverageOnly && !mdlOnly && !mdlIdle && !lmEquiv && !lm2Equiv && !heavy && only is null;
+if (firedOut is not null && !plainRun)
+{
+    Console.Error.WriteLine("--fired-out records the plain calibration run: not with --only, --mdl, --mdl-idle, --lm-equiv, --lm2-equiv, --heavy, a grid, --lockstep or --coverage-only");
+    return 1;
+}
+if (accountingDir is not null)
+{
+    if (!plainRun || shard is not null || firedOut is not null || list)
+    {
+        Console.Error.WriteLine("--accounting checks the shards' --fired-out files and runs nothing: not with any option that selects or runs rows");
+        return 1;
+    }
+    var (accountingOk, accountingText) = ShardCoverage.Check(accountingDir,
+        allScenarios.Where(s => !s.Heavy).Select(s => s.Name).ToList(),
+        MdlCheck.Calibration(MdlDir).Select(s => s.Name).ToList(),
+        Dir(TableSetKind.Current), Path.Combine(root, "codegen", "src", "Packet.Sdl.TlaCheck", "unfired.txt"));
+    Console.WriteLine(accountingText);
+    return accountingOk ? 0 : 1;
 }
 if (list)
 {
@@ -610,6 +650,8 @@ if (lockstep) return Lockstep.Run(scenarios, tlc, work, iterate, parallel, meani
 if (coverageOnly) return CoverageOnly.Run(scenarios, tlc, work, parallel, meaning, resultsFile, cellIndex);
 
 var results = new ConcurrentDictionary<int, Row>();
+// The MDL rows the MDL calibration rows fired (RunMdl), for --fired-out.
+List<(IReadOnlySet<string> Explorer, IReadOnlySet<string> Tlc)> mdlRowRuns = [];
 var explorerBuild = new Lazy<string>(() => Checkpoint.ExplorerBuild(typeof(Explorer).Assembly, typeof(TableLoader).Assembly, typeof(Packet.Sdl.IR.GuardExpression).Assembly, typeof(Tlc).Assembly));
 var skipped = 0;
 void Each(Action<int> body)
@@ -726,7 +768,25 @@ var unexpectedRows = results.Values.Count(r => r.Unexpected is not null);
 if (unexpectedRows > 0) Console.WriteLine($"{unexpectedRows} row(s) differ from their expected verdict (the Expected column).");
 if (gridMode) Console.WriteLine(GridRecords.Summary(scenarios.Select((s, i) => (s.Name, results[i])).ToList(), skipped));
 var mdlOk = mdlScenarios.Count == 0 || RunMdl();
+if (firedOut is not null)
+{
+    // Every run's rows fired, as the accounting of a whole run takes them (above and in RunMdl).
+    var coupledMdl = scenarios.Select((s, i) => (s, results[i])).Where(x => x.s.Options.Mdl is not null && x.s.Tables == TableSetKind.Current)
+        .Select(x => (MdlOf(x.Item2.ExplorerArms), MdlOf(x.Item2.TlcArms)));
+    ShardCoverage.Write(firedOut, new ShardCoverage.ShardFired(shard?.K ?? 0, shard?.N ?? 1,
+        scenarios.Select(s => s.Name).ToList(), mdlScenarios.Select(s => s.Name).ToList(),
+        new Dictionary<string, ShardCoverage.MachineFired>(StringComparer.Ordinal)
+        {
+            [Coverage.DataLink] = ShardCoverage.Union(currentRuns),
+            [LinkMultiplexer.Machine] = ShardCoverage.Union(lmRuns),
+            [MdlCheck.Machine] = ShardCoverage.Union(mdlRowRuns.Concat(coupledMdl)),
+        }));
+    Console.WriteLine($"wrote {firedOut}: {scenarios.Count} Data Link and {mdlScenarios.Count} MDL row(s) and the rows they fired");
+}
 return results.Values.All(r => GridVerdict.Passes(r) && r.Unexpected is null) && accounted && mdlOk && idleOk && lmOk ? 0 : 1;
+
+static IReadOnlySet<string> MdlOf(IReadOnlySet<string> arms) => arms.Where(a => a.StartsWith(Stepper.MdlArmPrefix, StringComparison.Ordinal))
+    .Select(a => a[Stepper.MdlArmPrefix.Length..]).ToHashSet(StringComparer.Ordinal);
 
 static IReadOnlySet<string> LmOf(IReadOnlySet<string> arms) => arms.Where(a => a.StartsWith(Stepper.LmArmPrefix, StringComparison.Ordinal))
     .Select(a => a[Stepper.LmArmPrefix.Length..]).ToHashSet(StringComparer.Ordinal);
@@ -807,9 +867,8 @@ bool RunMdl()
     }
     Console.WriteLine(mb.ToString());
     var runs = mdlScenarios.Select((s, i) => (s, mdlResults[i])).Where(x => x.s.Tables == MdlTables.Current).Select(x => (x.Item2.ExplorerArms, x.Item2.TlcArms)).ToList();
+    mdlRowRuns = [.. runs];
     // The rows with the MDL coupled to the Data Link fire MDL rows too (packet-net/ax25sdl#158 PR 3).
-    static IReadOnlySet<string> MdlOf(IReadOnlySet<string> arms) => arms.Where(a => a.StartsWith(Stepper.MdlArmPrefix, StringComparison.Ordinal))
-        .Select(a => a[Stepper.MdlArmPrefix.Length..]).ToHashSet(StringComparer.Ordinal);
     var coupled = scenarios.Select((s, i) => (s, results[i])).Where(x => x.s.Options.Mdl is not null && x.s.Tables == TableSetKind.Current)
         .Select(x => (MdlOf(x.Item2.ExplorerArms), MdlOf(x.Item2.TlcArms))).ToList();
     if (coupled.Count > 0)
