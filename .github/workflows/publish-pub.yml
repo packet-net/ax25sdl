@@ -1,0 +1,140 @@
+name: publish-pub
+
+# Publishes the `ax25sdl` Dart package (from spec/dart/) to pub.dev on any
+# tag matching `dart-v*`. Version is taken from the tag (strip the `dart-v`
+# prefix), so e.g. tagging `dart-v0.1.0` publishes 0.1.0. The version in
+# spec/dart/pubspec.yaml must match the tag or the job fails.
+#
+# Publishing uses pub.dev automated publishing over GitHub OIDC
+# (id-token: write), with no stored pub.dev token. pub.dev only accepts an
+# OIDC token from a workflow triggered by a tag push, so publishing runs
+# only on tag pushes. workflow_dispatch runs validation and the dry run only
+# and uploads nothing.
+#
+# The first version (0.1.0) is published by hand from a workstation; see
+# packet-net/ax25-dart docs/publishing.md for the full first-publish
+# sequence across both repos. After the package exists, enable automated
+# publishing on its pub.dev Admin page with repository packet-net/ax25sdl
+# and tag pattern `dart-v{{version}}`.
+
+on:
+  push:
+    tags:
+      - 'dart-v*'
+  workflow_dispatch:
+
+concurrency:
+  group: publish-pub-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # GitHub will force JavaScript actions onto Node.js 24 from
+  # June 2nd, 2026. Opting in early matches m0lte/packet.net.
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  publish-pub:
+    name: publish ax25sdl to pub.dev
+    runs-on: [self-hosted, Linux, X64]
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check the tools this job needs
+        run: scripts/ci-require-tools.sh git:git unzip:unzip curl:curl
+
+      # This repo only lets GitHub-owned actions run, so Dart is installed by hand when the
+      # runner has none (or a different version, or a broken install): pinned to 3.13.7, into
+      # the runner account's home, never the system, no root needed.
+      - name: Ensure Dart 3.13.7
+        run: |
+          set -euo pipefail
+          DART_VERSION=3.13.7
+          dir="$HOME/.dart/$DART_VERSION"
+          dart_bin="$dir/dart-sdk/bin/dart"
+          dart_works() {
+            [ -x "$dart_bin" ] && "$dart_bin" --version 2>&1 | grep -qF "Dart SDK version: $DART_VERSION "
+          }
+          if ! dart_works && ! (command -v dart >/dev/null 2>&1 && dart --version 2>&1 | grep -qF "Dart SDK version: $DART_VERSION "); then
+            tmp="$(mktemp -d)"
+            curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp/dartsdk.zip" \
+              "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_VERSION/sdk/dartsdk-linux-x64-release.zip"
+            mkdir -p "$tmp/extract"
+            unzip -q "$tmp/dartsdk.zip" -d "$tmp/extract"
+            rm -rf "$dir"
+            mkdir -p "$dir"
+            mv "$tmp/extract/dart-sdk" "$dir/dart-sdk"
+            rm -rf "$tmp"
+          fi
+          if dart_works; then
+            echo "$dir/dart-sdk/bin" >> "$GITHUB_PATH"
+            export PATH="$dir/dart-sdk/bin:$PATH"
+          fi
+          dart --version
+          dart --version 2>&1 | grep -qF "Dart SDK version: $DART_VERSION " || {
+            echo "::error::dart is not the pinned $DART_VERSION; remove the other dart from PATH or install the pinned SDK"
+            exit 1
+          }
+
+      - name: resolve version from tag
+        if: github.event_name == 'push'
+        id: parse
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          version="${tag#dart-v}"
+          if [ -z "$version" ] || [ "$version" = "$tag" ]; then
+            echo "::error::Unexpected tag '${tag}'; expected dart-v<version>."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Publishing ax25sdl version: ${version}"
+
+      - name: assert pubspec.yaml version matches the tag
+        if: github.event_name == 'push'
+        working-directory: spec/dart
+        env:
+          VERSION: ${{ steps.parse.outputs.version }}
+        run: |
+          set -euo pipefail
+          manifest_version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
+          echo "pubspec.yaml version: ${manifest_version}; tag version: ${VERSION}"
+          if [ "${manifest_version}" != "${VERSION}" ]; then
+            echo "::error::spec/dart/pubspec.yaml version (${manifest_version}) != tag version (${VERSION}). Bump pubspec.yaml and re-tag."
+            exit 1
+          fi
+
+      - name: spec/dart - pub get
+        working-directory: spec/dart
+        run: dart pub get
+
+      - name: spec/dart - publish dry run
+        working-directory: spec/dart
+        run: dart pub publish --dry-run
+
+      # pub.dev automated publishing: mint a GitHub OIDC token with audience
+      # https://pub.dev, register it as the pub.dev token from PUB_TOKEN (the
+      # token value is never written to the token file), then publish.
+      - name: publish ax25sdl to pub.dev
+        if: github.event_name == 'push'
+        working-directory: spec/dart
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/dart-config
+        run: |
+          set -euo pipefail
+          response="$(curl -sSf -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fpub.dev")"
+          token="$(printf '%s' "$response" | sed -n 's/.*"value":"\([^"]*\)".*/\1/p')"
+          if [ -z "$token" ]; then
+            echo "::error::No OIDC token returned by GitHub."
+            exit 1
+          fi
+          export PUB_TOKEN="$token"
+          trap 'dart pub token remove https://pub.dev || true' EXIT
+          dart pub token add https://pub.dev --env-var PUB_TOKEN
+          dart pub publish --force

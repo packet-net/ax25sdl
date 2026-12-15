@@ -10,7 +10,8 @@ environment:
 
 topics:
   - ax25
-  - amateur-radio
+  - ham-radio
+  - packet-radio
   - sdl
   - state-machine
 
