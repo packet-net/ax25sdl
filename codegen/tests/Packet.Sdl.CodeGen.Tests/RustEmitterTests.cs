@@ -281,4 +281,31 @@ public class RustEmitterTests
         gen.Should().NotContain("peer_busy");
         gen.Should().NotContain("guard: \"peer_receiver_busy\"");
     }
+
+    [Fact]
+    public void Rust_format_drains_large_stderr_and_stdout_without_deadlocking()
+    {
+        using var r = new CodegenRunner();
+        r.WriteEventsCatalog(MinimalEvents);
+        r.WritePage("data-link/connected.sdl.yaml", ValidMinimalPage);
+        var fakeBin = r.WriteFakeBin("rustfmt", FakeRustfmtScript());
+
+        var result = r.RunRust(fakeBin);
+
+        result.ExitCode.Should().Be(0, $"stderr: {result.Stderr}");
+        result.Stderr.Should().NotContain("::warning::");
+        r.RustExists("connected.g.rs").Should().BeTrue();
+    }
+
+    private static string FakeRustfmtScript()
+    {
+        return "#!/bin/sh\n"
+            + "if [ \"$1\" = \"--version\" ]; then\n"
+            + "  printf 'rustfmt 1.8.0\\n'\n"
+            + "  exit 0\n"
+            + "fi\n"
+            + "head -c 262144 /dev/zero | tr '\\000' 'x' >&2\n"
+            + "head -c 262144 /dev/zero | tr '\\000' 'x'\n"
+            + "exit 0\n";
+    }
 }

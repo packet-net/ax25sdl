@@ -148,7 +148,7 @@ internal sealed class CodegenRunner : IDisposable
     /// Run codegen with the Rust backend selected (and only Rust).
     /// Output lands in <see cref="RustOutDir"/>.
     /// </summary>
-    public RunResult RunRust()
+    public RunResult RunRust(string? extraPath = null)
     {
         var dll = LocateCodegenDll();
         var psi = new ProcessStartInfo("dotnet", $"\"{dll}\" --in \"{SpecDir}\" --rust --rust-out \"{RustOutDir}\"{KnownFindingsArg}")
@@ -158,18 +158,16 @@ internal sealed class CodegenRunner : IDisposable
             UseShellExecute        = false,
             WorkingDirectory       = RootDir,
         };
+        PrependPath(psi, extraPath);
         using var proc = Process.Start(psi)!;
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit();
-        return new RunResult(proc.ExitCode, stdout, stderr);
+        return Capture(proc);
     }
 
     /// <summary>
     /// Run codegen with the Dart backend selected (and only Dart).
     /// Output lands in <see cref="DartOutDir"/> and <see cref="DartTestsDir"/>.
     /// </summary>
-    public RunResult RunDart()
+    public RunResult RunDart(string? extraPath = null)
     {
         var dll = LocateCodegenDll();
         var psi = new ProcessStartInfo("dotnet", $"\"{dll}\" --in \"{SpecDir}\" --dart --dart-out \"{DartOutDir}\" --dart-tests \"{DartTestsDir}\"{KnownFindingsArg}")
@@ -179,11 +177,46 @@ internal sealed class CodegenRunner : IDisposable
             UseShellExecute        = false,
             WorkingDirectory       = RootDir,
         };
+        PrependPath(psi, extraPath);
         using var proc = Process.Start(psi)!;
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit();
-        return new RunResult(proc.ExitCode, stdout, stderr);
+        return Capture(proc);
+    }
+
+    private static RunResult Capture(Process proc, int timeoutMs = 15_000)
+    {
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+        var stderrTask = proc.StandardError.ReadToEndAsync();
+        if (!proc.WaitForExit(timeoutMs))
+        {
+            proc.Kill(entireProcessTree: true);
+            proc.WaitForExit();
+            throw new TimeoutException($"codegen did not exit within {timeoutMs} ms");
+        }
+        return new RunResult(
+            proc.ExitCode,
+            stdoutTask.GetAwaiter().GetResult(),
+            stderrTask.GetAwaiter().GetResult());
+    }
+
+    /// <summary>Write an executable shell script into the sandbox's fake-bin directory and return that directory, for prepending to PATH.</summary>
+    public string WriteFakeBin(string name, string script)
+    {
+        if (OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("fake tool scripts require a Unix shell");
+        var dir = Path.Combine(RootDir, "fake-bin");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, name);
+        File.WriteAllText(path, script.Replace("\r\n", "\n"));
+        File.SetUnixFileMode(path,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return dir;
+    }
+
+    private static void PrependPath(ProcessStartInfo psi, string? extraPath)
+    {
+        if (string.IsNullOrEmpty(extraPath)) return;
+        var current = Environment.GetEnvironmentVariable("PATH") ?? "";
+        psi.Environment["PATH"] = extraPath + Path.PathSeparator + current;
     }
 
     /// <summary>Read a generated file from the C# output directory.</summary>

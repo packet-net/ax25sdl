@@ -162,7 +162,7 @@ internal static class Program
             if (!actions.SeenAliases.Contains(alias))
             {
                 errors.Add(
-                    $"spec-sdl/actions.yaml: alias `{alias}` (→ `{actions.CanonicalLookup[alias]}`) " +
+                    $"spec-sdl/actions.yaml: alias `{alias}` (-> `{actions.CanonicalLookup[alias]}`) " +
                     "is declared but never referenced by any *.sdl.yaml verb. Remove the alias or update " +
                     "a YAML page to use it.");
             }
@@ -176,7 +176,7 @@ internal static class Program
             if (!predicates.SeenAliases.Contains(alias))
             {
                 errors.Add(
-                    $"spec-sdl/predicates.yaml: alias `{alias}` (→ `{predicates.CanonicalLookup[alias]}`) " +
+                    $"spec-sdl/predicates.yaml: alias `{alias}` (-> `{predicates.CanonicalLookup[alias]}`) " +
                     "is declared but never referenced by any *.sdl.yaml decision predicate. Remove the " +
                     "alias or update a YAML page to use it.");
             }
@@ -354,7 +354,7 @@ internal static class Program
                 writtenCsharpCode.Add(Path.GetFullPath(codePath));
                 writtenCsharpTests.Add(Path.GetFullPath(testsPath));
                 writtenMermaid.Add(Path.GetFullPath(mermaidPath));
-                label = $"  →  {model.ClassName}.{{g.cs,g.Tests.cs,g.mmd}}";
+                label = $"  ->  {model.ClassName}.{{g.cs,g.Tests.cs,g.mmd}}";
             }
 
             if (plan.EmitGo)
@@ -519,7 +519,7 @@ internal static class Program
                 writtenPython.Add(Path.GetFullPath(Path.Combine(plan.PythonOut, py.FileName)));
             }
 
-            Console.WriteLine($"  ok  {subPage.SourcePath}  (subroutines){(className.Length > 0 ? "  →  " + className + ".g.cs" : "")}");
+            Console.WriteLine($"  ok  {subPage.SourcePath}  (subroutines){(className.Length > 0 ? "  ->  " + className + ".g.cs" : "")}");
         }
 
         // Generated closed verb set (SP-010 / packet.net#260): every canonical
@@ -580,34 +580,34 @@ internal static class Program
                 var verbEnumPath = Path.Combine(plan.CsharpOut, "Ax25ActionVerb.g.cs");
                 WriteIfChanged(verbEnumPath, CsharpEmitter.EmitActionVerbEnum(allVerbs, verbValues));
                 writtenCsharpCode.Add(Path.GetFullPath(verbEnumPath));
-                Console.WriteLine("  ok  (all pages + subroutines)  →  Ax25ActionVerb.g.cs");
+                Console.WriteLine("  ok  (all pages + subroutines)  ->  Ax25ActionVerb.g.cs");
 
                 var guardEnumPath = Path.Combine(plan.CsharpOut, "Ax25Guard.g.cs");
                 WriteIfChanged(guardEnumPath, CsharpEmitter.EmitGuardEnum(allGuardAtoms, guardValues));
                 writtenCsharpCode.Add(Path.GetFullPath(guardEnumPath));
-                Console.WriteLine("  ok  (all pages + subroutines)  →  Ax25Guard.g.cs");
+                Console.WriteLine("  ok  (all pages + subroutines)  ->  Ax25Guard.g.cs");
 
                 var eventEnumPath = Path.Combine(plan.CsharpOut, "Ax25Event.g.cs");
                 WriteIfChanged(eventEnumPath, CsharpEmitter.EmitEventEnum(emittedEvents, eventValues));
                 writtenCsharpCode.Add(Path.GetFullPath(eventEnumPath));
-                Console.WriteLine("  ok  (events.yaml)  →  Ax25Event.g.cs");
+                Console.WriteLine("  ok  (events.yaml)  ->  Ax25Event.g.cs");
             }
             if (plan.EmitTs)
             {
                 var verbUnionPath = Path.Combine(plan.TsOut, "ax25-action-verb.g.ts");
                 WriteIfChanged(verbUnionPath, TsEmitter.EmitActionVerbUnion(allVerbs));
                 writtenTs.Add(Path.GetFullPath(verbUnionPath));
-                Console.WriteLine("  ok  (all pages + subroutines)  →  ax25-action-verb.g.ts");
+                Console.WriteLine("  ok  (all pages + subroutines)  ->  ax25-action-verb.g.ts");
 
                 var guardUnionPath = Path.Combine(plan.TsOut, "ax25-guard.g.ts");
                 WriteIfChanged(guardUnionPath, TsEmitter.EmitGuardUnion(allGuardAtoms));
                 writtenTs.Add(Path.GetFullPath(guardUnionPath));
-                Console.WriteLine("  ok  (all pages + subroutines)  →  ax25-guard.g.ts");
+                Console.WriteLine("  ok  (all pages + subroutines)  ->  ax25-guard.g.ts");
 
                 var eventUnionPath = Path.Combine(plan.TsOut, "ax25-event.g.ts");
                 WriteIfChanged(eventUnionPath, TsEmitter.EmitEventUnion(emittedEvents));
                 writtenTs.Add(Path.GetFullPath(eventUnionPath));
-                Console.WriteLine("  ok  (events.yaml)  →  ax25-event.g.ts");
+                Console.WriteLine("  ok  (events.yaml)  ->  ax25-event.g.ts");
             }
             if (plan.EmitRust)
             {
@@ -967,10 +967,15 @@ internal static class Program
                     + "misleading diff; that is what kept the Rust drift job red from 2026-06-14. "
                     + "Fix the toolchain rather than the corpus: rustup component add rustfmt.");
             }
+            var stdoutTask = p.StandardOutput.ReadToEndAsync();
+            var stderrTask = p.StandardError.ReadToEndAsync();
             p.WaitForExit();
+            var stdout = stdoutTask.GetAwaiter().GetResult();
+            var stderr = stderrTask.GetAwaiter().GetResult();
             if (p.ExitCode != 0)
             {
-                Console.Error.WriteLine($"::warning::rustfmt exited {p.ExitCode}: {p.StandardError.ReadToEnd()}");
+                var detail = (stderr.Length > 0 ? stderr : stdout).Trim();
+                Console.Error.WriteLine($"::warning::rustfmt exited {p.ExitCode}: {detail}");
             }
         }
         catch (System.ComponentModel.Win32Exception)
@@ -981,6 +986,47 @@ internal static class Program
                 + "output against a formatted corpus, which reports a large and entirely "
                 + "misleading diff; that is what kept the Rust drift job red from 2026-06-14. "
                 + "Fix the toolchain rather than the corpus: rustup component add rustfmt.");
+        }
+    }
+
+    /// <summary>The Dart SDK version CI pins (see .github/workflows/ci.yml).</summary>
+    private const string PinnedDartVersion = "3.13.7";
+
+    private static void WarnIfDartVersionNotPinned()
+    {
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "dart",
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("--version");
+            using var p = System.Diagnostics.Process.Start(psi);
+            if (p is null) return;
+            var stdoutTask = p.StandardOutput.ReadToEndAsync();
+            var stderrTask = p.StandardError.ReadToEndAsync();
+            p.WaitForExit();
+            var stdout = stdoutTask.GetAwaiter().GetResult();
+            var stderr = stderrTask.GetAwaiter().GetResult();
+            var output = $"{stdout} {stderr}".Trim();
+            var match = System.Text.RegularExpressions.Regex.Match(
+                output, @"Dart SDK version:\s*(\S+)");
+            var reported = match.Success
+                ? match.Groups[1].Value
+                : output.Replace('\r', ' ').Replace('\n', ' ').Trim();
+            if (p.ExitCode == 0 && match.Success && reported == PinnedDartVersion) return;
+            if (reported.Length > 120) reported = reported[..120] + "...";
+            Console.Error.WriteLine(
+                $"::warning::dart --version is not the pinned {PinnedDartVersion}"
+                + $"{(reported.Length > 0 ? $" (got {reported})" : "")}; "
+                + $"generated Dart formatting may differ from CI. Install Dart {PinnedDartVersion} and rerun.");
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // Missing dart is reported once by the format invocation below.
         }
     }
 
@@ -1004,6 +1050,7 @@ internal static class Program
             .ToList();
         if (files.Count == 0) return;
 
+        WarnIfDartVersionNotPinned();
         try
         {
             var psi = new System.Diagnostics.ProcessStartInfo
@@ -1029,9 +1076,11 @@ internal static class Program
                     + "Install the Dart SDK and rerun to canonicalise.");
                 return;
             }
-            var stdout = p.StandardOutput.ReadToEnd();
-            var stderr = p.StandardError.ReadToEnd();
+            var stdoutTask = p.StandardOutput.ReadToEndAsync();
+            var stderrTask = p.StandardError.ReadToEndAsync();
             p.WaitForExit();
+            var stdout = stdoutTask.GetAwaiter().GetResult();
+            var stderr = stderrTask.GetAwaiter().GetResult();
             if (p.ExitCode != 0)
             {
                 Console.Error.WriteLine(
@@ -1049,7 +1098,7 @@ internal static class Program
 
     /// <summary>
     /// Sibling <c>test/</c> directory derived from a C source-output
-    /// directory. <c>spec/c/src</c> → <c>spec/c/test</c>. CMake's CTest
+    /// directory. <c>spec/c/src</c> -> <c>spec/c/test</c>. CMake's CTest
     /// pulls in <c>test/*.c</c> via a glob, so we keep this convention
     /// rather than expose a separate flag.
     /// </summary>
@@ -1728,7 +1777,7 @@ internal sealed class CodegenPlan
         bool anyExplicit    = csharpExplicit || goExplicit || tsExplicit || jsonExplicit
                               || rustExplicit || dartExplicit || cExplicit || pythonExplicit || tlaExplicit;
 
-        // Default rule: no language flags at all → emit every backend.
+        // Default rule: no language flags at all -> emit every backend.
         bool emitCsharp = anyExplicit ? csharpExplicit : true;
         bool emitGo     = anyExplicit ? goExplicit     : true;
         bool emitTs     = anyExplicit ? tsExplicit     : true;

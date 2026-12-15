@@ -72,7 +72,7 @@ public static class Program
                 var outPath = ResolveOutputPath(input, opt);
                 Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
                 File.WriteAllText(outPath, yaml);
-                Console.WriteLine($"  {input}  →  {outPath}  ({summary})");
+                Console.WriteLine($"  {input}  ->  {outPath}  ({summary})");
             }
             catch (Exception ex)
             {
@@ -135,12 +135,12 @@ public static class Program
 
     private static string ResolveOutputPath(string graphmlPath, Options opt)
     {
-        // disconnected.graphml  →  disconnected.sdl.yaml
-        // DataLink_Disconnected.graphml  →  disconnected.sdl.yaml  (PascalCase → snake_case)
+        // disconnected.graphml  ->  disconnected.sdl.yaml
+        // DataLink_Disconnected.graphml  ->  disconnected.sdl.yaml  (PascalCase -> snake_case)
         var filename = Path.GetFileNameWithoutExtension(graphmlPath);
         var underscore = filename.IndexOf('_');
         var statePart = underscore < 0 ? filename : filename[(underscore + 1)..];
-        // PascalCase → snake_case for the yaml filename.
+        // PascalCase -> snake_case for the yaml filename.
         var sb = new System.Text.StringBuilder();
         for (int i = 0; i < statePart.Length; i++)
         {
