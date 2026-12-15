@@ -1,0 +1,22 @@
+name: ax25sdl
+description: AX.25 v2.2 SDL state-machine tables and typed closed sets, generated from the canonical SDL transcriptions.
+version: 0.1.0
+repository: https://github.com/packet-net/ax25sdl
+issue_tracker: https://github.com/packet-net/ax25sdl/issues
+homepage: https://github.com/packet-net/ax25sdl/tree/main/spec/dart
+
+environment:
+  sdk: ^3.0.0
+
+topics:
+  - ax25
+  - amateur-radio
+  - sdl
+  - state-machine
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.33.0
+
+formatter:
+  page_width: 80

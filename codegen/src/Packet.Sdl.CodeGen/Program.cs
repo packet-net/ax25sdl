@@ -1,6 +1,7 @@
 using CommandLine;
 using Packet.Sdl.CodeGen.C;
 using Packet.Sdl.CodeGen.Csharp;
+using Packet.Sdl.CodeGen.Dart;
 using Packet.Sdl.CodeGen.Go;
 using Packet.Sdl.CodeGen.Json;
 using Packet.Sdl.CodeGen.Python;
@@ -17,7 +18,7 @@ namespace Packet.Sdl.CodeGen;
 /// <c>spec-sdl/</c>, validates them, resolves into the language-neutral
 /// IR (<see cref="ResolvedPage"/> / <see cref="ResolvedSubroutinesPage"/>),
 /// and hands them to one or more language backends
-/// (C# / Go / TS / JSON / Rust / C / Python), plus the TLA+ module, which
+/// (C# / Go / TS / JSON / Rust / Dart / C / Python), plus the TLA+ module, which
 /// is rendered from the emitted JSON tables rather than from the IR.
 /// </summary>
 /// <remarks>
@@ -89,6 +90,12 @@ internal static class Program
         if (plan.EmitRust)
         {
             Directory.CreateDirectory(plan.RustOut);
+        }
+        if (plan.EmitDart)
+        {
+            Directory.CreateDirectory(plan.DartOut);
+            Directory.CreateDirectory(plan.DartTests);
+            Directory.CreateDirectory(Path.GetDirectoryName(DartLibraryPath(plan.DartOut))!);
         }
         if (plan.EmitC)
         {
@@ -300,6 +307,7 @@ internal static class Program
         var writtenTs            = new HashSet<string>(StringComparer.Ordinal);
         var writtenJson          = new HashSet<string>(StringComparer.Ordinal);
         var writtenRust          = new HashSet<string>(StringComparer.Ordinal);
+        var writtenDart          = new HashSet<string>(StringComparer.Ordinal);
         var writtenCSrc          = new HashSet<string>(StringComparer.Ordinal);
         var writtenCTest         = new HashSet<string>(StringComparer.Ordinal);
         var writtenPython        = new HashSet<string>(StringComparer.Ordinal);
@@ -399,6 +407,18 @@ internal static class Program
                 label += " + .g.rs";
             }
 
+            if (plan.EmitDart)
+            {
+                var dart = DartEmitter.EmitStatePage(resolved);
+                WriteIfChanged(Path.Combine(plan.DartOut, dart.FileName), dart.Content);
+                writtenDart.Add(Path.GetFullPath(Path.Combine(plan.DartOut, dart.FileName)));
+
+                var dartTests = DartEmitter.EmitStatePageTests(resolved);
+                WriteIfChanged(Path.Combine(plan.DartTests, dartTests.FileName), dartTests.Content);
+                writtenDart.Add(Path.GetFullPath(Path.Combine(plan.DartTests, dartTests.FileName)));
+                label += " + .g.dart + _g_test.dart";
+            }
+
             if (plan.EmitC)
             {
                 var c = CEmitter.EmitStatePage(resolved);
@@ -478,6 +498,13 @@ internal static class Program
                 writtenRust.Add(Path.GetFullPath(Path.Combine(plan.RustOut, rs.FileName)));
             }
 
+            if (plan.EmitDart)
+            {
+                var dart = DartEmitter.EmitSubroutinePage(resolved);
+                WriteIfChanged(Path.Combine(plan.DartOut, dart.FileName), dart.Content);
+                writtenDart.Add(Path.GetFullPath(Path.Combine(plan.DartOut, dart.FileName)));
+            }
+
             if (plan.EmitC)
             {
                 var c = CEmitter.EmitSubroutinePage(resolved);
@@ -499,10 +526,11 @@ internal static class Program
         // action verb across all pages + subroutines, so a runtime dispatcher can
         // switch exhaustively (a new/renamed verb becomes a compile error rather
         // than an "unknown SDL action" thrown at runtime). Emitted as a C# enum,
-        // a TS string-literal union, and a Rust enum (ADR-0002 extended to Rust
-        // so a no_std embedded consumer can `match` exhaustively); Go / C /
-        // Python / JSON keep the string verb.
-        if (plan.EmitCsharp || plan.EmitTs || plan.EmitRust)
+        // a TS string-literal union, a Rust enum (ADR-0002 extended to Rust
+        // so a no_std embedded consumer can `match` exhaustively), and a Dart
+        // enhanced enum carrying the canonical string and stable number; Go /
+        // C / Python / JSON keep the string verb.
+        if (plan.EmitCsharp || plan.EmitTs || plan.EmitRust || plan.EmitDart)
         {
             var allVerbs = resolvedPages
                 .SelectMany(p => p.Transitions).SelectMany(t => t.Actions).Select(a => a.Verb)
@@ -598,6 +626,23 @@ internal static class Program
                 writtenRust.Add(Path.GetFullPath(eventEnumPath));
                 Console.WriteLine("  ok  (events.yaml)  →  ax25_event.g.rs");
             }
+            if (plan.EmitDart)
+            {
+                var verbEnumPath = Path.Combine(plan.DartOut, "ax25_action_verb.g.dart");
+                WriteIfChanged(verbEnumPath, DartEmitter.EmitActionVerbEnum(allVerbs, verbValues));
+                writtenDart.Add(Path.GetFullPath(verbEnumPath));
+                Console.WriteLine("  ok  (all pages + subroutines)  →  ax25_action_verb.g.dart");
+
+                var guardEnumPath = Path.Combine(plan.DartOut, "ax25_guard.g.dart");
+                WriteIfChanged(guardEnumPath, DartEmitter.EmitGuardEnum(allGuardAtoms, guardValues));
+                writtenDart.Add(Path.GetFullPath(guardEnumPath));
+                Console.WriteLine("  ok  (all pages + subroutines)  →  ax25_guard.g.dart");
+
+                var eventEnumPath = Path.Combine(plan.DartOut, "ax25_event.g.dart");
+                WriteIfChanged(eventEnumPath, DartEmitter.EmitEventEnum(emittedEvents, eventValues));
+                writtenDart.Add(Path.GetFullPath(eventEnumPath));
+                Console.WriteLine("  ok  (events.yaml)  →  ax25_event.g.dart");
+            }
         }
 
         // The registry gains any newly numbered names; write it back so the
@@ -637,6 +682,13 @@ internal static class Program
             var libPath = Path.Combine(plan.RustOut, "lib.rs");
             WriteIfChanged(libPath, RustEmitter.EmitLib(resolvedPages, resolvedSubPages));
             writtenRust.Add(Path.GetFullPath(libPath));
+        }
+
+        // Dart package entry library re-exporting types and every page.
+        if (plan.EmitDart)
+        {
+            var libraryPath = DartLibraryPath(plan.DartOut);
+            WriteIfChanged(libraryPath, DartEmitter.EmitLibrary(resolvedPages, resolvedSubPages));
         }
 
         // C library needs a master generated header so test sources
@@ -709,6 +761,14 @@ internal static class Program
             CleanStaleFiles(plan.RustOut, "*.g.rs", writtenRust);
             RunRustfmt(plan.RustOut);
         }
+        if (plan.EmitDart)
+        {
+            // types.dart is hand-written and outside the *.g.dart glob.
+            // ax25sdl.dart is the generated entry library, always rewritten
+            // above. Generated page tests use the *_g_test.dart glob.
+            CleanStaleFiles(plan.DartOut, "*.g.dart", writtenDart);
+            CleanStaleFiles(plan.DartTests, "*_g_test.dart", writtenDart);
+        }
         if (plan.EmitC)
         {
             // Hand-written sources (ax25sdl.h, smoke.test.c, CMakeLists,
@@ -759,6 +819,7 @@ internal static class Program
             plan.EmitTs     ? "TS"     : null,
             plan.EmitJson   ? "JSON"   : null,
             plan.EmitRust   ? "Rust"   : null,
+            plan.EmitDart   ? "Dart"   : null,
             plan.EmitC      ? "C"      : null,
             plan.EmitPython ? "Python" : null,
             plan.EmitTla    ? "TLA+"   : null,
@@ -932,6 +993,16 @@ internal static class Program
     {
         var parent = Path.GetDirectoryName(Path.GetFullPath(cOut));
         return parent is null ? "test" : Path.Combine(parent, "test");
+    }
+
+    /// <summary>
+    /// Package entry library derived from the Dart source-output directory:
+    /// <c>spec/dart/lib/src</c> -> <c>spec/dart/lib/ax25sdl.dart</c>.
+    /// </summary>
+    private static string DartLibraryPath(string dartOut)
+    {
+        var libDir = Path.GetDirectoryName(Path.GetFullPath(dartOut));
+        return Path.Combine(libDir ?? "lib", "ax25sdl.dart");
     }
 
     /// <summary>Run <c>clang-format -i</c> over all generated C files in a directory. Same warning-on-missing semantics as <see cref="RunGofmt"/> / <see cref="RunRustfmt"/>.</summary>
@@ -1484,6 +1555,16 @@ internal sealed class CodegenOptions
     [Option("rust-out", Default = "", HelpText = "Rust source output directory. Implies --rust. Defaults to spec/rust/src.")]
     public string RustOut { get; set; } = "";
 
+    // ─── Dart ──────────────────────────────────────────────────────────
+    [Option("dart", Default = false, HelpText = "Emit Dart backend (defaults to spec/dart/lib/src + spec/dart/test).")]
+    public bool Dart { get; set; }
+
+    [Option("dart-out", Default = "", HelpText = "Dart source output directory. Implies --dart. Defaults to spec/dart/lib/src; the entry library is emitted beside it at lib/ax25sdl.dart.")]
+    public string DartOut { get; set; } = "";
+
+    [Option("dart-tests", Default = "", HelpText = "Dart generated-tests output directory. Implies --dart. Defaults to spec/dart/test.")]
+    public string DartTests { get; set; } = "";
+
     // ─── C ─────────────────────────────────────────────────────────────
     //
     // CommandLineParser rejects single-character long names ("--c" would
@@ -1534,6 +1615,7 @@ internal sealed class CodegenPlan
     public required bool EmitTs { get; init; }
     public required bool EmitJson { get; init; }
     public required bool EmitRust { get; init; }
+    public required bool EmitDart { get; init; }
     public required bool EmitC { get; init; }
     public required bool EmitPython { get; init; }
     public required bool EmitTla { get; init; }
@@ -1543,6 +1625,8 @@ internal sealed class CodegenPlan
     public required string TsOut { get; init; }
     public required string JsonOut { get; init; }
     public required string RustOut { get; init; }
+    public required string DartOut { get; init; }
+    public required string DartTests { get; init; }
     public required string COut { get; init; }
     public required string PythonOut { get; init; }
     public required string TlaOut { get; init; }
@@ -1555,6 +1639,8 @@ internal sealed class CodegenPlan
     private const string DefaultTsOut       = "spec/ts/src/ax25sdl";
     private const string DefaultJsonOut     = "spec/json";
     private const string DefaultRustOut     = "spec/rust/src";
+    private const string DefaultDartOut     = "spec/dart/lib/src";
+    private const string DefaultDartTests   = "spec/dart/test";
     private const string DefaultCOut        = "spec/c/src";
     private const string DefaultPythonOut   = "spec/python/ax25sdl";
     private const string DefaultTlaOut      = "spec/tla";
@@ -1571,11 +1657,12 @@ internal sealed class CodegenPlan
         bool tsExplicit     = opt.Ts     || opt.TsOut.Length > 0;
         bool jsonExplicit   = opt.Json   || opt.JsonOut.Length > 0;
         bool rustExplicit   = opt.Rust   || opt.RustOut.Length > 0;
+        bool dartExplicit   = opt.Dart   || opt.DartOut.Length > 0 || opt.DartTests.Length > 0;
         bool cExplicit      = opt.C      || opt.COut.Length > 0;
         bool pythonExplicit = opt.Python || opt.PythonOut.Length > 0;
         bool tlaExplicit    = opt.Tla    || opt.TlaOut.Length > 0 || opt.TlaTables.Length > 0;
         bool anyExplicit    = csharpExplicit || goExplicit || tsExplicit || jsonExplicit
-                              || rustExplicit || cExplicit || pythonExplicit || tlaExplicit;
+                              || rustExplicit || dartExplicit || cExplicit || pythonExplicit || tlaExplicit;
 
         // Default rule: no language flags at all → emit every backend.
         bool emitCsharp = anyExplicit ? csharpExplicit : true;
@@ -1583,6 +1670,7 @@ internal sealed class CodegenPlan
         bool emitTs     = anyExplicit ? tsExplicit     : true;
         bool emitJson   = anyExplicit ? jsonExplicit   : true;
         bool emitRust   = anyExplicit ? rustExplicit   : true;
+        bool emitDart   = anyExplicit ? dartExplicit   : true;
         bool emitC      = anyExplicit ? cExplicit      : true;
         bool emitPython = anyExplicit ? pythonExplicit : true;
         bool emitTla    = anyExplicit ? tlaExplicit    : true;
@@ -1599,6 +1687,7 @@ internal sealed class CodegenPlan
             EmitTs      = emitTs,
             EmitJson    = emitJson,
             EmitRust    = emitRust,
+            EmitDart    = emitDart,
             EmitC       = emitC,
             EmitPython  = emitPython,
             EmitTla     = emitTla,
@@ -1608,6 +1697,8 @@ internal sealed class CodegenPlan
             TsOut       = opt.TsOut.Length > 0 ? opt.TsOut : DefaultTsOut,
             JsonOut     = jsonOut,
             RustOut     = opt.RustOut.Length > 0 ? opt.RustOut : DefaultRustOut,
+            DartOut     = opt.DartOut.Length > 0 ? opt.DartOut : DefaultDartOut,
+            DartTests   = opt.DartTests.Length > 0 ? opt.DartTests : DefaultDartTests,
             COut        = opt.COut.Length > 0 ? opt.COut : DefaultCOut,
             PythonOut   = opt.PythonOut.Length > 0 ? opt.PythonOut : DefaultPythonOut,
             TlaOut      = opt.TlaOut.Length > 0 ? opt.TlaOut : DefaultTlaOut,

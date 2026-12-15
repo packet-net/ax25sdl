@@ -41,11 +41,12 @@ public class ClosedSetValuesTests
     }
 
     [Fact]
-    public void Generated_csharp_and_rust_enums_carry_explicit_values()
+    public void Generated_csharp_rust_and_dart_enums_carry_explicit_values()
     {
         var root = FindRepoRoot();
         File.ReadAllText(Path.Combine(root, "spec", "csharp", "Ax25Event.g.cs")).Should().MatchRegex(@"DISCReceived = \d+,");
         File.ReadAllText(Path.Combine(root, "spec", "rust", "src", "ax25_event.g.rs")).Should().MatchRegex(@"DISCReceived = \d+,");
+        File.ReadAllText(Path.Combine(root, "spec", "dart", "lib", "src", "ax25_event.g.dart")).Should().MatchRegex(@"discReceived\('DISC_received', \d+\),");
     }
 
     private static string FindRepoRoot()

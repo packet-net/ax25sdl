@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Packet.Sdl.CodeGen.Dart</RootNamespace>
+    <Description>Dart emitter backend for the SDL codegen IR. Hand-rolled string emission; produces .g.dart files of const data that import the hand-written runtime types in spec/dart/lib/src/types.dart.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Packet.Sdl.IR\Packet.Sdl.IR.csproj" />
+  </ItemGroup>
+
+</Project>
