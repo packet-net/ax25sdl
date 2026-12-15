@@ -336,4 +336,67 @@ public class DartEmitterTests
                 $"generated Dart must be dart-format clean when dart is on PATH.\nstdout: {stdout}\nstderr: {stderr}");
         }
     }
+
+    [Fact]
+    public void Dart_format_warns_once_when_dart_version_is_not_pinned()
+    {
+        using var r = new CodegenRunner();
+        r.WriteEventsCatalog(MinimalEvents);
+        r.WritePage("data-link/connected.sdl.yaml", ValidMinimalPage);
+        var fakeBin = r.WriteFakeBin("dart", FakeDartScript("9.9.9"));
+
+        var result = r.RunDart(fakeBin);
+
+        result.ExitCode.Should().Be(0, $"stderr: {result.Stderr}");
+        var warnings = result.Stderr
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => line.Contains("::warning::", StringComparison.Ordinal))
+            .ToList();
+        warnings.Should().ContainSingle();
+        warnings[0].Should().Contain("3.13.7");
+        warnings[0].Should().Contain("9.9.9");
+    }
+
+    [Fact]
+    public void Dart_format_stays_quiet_when_dart_version_is_pinned()
+    {
+        using var r = new CodegenRunner();
+        r.WriteEventsCatalog(MinimalEvents);
+        r.WritePage("data-link/connected.sdl.yaml", ValidMinimalPage);
+        var fakeBin = r.WriteFakeBin("dart", FakeDartScript("3.13.7"));
+
+        var result = r.RunDart(fakeBin);
+
+        result.ExitCode.Should().Be(0, $"stderr: {result.Stderr}");
+        result.Stderr.Should().NotContain("::warning::");
+    }
+
+    [Fact]
+    public void Dart_format_drains_large_stderr_and_stdout_without_deadlocking()
+    {
+        using var r = new CodegenRunner();
+        r.WriteEventsCatalog(MinimalEvents);
+        r.WritePage("data-link/connected.sdl.yaml", ValidMinimalPage);
+        var fakeBin = r.WriteFakeBin("dart", FakeDartScript("3.13.7", floodOutput: true));
+
+        var result = r.RunDart(fakeBin);
+
+        result.ExitCode.Should().Be(0, $"stderr: {result.Stderr}");
+        result.Stderr.Should().NotContain("::warning::");
+    }
+
+    private static string FakeDartScript(string version, bool floodOutput = false)
+    {
+        var flood = floodOutput
+            ? "head -c 262144 /dev/zero | tr '\\000' 'x' >&2\n"
+              + "head -c 262144 /dev/zero | tr '\\000' 'x'\n"
+            : "";
+        return "#!/bin/sh\n"
+            + "if [ \"$1\" = \"--version\" ]; then\n"
+            + $"  printf 'Dart SDK version: %s (stable) on \"linux_x64\"\\n' '{version}' >&2\n"
+            + "  exit 0\n"
+            + "fi\n"
+            + flood
+            + "exit 0\n";
+    }
 }

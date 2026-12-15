@@ -37,6 +37,20 @@ void main() {
     );
   });
 
+  test('source key-set mismatch names source in its message', () {
+    const source = SdlSource(spec: 'test_spec', figure: 'figc.test');
+    try {
+      _checkSource('connected.g.json', 'state Connected', source, {
+        'spec': 'test_spec',
+        'figure': 'figc.test',
+      });
+      fail('expected a source key-set mismatch');
+    } on TestFailure catch (failure) {
+      expect(failure.message, contains('source'));
+      expect(failure.message, contains('url'));
+    }
+  });
+
   for (final entry in entries) {
     final file = entry['file'] as String;
     test(file, () {
@@ -234,7 +248,7 @@ void _checkSource(
   SdlSource source,
   Map<String, dynamic> json,
 ) {
-  _requireKeys(file, where, json, _sourceKeys);
+  _requireKeys(file, '$where, source', json, _sourceKeys);
   _requireValue(file, where, 'source.spec', source.spec, json['spec']);
   _requireValue(file, where, 'source.figure', source.figure, json['figure']);
   _requireValue(file, where, 'source.url', source.url, json['url']);
