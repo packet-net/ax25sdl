@@ -17,29 +17,24 @@ dependencies:
 
 Action verbs, guard atoms and events are typed closed enums: `Ax25ActionVerb`, `Ax25Guard` and `Ax25Event`. A renamed, removed or typo'd verb, atom or event upstream becomes a compile error in your exhaustive `switch`, not a runtime "unknown SDL action". Each enum value carries its `canonical` spec spelling and the stable numeric `id` shared with the C# and Rust backends. `Ax25Event.values`, `Ax25Guard.values` and `Ax25ActionVerb.values` enumerate the whole set at runtime.
 
-A transition's guard is a `List<GuardTerm>` conjunction. `GuardTerm` is a sealed hierarchy of `GuardAtom(atom)` and `NegatedGuard(atom)`, so a guard evaluator switches exhaustively over both shapes.
+A transition's guard is a `List<GuardTerm>` conjunction. `GuardTerm` is a sealed hierarchy of `GuardAtom(atom)` and `NegatedGuard(atom)`, so a guard evaluator switches exhaustively over both shapes with no default.
 
 ```dart
 import 'package:ax25sdl/ax25sdl.dart';
 
 bool guardHolds(List<GuardTerm> guard, bool Function(Ax25Guard) evaluate) {
-  for (final term in guard) {
-    final holds = evaluate(term.atom);
-    if (holds == term.negate) return false;
-  }
-  return true;
+  bool termHolds(GuardTerm term) => switch (term) {
+    GuardAtom(:final atom) => evaluate(atom),
+    NegatedGuard(:final atom) => !evaluate(atom),
+  };
+  return guard.every(termHolds);
 }
 
 final transition = dataLinkConnected.transitions[0];
-switch (transition.actions[0].verb) {
-  case Ax25ActionVerb.discardIFrameQueue:
-    // Discard the queued I frames.
-    break;
-  default:
-    // Handle the rest of the closed set.
-    break;
-}
+final action = transition.actions[0];
 ```
+
+The same rule applies to the enums: a `switch` over `action.verb`, `transition.on` or `term.atom` with no `default` stops compiling when a new member appears upstream, so every binding is updated before the code builds.
 
 ## Layout
 

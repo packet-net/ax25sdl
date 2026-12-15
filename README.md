@@ -82,7 +82,7 @@ Extracted from `packet.net` (then `m0lte/packet.net`) on 2026-05-17 — the tran
 | [`packet-net/ax25-ts`](https://github.com/packet-net/ax25-ts) | consumes `ax25sdl` (npm) |
 | [`packet-net/packet-term-tui`](https://github.com/packet-net/packet-term-tui) | transitive: `Packet.Ax25` → `Packet.Ax25.Sdl` |
 | [`packet-net/packet-term-web`](https://github.com/packet-net/packet-term-web) | transitive: `@packet-net/ax25` → `ax25sdl` |
-| [`M0LTE/packet-mail`](https://github.com/M0LTE/packet-mail) | planned first consumer of the Dart package (`M0LTE/packet-mail#38`); the package is not yet published |
+| [`packet-net/ax25-dart`](https://github.com/packet-net/ax25-dart) | consumes `ax25sdl` (Dart); in progress |
 
 ## License
 

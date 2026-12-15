@@ -614,34 +614,34 @@ internal static class Program
                 var verbEnumPath = Path.Combine(plan.RustOut, "ax25_action_verb.g.rs");
                 WriteIfChanged(verbEnumPath, RustEmitter.EmitActionVerbEnum(allVerbs, verbValues));
                 writtenRust.Add(Path.GetFullPath(verbEnumPath));
-                Console.WriteLine("  ok  (all pages + subroutines)  →  ax25_action_verb.g.rs");
+                Console.WriteLine("  ok  (all pages + subroutines)  ->  ax25_action_verb.g.rs");
 
                 var guardEnumPath = Path.Combine(plan.RustOut, "ax25_guard.g.rs");
                 WriteIfChanged(guardEnumPath, RustEmitter.EmitGuardEnum(allGuardAtoms, guardValues));
                 writtenRust.Add(Path.GetFullPath(guardEnumPath));
-                Console.WriteLine("  ok  (all pages + subroutines)  →  ax25_guard.g.rs");
+                Console.WriteLine("  ok  (all pages + subroutines)  ->  ax25_guard.g.rs");
 
                 var eventEnumPath = Path.Combine(plan.RustOut, "ax25_event.g.rs");
                 WriteIfChanged(eventEnumPath, RustEmitter.EmitEventEnum(emittedEvents, eventValues));
                 writtenRust.Add(Path.GetFullPath(eventEnumPath));
-                Console.WriteLine("  ok  (events.yaml)  →  ax25_event.g.rs");
+                Console.WriteLine("  ok  (events.yaml)  ->  ax25_event.g.rs");
             }
             if (plan.EmitDart)
             {
                 var verbEnumPath = Path.Combine(plan.DartOut, "ax25_action_verb.g.dart");
                 WriteIfChanged(verbEnumPath, DartEmitter.EmitActionVerbEnum(allVerbs, verbValues));
                 writtenDart.Add(Path.GetFullPath(verbEnumPath));
-                Console.WriteLine("  ok  (all pages + subroutines)  →  ax25_action_verb.g.dart");
+                Console.WriteLine("  ok  (all pages + subroutines)  ->  ax25_action_verb.g.dart");
 
                 var guardEnumPath = Path.Combine(plan.DartOut, "ax25_guard.g.dart");
                 WriteIfChanged(guardEnumPath, DartEmitter.EmitGuardEnum(allGuardAtoms, guardValues));
                 writtenDart.Add(Path.GetFullPath(guardEnumPath));
-                Console.WriteLine("  ok  (all pages + subroutines)  →  ax25_guard.g.dart");
+                Console.WriteLine("  ok  (all pages + subroutines)  ->  ax25_guard.g.dart");
 
                 var eventEnumPath = Path.Combine(plan.DartOut, "ax25_event.g.dart");
                 WriteIfChanged(eventEnumPath, DartEmitter.EmitEventEnum(emittedEvents, eventValues));
                 writtenDart.Add(Path.GetFullPath(eventEnumPath));
-                Console.WriteLine("  ok  (events.yaml)  →  ax25_event.g.dart");
+                Console.WriteLine("  ok  (events.yaml)  ->  ax25_event.g.dart");
             }
         }
 
@@ -768,6 +768,7 @@ internal static class Program
             // above. Generated page tests use the *_g_test.dart glob.
             CleanStaleFiles(plan.DartOut, "*.g.dart", writtenDart);
             CleanStaleFiles(plan.DartTests, "*_g_test.dart", writtenDart);
+            RunDartFormat(plan.DartOut, plan.DartTests, DartLibraryPath(plan.DartOut));
         }
         if (plan.EmitC)
         {
@@ -980,6 +981,69 @@ internal static class Program
                 + "output against a formatted corpus, which reports a large and entirely "
                 + "misleading diff; that is what kept the Rust drift job red from 2026-06-14. "
                 + "Fix the toolchain rather than the corpus: rustup component add rustfmt.");
+        }
+    }
+
+    /// <summary>
+    /// Shell out to <c>dart format</c> on every generated Dart file (pages,
+    /// closed-set enums, generated tests and the entry library), mirroring
+    /// <see cref="RunRustfmt"/>. The emitter's own output is already close to
+    /// canonical and is kept as the fallback when the Dart SDK is missing:
+    /// unlike rustfmt, a missing SDK is only a warning because the codegen
+    /// test suite also runs in jobs that do not install Dart.
+    /// </summary>
+    private static void RunDartFormat(string dartDir, string dartTestsDir, string libraryPath)
+    {
+        if (!Directory.Exists(dartDir)) return;
+        var files = Directory.EnumerateFiles(dartDir, "*.g.dart", SearchOption.TopDirectoryOnly)
+            .Concat(Directory.Exists(dartTestsDir)
+                ? Directory.EnumerateFiles(dartTestsDir, "*_g_test.dart", SearchOption.TopDirectoryOnly)
+                : Enumerable.Empty<string>())
+            .Concat(File.Exists(libraryPath) ? new[] { libraryPath } : Array.Empty<string>())
+            .OrderBy(f => f, StringComparer.Ordinal)
+            .ToList();
+        if (files.Count == 0) return;
+
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "dart",
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("format");
+            // spec/dart declares sdk: ^3.0.0. Without a resolved package
+            // config (for example a fresh checkout before dart pub get, or a
+            // test sandbox), dart format otherwise defaults to the newest
+            // language version and formats enum terminators differently.
+            psi.ArgumentList.Add("--language-version=3.0");
+            foreach (var f in files) psi.ArgumentList.Add(f);
+
+            using var p = System.Diagnostics.Process.Start(psi);
+            if (p is null)
+            {
+                Console.Error.WriteLine(
+                    "::warning::dart is not available; keeping the emitter's hand-formatted Dart output. "
+                    + "Install the Dart SDK and rerun to canonicalise.");
+                return;
+            }
+            var stdout = p.StandardOutput.ReadToEnd();
+            var stderr = p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            if (p.ExitCode != 0)
+            {
+                Console.Error.WriteLine(
+                    $"::warning::dart format exited {p.ExitCode}: "
+                    + $"{(stderr.Length > 0 ? stderr : stdout).Trim()}");
+            }
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            Console.Error.WriteLine(
+                "::warning::dart is not available; keeping the emitter's hand-formatted Dart output. "
+                + "Install the Dart SDK and rerun to canonicalise.");
         }
     }
 

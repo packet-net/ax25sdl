@@ -16,6 +16,18 @@ void main() {
       (index['pages'] as List<dynamic>).cast<Map<String, dynamic>>();
 
   test('spec/json/index.json lists exactly the registered Dart tables', () {
+    _requireKeys('index.json', 'index', index, _indexKeys);
+    for (final entry in entries) {
+      final kind = entry['kind'];
+      final where = 'index entry ${entry['file']}';
+      if (kind == 'state') {
+        _requireKeys('index.json', where, entry, _indexStateEntryKeys);
+      } else if (kind == 'subroutines') {
+        _requireKeys('index.json', where, entry, _indexSubroutinesEntryKeys);
+      } else {
+        fail('index.json: $where: unknown kind ${jsonEncode(kind)}');
+      }
+    }
     final jsonFiles = entries.map((entry) => entry['file'] as String).toSet();
     expect(
       _dartPages.keys.toSet(),
@@ -130,6 +142,68 @@ Map<String, dynamic> _readJsonObject(Directory dir, String file) {
   return decoded;
 }
 
+const _indexKeys = {'kind', 'pages'};
+const _indexStateEntryKeys = {'file', 'kind', 'machine', 'state', 'figure'};
+const _indexSubroutinesEntryKeys = {'file', 'kind', 'machine', 'figure'};
+const _statePageKeys = {
+  'kind',
+  'machine',
+  'state',
+  'source',
+  'transitions',
+  'saves',
+};
+const _subroutinesPageKeys = {'kind', 'machine', 'source', 'subroutines'};
+const _sourceKeys = {'spec', 'figure', 'url'};
+const _transitionKeys = {
+  'id',
+  'from',
+  'on',
+  'guard',
+  'actions',
+  'next',
+  'notes',
+  'references',
+  'loops',
+};
+const _actionKeys = {'verb', 'kind'};
+const _referenceKeys = {
+  'source',
+  'cite',
+  'quote',
+  'path',
+  'function',
+  'line',
+  'note',
+};
+const _loopKeys = {'start', 'length', 'predicate', 'test_at_end'};
+const _subroutineSpecKeys = {'name', 'paths', 'notes', 'references'};
+const _subroutinePathKeys = {
+  'id',
+  'guard',
+  'actions',
+  'notes',
+  'references',
+  'loops',
+};
+
+/// Assert an object's key set is exactly [expected], allowing (but not
+/// requiring) the JSON `$schema` field. A new field in the JSON emitter thus
+/// fails here until the Dart cross-check learns to compare it.
+void _requireKeys(
+  String file,
+  String where,
+  Map<String, dynamic> json,
+  Set<String> expected,
+) {
+  final actual = json.keys.where((key) => key != r'$schema').toSet();
+  final missing = expected.difference(actual).toList()..sort();
+  final extra = actual.difference(expected).toList()..sort();
+  if (missing.isEmpty && extra.isEmpty) return;
+  fail('$file: $where: JSON key set mismatch: missing '
+      '${jsonEncode(missing)}, unexpected ${jsonEncode(extra)}');
+}
+
 void _requireValue(
     String file, String where, String field, Object? actual, Object? expected) {
   if (actual != expected) {
@@ -160,6 +234,7 @@ void _checkSource(
   SdlSource source,
   Map<String, dynamic> json,
 ) {
+  _requireKeys(file, where, json, _sourceKeys);
   _requireValue(file, where, 'source.spec', source.spec, json['spec']);
   _requireValue(file, where, 'source.figure', source.figure, json['figure']);
   _requireValue(file, where, 'source.url', source.url, json['url']);
@@ -186,6 +261,7 @@ void _checkActions(
     final action = actions[i];
     final jsonAction = jsonActions[i] as Map<String, dynamic>;
     final actionWhere = '$where, action $i';
+    _requireKeys(file, actionWhere, jsonAction, _actionKeys);
     _requireValue(
       file,
       actionWhere,
@@ -217,6 +293,7 @@ void _checkReferences(
     final reference = references[i];
     final jsonRef = jsonReferences[i] as Map<String, dynamic>;
     final refWhere = '$where, reference $i';
+    _requireKeys(file, refWhere, jsonRef, _referenceKeys);
     _requireValue(
         file, refWhere, 'source', reference.source, jsonRef['source']);
     _requireValue(file, refWhere, 'cite', reference.cite, jsonRef['cite']);
@@ -248,6 +325,7 @@ void _checkLoops(
     final loop = loops[i];
     final jsonLoop = jsonLoops[i] as Map<String, dynamic>;
     final loopWhere = '$where, loop $i';
+    _requireKeys(file, loopWhere, jsonLoop, _loopKeys);
     _requireInt(file, loopWhere, 'start', loop.start, jsonLoop['start'] as int);
     _requireInt(
       file,
@@ -276,6 +354,7 @@ void _checkLoops(
 void _checkStatePage(String file, Map<String, dynamic> json, StatePage page) {
   final state = json['state'] as String;
   final pageWhere = 'state $state';
+  _requireKeys(file, pageWhere, json, _statePageKeys);
   _requireValue(file, pageWhere, 'machine', page.machine, json['machine']);
   _requireValue(file, pageWhere, 'state', page.state, state);
   _checkSource(
@@ -297,6 +376,7 @@ void _checkStatePage(String file, Map<String, dynamic> json, StatePage page) {
     final event = jsonTransition['on'] as String;
     final id = jsonTransition['id'] as String;
     final where = 'state $state, event "$event", transition "$id"';
+    _requireKeys(file, where, jsonTransition, _transitionKeys);
     _requireValue(file, where, 'id', transition.id, id);
     _requireValue(file, where, 'from', transition.from, jsonTransition['from']);
     _requireValue(
@@ -364,6 +444,7 @@ void _checkSubroutinesPage(
   SubroutinesPage page,
 ) {
   final pageWhere = 'machine ${json['machine']}';
+  _requireKeys(file, pageWhere, json, _subroutinesPageKeys);
   _requireValue(file, pageWhere, 'machine', page.machine, json['machine']);
   _checkSource(
     file,
@@ -383,6 +464,7 @@ void _checkSubroutinesPage(
     final subroutine = page.subroutines[i];
     final name = jsonSubroutine['name'] as String;
     final where = '$pageWhere, subroutine "$name"';
+    _requireKeys(file, where, jsonSubroutine, _subroutineSpecKeys);
     _requireValue(file, where, 'name', subroutine.name, name);
     _requireValue(
       file,
@@ -409,6 +491,7 @@ void _checkSubroutinesPage(
       final path = subroutine.paths[j];
       final pathId = jsonPath['id'] as String;
       final pathWhere = '$where, path "$pathId"';
+      _requireKeys(file, pathWhere, jsonPath, _subroutinePathKeys);
       _requireValue(file, pathWhere, 'id', path.id, pathId);
       _requireValue(
         file,
