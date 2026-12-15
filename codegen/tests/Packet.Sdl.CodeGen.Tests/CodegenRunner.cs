@@ -31,6 +31,9 @@ internal sealed class CodegenRunner : IDisposable
     public string TestsDir { get; }
     public string JsonOutDir { get; }
     public string RustOutDir { get; }
+    public string DartOutDir { get; }
+    public string DartTestsDir { get; }
+    public string DartLibraryPath => Path.Combine(RootDir, "spec", "dart", "lib", "ax25sdl.dart");
 
     public CodegenRunner()
     {
@@ -40,6 +43,8 @@ internal sealed class CodegenRunner : IDisposable
         TestsDir   = Path.Combine(RootDir, "spec", "csharp", "tests");
         JsonOutDir = Path.Combine(RootDir, "spec", "json");
         RustOutDir = Path.Combine(RootDir, "spec", "rust", "src");
+        DartOutDir = Path.Combine(RootDir, "spec", "dart", "lib", "src");
+        DartTestsDir = Path.Combine(RootDir, "spec", "dart", "test");
         Directory.CreateDirectory(SpecDir);
         Directory.CreateDirectory(OutDir);
         Directory.CreateDirectory(TestsDir);
@@ -160,6 +165,27 @@ internal sealed class CodegenRunner : IDisposable
         return new RunResult(proc.ExitCode, stdout, stderr);
     }
 
+    /// <summary>
+    /// Run codegen with the Dart backend selected (and only Dart).
+    /// Output lands in <see cref="DartOutDir"/> and <see cref="DartTestsDir"/>.
+    /// </summary>
+    public RunResult RunDart()
+    {
+        var dll = LocateCodegenDll();
+        var psi = new ProcessStartInfo("dotnet", $"\"{dll}\" --in \"{SpecDir}\" --dart --dart-out \"{DartOutDir}\" --dart-tests \"{DartTestsDir}\"{KnownFindingsArg}")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError  = true,
+            UseShellExecute        = false,
+            WorkingDirectory       = RootDir,
+        };
+        using var proc = Process.Start(psi)!;
+        var stdout = proc.StandardOutput.ReadToEnd();
+        var stderr = proc.StandardError.ReadToEnd();
+        proc.WaitForExit();
+        return new RunResult(proc.ExitCode, stdout, stderr);
+    }
+
     /// <summary>Read a generated file from the C# output directory.</summary>
     public string ReadGenerated(string relativePath)
     {
@@ -177,6 +203,26 @@ internal sealed class CodegenRunner : IDisposable
     /// <summary>Read a generated file from the Rust output directory.</summary>
     public string ReadRust(string relativePath)
         => File.ReadAllText(Path.Combine(RustOutDir, relativePath));
+
+    /// <summary>Read a generated file from the Dart source output directory.</summary>
+    public string ReadDart(string relativePath)
+        => File.ReadAllText(Path.Combine(DartOutDir, relativePath));
+
+    /// <summary>Read a generated file from the Dart test output directory.</summary>
+    public string ReadDartTest(string relativePath)
+        => File.ReadAllText(Path.Combine(DartTestsDir, relativePath));
+
+    /// <summary>Read the generated Dart library entry file.</summary>
+    public string ReadDartLibrary()
+        => File.ReadAllText(DartLibraryPath);
+
+    /// <summary>Does the named file exist in the Dart source output directory?</summary>
+    public bool DartExists(string relativePath)
+        => File.Exists(Path.Combine(DartOutDir, relativePath));
+
+    /// <summary>Does the named file exist in the Dart test output directory?</summary>
+    public bool DartTestExists(string relativePath)
+        => File.Exists(Path.Combine(DartTestsDir, relativePath));
 
     /// <summary>Does the named file exist in the C# output directory?</summary>
     public bool GeneratedExists(string relativePath)

@@ -582,6 +582,84 @@ jobs:
         working-directory: spec/rust
         run: cargo test
 
+  dart-drift:
+    name: codegen drift - Dart + format/analyze/test
+    runs-on: [self-hosted, Linux, X64]
+    needs: csharp
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # spec-sdl is a symlink into the packethacking/ax25spec
+          # submodule - every job that reads the SDL sources needs it.
+          submodules: true
+      # Self-hosted runners: put the SDK under the runner account's home, which it can always
+      # write, never in the system install (which it cannot).
+      - name: Choose where setup-dotnet installs
+        if: runner.environment == 'self-hosted'
+        run: echo "DOTNET_INSTALL_DIR=$HOME/.dotnet" >> "$GITHUB_ENV"
+      # Install the SDK in the job instead of trusting the runner's, at the version global.json pins.
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: ${{ runner.environment == 'github-hosted' }}
+          cache-dependency-path: Directory.Packages.props
+      - name: Check the tools this job needs
+        run: scripts/ci-require-tools.sh git:git unzip:unzip
+      # This repo only lets GitHub-owned actions run, so Dart is installed by hand when the
+      # runner has none (or a different version, or a broken install): pinned to 3.13.7, into
+      # the runner account's home, never the system, no root needed.
+      - name: Ensure Dart 3.13.7
+        run: |
+          set -euo pipefail
+          DART_VERSION=3.13.7
+          dir="$HOME/.dart/$DART_VERSION"
+          dart_bin="$dir/dart-sdk/bin/dart"
+          dart_works() {
+            [ -x "$dart_bin" ] && "$dart_bin" --version 2>&1 | grep -qF "Dart SDK version: $DART_VERSION "
+          }
+          if ! dart_works && ! (command -v dart >/dev/null 2>&1 && dart --version 2>&1 | grep -qF "Dart SDK version: $DART_VERSION "); then
+            tmp="$(mktemp -d)"
+            curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp/dartsdk.zip" \
+              "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_VERSION/sdk/dartsdk-linux-x64-release.zip"
+            mkdir -p "$tmp/extract"
+            unzip -q "$tmp/dartsdk.zip" -d "$tmp/extract"
+            rm -rf "$dir"
+            mkdir -p "$dir"
+            mv "$tmp/extract/dart-sdk" "$dir/dart-sdk"
+            rm -rf "$tmp"
+          fi
+          if dart_works; then
+            echo "$dir/dart-sdk/bin" >> "$GITHUB_PATH"
+            export PATH="$dir/dart-sdk/bin:$PATH"
+          fi
+          dart --version
+          dart --version 2>&1 | grep -qF "Dart SDK version: $DART_VERSION " || {
+            echo "::error::dart is not the pinned $DART_VERSION; remove the other dart from PATH or install the pinned SDK"
+            exit 1
+          }
+      - name: Check Dart is on PATH
+        run: scripts/ci-require-tools.sh dart:dart
+      - name: regenerate Dart
+        run: dotnet run --project codegen/src/Packet.Sdl.CodeGen --configuration Release -- --dart
+      - name: assert no diff
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::Generated Dart files in spec/dart/ are out of sync. Run \`dotnet run --project codegen/src/Packet.Sdl.CodeGen -- --dart\` locally and commit the diff."
+            exit 1
+          fi
+      - name: spec/dart - pub get
+        working-directory: spec/dart
+        run: dart pub get
+      - name: spec/dart - format
+        working-directory: spec/dart
+        run: dart format --output=none --set-exit-if-changed .
+      - name: spec/dart - analyze
+        working-directory: spec/dart
+        run: dart analyze --fatal-infos
+      - name: spec/dart - test
+        working-directory: spec/dart
+        run: dart test
+
   c-drift:
     name: codegen drift — C + cmake build/ctest/clang-format
     runs-on: [self-hosted, Linux, X64]

@@ -4,7 +4,7 @@ namespace Packet.Sdl.IR;
 
 /// <summary>
 /// Stable numeric values for the generated closed-set enums (Ax25Event,
-/// Ax25ActionVerb, Ax25Guard) in the backends that number them (C#, Rust).
+/// Ax25ActionVerb, Ax25Guard) in the backends that number them (C#, Rust, Dart).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -81,7 +81,7 @@ public sealed class ClosedSetValues
     public string ToYaml()
     {
         var sb = new System.Text.StringBuilder();
-        sb.Append("# Stable numeric values for the generated closed-set enums (C# and Rust),\n");
+        sb.Append("# Stable numeric values for the generated closed-set enums (C#, Rust and Dart),\n");
         sb.Append("# keyed by member name. Append-only: codegen gives a new member the next\n");
         sb.Append("# free number and never reuses or changes one. Members no longer generated\n");
         sb.Append("# keep their number. Maintained by codegen; commit it with the generated code.\n");

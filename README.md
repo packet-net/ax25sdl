@@ -1,6 +1,6 @@
 # ax25sdl
 
-**Tooling + distribution for the AX.25 SDL state tables: a codegen pipeline that turns the normative SDL transcriptions into ready-to-consume libraries in seven languages.** The figc4.x state-machine figures are encoded *once*, with discipline, in [`packethacking/ax25spec`](https://github.com/packethacking/ax25spec) — the community home of everything normative about AX.25, prose and figures — and this repo emits that single source of truth as native idiomatic code for C#, Go, TypeScript, JSON, Rust, C, and Python. Downstream runtimes walk the generated tables — they don't have an opinion of their own about what AX.25 says.
+**Tooling + distribution for the AX.25 SDL state tables: a codegen pipeline that turns the normative SDL transcriptions into ready-to-consume libraries in eight languages.** The figc4.x state-machine figures are encoded *once*, with discipline, in [`packethacking/ax25spec`](https://github.com/packethacking/ax25spec), the community home of everything normative about AX.25, prose and figures, and this repo emits that single source of truth as native idiomatic code for C#, Go, TypeScript, JSON, Rust, C, Python, and Dart. Downstream runtimes walk the generated tables; they don't have an opinion of their own about what AX.25 says.
 
 > **Where changes go:** figure/spec changes (graphml, yaml transcriptions, citations, catalogues) are PRs against [`packethacking/ax25spec`](https://github.com/packethacking/ax25spec); a pin-bump PR here then regenerates the language backends. Only tooling (walker/emitters/lint), generated backends and packaging change in this repo.
 
@@ -25,11 +25,12 @@ The SDL sources live in the [`packethacking/ax25spec`](https://github.com/packet
 | TypeScript library | npm | [`ax25sdl`](https://www.npmjs.com/package/ax25sdl) | [`spec/ts/`](spec/ts/) |
 | Go module | git | `github.com/m0lte/ax25sdl/spec/go` | [`spec/go/`](spec/go/) |
 | Rust crate | crates.io (publishable; not yet published) | `ax25sdl` (`no_std`-capable) | [`spec/rust/`](spec/rust/) |
+| Dart library | pub.dev (publishable; not yet published) | `ax25sdl` (pure Dart, no Flutter dependency) | [`spec/dart/`](spec/dart/) |
 | C / Python / JSON | _not externally packaged_ | codegen output for in-tree consumers | per-backend dirs |
 
 ### Saves
 
-Each state also carries the inputs it **saves** (the figures' Save symbol, "Requeue"; `save:` in the yaml): C# `DataLink_AwaitingConnection.Saves` (`IReadOnlyList<Ax25Event>`), Go `StatePage.Saves`, TypeScript `StatePage.saves`, Rust `StatePage::saves`, C `StatePage.saves` / `saves_len`, Python `StatePage.saves`, JSON `"saves"`. A saved input has no transition in that state. A runtime must not treat it as unhandled: hold it in arrival order, and each time the machine enters a state (the same state included) consume the first held input that state does not save. An explicit save beats the page's "all other" column. Today four exist: DL-DISCONNECT Request in Awaiting Connection and Awaiting V2.2 Connection, and MDL-NEGOTIATE Request and XID Command in Management Data Link Negotiating. The full semantics are in [`docs/golden-traces.md`](docs/golden-traces.md#saves).
+Each state also carries the inputs it **saves** (the figures' Save symbol, "Requeue"; `save:` in the yaml): C# `DataLink_AwaitingConnection.Saves` (`IReadOnlyList<Ax25Event>`), Go `StatePage.Saves`, TypeScript `StatePage.saves`, Rust `StatePage::saves`, Dart `StatePage.saves`, C `StatePage.saves` / `saves_len`, Python `StatePage.saves`, JSON `"saves"`. A saved input has no transition in that state. A runtime must not treat it as unhandled: hold it in arrival order, and each time the machine enters a state (the same state included) consume the first held input that state does not save. An explicit save beats the page's "all other" column. Today four exist: DL-DISCONNECT Request in Awaiting Connection and Awaiting V2.2 Connection, and MDL-NEGOTIATE Request and XID Command in Management Data Link Negotiating. The full semantics are in [`docs/golden-traces.md`](docs/golden-traces.md#saves).
 
 Tagging `v*` on `main` fires [`.github/workflows/publish.yml`](.github/workflows/publish.yml) — NuGet + npm publish from the same tag, version taken from the tag stripped of its leading `v`.
 
@@ -81,6 +82,7 @@ Extracted from `packet.net` (then `m0lte/packet.net`) on 2026-05-17 — the tran
 | [`packet-net/ax25-ts`](https://github.com/packet-net/ax25-ts) | consumes `ax25sdl` (npm) |
 | [`packet-net/packet-term-tui`](https://github.com/packet-net/packet-term-tui) | transitive: `Packet.Ax25` → `Packet.Ax25.Sdl` |
 | [`packet-net/packet-term-web`](https://github.com/packet-net/packet-term-web) | transitive: `@packet-net/ax25` → `ax25sdl` |
+| [`packet-net/ax25-dart`](https://github.com/packet-net/ax25-dart) | consumes `ax25sdl` (Dart); in progress |
 
 ## License
 

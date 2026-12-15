@@ -1,4 +1,4 @@
-# Stable numeric values for the generated closed-set enums (C# and Rust),
+# Stable numeric values for the generated closed-set enums (C#, Rust and Dart),
 # keyed by member name. Append-only: codegen gives a new member the next
 # free number and never reuses or changes one. Members no longer generated
 # keep their number. Maintained by codegen; commit it with the generated code.

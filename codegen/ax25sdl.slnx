@@ -6,6 +6,7 @@
     <Project Path="src/Packet.Sdl.CodeGen/Packet.Sdl.CodeGen.csproj" />
     <Project Path="src/Packet.Sdl.CodeGen.C/Packet.Sdl.CodeGen.C.csproj" />
     <Project Path="src/Packet.Sdl.CodeGen.Csharp/Packet.Sdl.CodeGen.Csharp.csproj" />
+    <Project Path="src/Packet.Sdl.CodeGen.Dart/Packet.Sdl.CodeGen.Dart.csproj" />
     <Project Path="src/Packet.Sdl.CodeGen.Go/Packet.Sdl.CodeGen.Go.csproj" />
     <Project Path="src/Packet.Sdl.CodeGen.Json/Packet.Sdl.CodeGen.Json.csproj" />
     <Project Path="src/Packet.Sdl.CodeGen.Python/Packet.Sdl.CodeGen.Python.csproj" />
