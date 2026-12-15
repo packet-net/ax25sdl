@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Check the tools this job needs
-        run: scripts/ci-require-tools.sh git:git unzip:unzip
+        run: scripts/ci-require-tools.sh git:git unzip:unzip curl:curl
 
       # This repo only lets GitHub-owned actions run, so Dart is installed by hand when the
       # runner has none (or a different version, or a broken install): pinned to 3.13.7, into
@@ -123,6 +123,8 @@ jobs:
       - name: publish ax25sdl to pub.dev
         if: github.event_name == 'push'
         working-directory: spec/dart
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/dart-config
         run: |
           set -euo pipefail
           response="$(curl -sSf -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
@@ -133,5 +135,6 @@ jobs:
             exit 1
           fi
           export PUB_TOKEN="$token"
+          trap 'dart pub token remove https://pub.dev || true' EXIT
           dart pub token add https://pub.dev --env-var PUB_TOKEN
           dart pub publish --force
