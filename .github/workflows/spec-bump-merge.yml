@@ -1,0 +1,47 @@
+name: spec-bump-merge
+
+# Completes a spec-bump PR when its ci.yml run is green: if the run was for a
+# spec-bump/* branch, every job succeeded, and the PR head still equals the
+# run's head SHA, squash-merge it with the App token. A failed run leaves the
+# PR open and creates or updates one "Spec bump <sha> failing CI" issue with
+# the failing jobs and run link. Never merges anything else.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+concurrency:
+  group: spec-bump-merge
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  spec-bump-merge:
+    name: merge green spec bumps or record failing CI
+    runs-on: [self-hosted, Linux, X64]
+    if: startsWith(github.event.workflow_run.head_branch, 'spec-bump/')
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Check the tools this job needs
+        run: scripts/ci-require-tools.sh git:git python3:python3
+
+      - name: Mint release app token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: merge green spec bump or record failing CI
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: python3 scripts/spec-bump-merge.py

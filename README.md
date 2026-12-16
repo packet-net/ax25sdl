@@ -2,7 +2,7 @@
 
 **Tooling + distribution for the AX.25 SDL state tables: a codegen pipeline that turns the normative SDL transcriptions into ready-to-consume libraries in eight languages.** The figc4.x state-machine figures are encoded *once*, with discipline, in [`packethacking/ax25spec`](https://github.com/packethacking/ax25spec), the community home of everything normative about AX.25, prose and figures, and this repo emits that single source of truth as native idiomatic code for C#, Go, TypeScript, JSON, Rust, C, Python, and Dart. Downstream runtimes walk the generated tables; they don't have an opinion of their own about what AX.25 says.
 
-> **Where changes go:** figure/spec changes (graphml, yaml transcriptions, citations, catalogues) are PRs against [`packethacking/ax25spec`](https://github.com/packethacking/ax25spec); a pin-bump PR here then regenerates the language backends. Only tooling (walker/emitters/lint), generated backends and packaging change in this repo.
+> **Where changes go:** figure/spec changes (graphml, yaml transcriptions, citations, catalogues) are PRs against [`packethacking/ax25spec`](https://github.com/packethacking/ax25spec). The pin then advances automatically here: [`spec-watch.yml`](.github/workflows/spec-watch.yml) opens or updates a `spec-bump/<sha>` PR that advances the submodule and regenerates every backend, and [`spec-bump-merge.yml`](.github/workflows/spec-bump-merge.yml) squash-merges it once CI is green (a failed run leaves the PR open and raises or updates an issue naming the failing jobs). Only tooling (walker/emitters/lint), generated backends and packaging change in this repo.
 
 ## Inputs
 
@@ -33,6 +33,12 @@ The SDL sources live in the [`packethacking/ax25spec`](https://github.com/packet
 Each state also carries the inputs it **saves** (the figures' Save symbol, "Requeue"; `save:` in the yaml): C# `DataLink_AwaitingConnection.Saves` (`IReadOnlyList<Ax25Event>`), Go `StatePage.Saves`, TypeScript `StatePage.saves`, Rust `StatePage::saves`, Dart `StatePage.saves`, C `StatePage.saves` / `saves_len`, Python `StatePage.saves`, JSON `"saves"`. A saved input has no transition in that state. A runtime must not treat it as unhandled: hold it in arrival order, and each time the machine enters a state (the same state included) consume the first held input that state does not save. An explicit save beats the page's "all other" column. Today four exist: DL-DISCONNECT Request in Awaiting Connection and Awaiting V2.2 Connection, and MDL-NEGOTIATE Request and XID Command in Management Data Link Negotiating. The full semantics are in [`docs/golden-traces.md`](docs/golden-traces.md#saves).
 
 Tagging `v*` on `main` fires [`.github/workflows/publish.yml`](.github/workflows/publish.yml) — NuGet + npm publish from the same tag, version taken from the tag stripped of its leading `v`.
+
+### Automatic releases
+
+- **Pin and spec bumps:** `.github/workflows/spec-watch.yml` runs daily (and on demand with a `dry_run` input). When `packethacking/ax25spec` main is ahead of the pinned submodule it creates or updates a `spec-bump/<short-sha>` PR with the pin advanced and every backend regenerated; `.github/workflows/spec-bump-merge.yml` squash-merges it once its CI run is green. A failing run leaves the PR open and raises or updates one `Spec bump <sha> failing CI` issue with the failing jobs and run link.
+- **Dart:** `.github/workflows/dart-auto-release.yml` runs on push to main. When `spec/dart/lib/` differs from the last `dart-v*` tag (or from the 0.1.0 publish commit `1e95324d7d6aeadad4b333400a51f7c9cfeafa3e` if no tag exists) it bumps `spec/dart/pubspec.yaml` (minor if a generated closed-set enum changed, otherwise patch), adds a `CHANGELOG.md` entry naming the ax25spec commit, commits to main as the App's bot identity, and tags and pushes `dart-v<version>` to trigger [`.github/workflows/publish-pub.yml`](.github/workflows/publish-pub.yml).
+- **Everything else:** NuGet/npm (`v*`) and the crate (`crate-v*`) still release by hand; see [#181](https://github.com/packet-net/ax25sdl/issues/181).
 
 ## Discipline
 
