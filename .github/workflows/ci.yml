@@ -614,39 +614,13 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: Directory.Packages.props
       - name: Check the tools this job needs
-        run: scripts/ci-require-tools.sh git:git unzip:unzip
+        run: scripts/ci-require-tools.sh git:git curl:curl python3:python3
       # This repo only lets GitHub-owned actions run, so Dart is installed by hand when the
       # runner has none (or a different version, or a broken install): pinned to 3.13.7, into
       # the runner account's home, never the system, no root needed.
       - name: Ensure Dart 3.13.7
-        run: |
-          set -euo pipefail
-          DART_VERSION=3.13.7
-          dir="$HOME/.dart/$DART_VERSION"
-          dart_bin="$dir/dart-sdk/bin/dart"
-          dart_works() {
-            [ -x "$dart_bin" ] && "$dart_bin" --version 2>&1 | grep -qF "Dart SDK version: $DART_VERSION "
-          }
-          if ! dart_works && ! (command -v dart >/dev/null 2>&1 && dart --version 2>&1 | grep -qF "Dart SDK version: $DART_VERSION "); then
-            tmp="$(mktemp -d)"
-            curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp/dartsdk.zip" \
-              "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_VERSION/sdk/dartsdk-linux-x64-release.zip"
-            mkdir -p "$tmp/extract"
-            unzip -q "$tmp/dartsdk.zip" -d "$tmp/extract"
-            rm -rf "$dir"
-            mkdir -p "$dir"
-            mv "$tmp/extract/dart-sdk" "$dir/dart-sdk"
-            rm -rf "$tmp"
-          fi
-          if dart_works; then
-            echo "$dir/dart-sdk/bin" >> "$GITHUB_PATH"
-            export PATH="$dir/dart-sdk/bin:$PATH"
-          fi
-          dart --version
-          dart --version 2>&1 | grep -qF "Dart SDK version: $DART_VERSION " || {
-            echo "::error::dart is not the pinned $DART_VERSION; remove the other dart from PATH or install the pinned SDK"
-            exit 1
-          }
+        run: scripts/install-dart.sh 3.13.7
+
       - name: Check Dart is on PATH
         run: scripts/ci-require-tools.sh dart:dart
       - name: regenerate Dart
