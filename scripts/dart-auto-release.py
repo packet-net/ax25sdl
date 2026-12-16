@@ -4,7 +4,7 @@
 Usage: python3 scripts/dart-auto-release.py [--dry-run] [--repo PATH]
 
 Compares spec/dart/lib/ with the last dart-v* tag (or the 0.1.0 publish commit
-1e95324 if there is no tag), bumps from the higher of the pubspec.yaml version
+1e95324 if there is no tag; that commit is only a diff base and is never tagged), bumps from the higher of the pubspec.yaml version
 and the latest dart-v* tag (minor when a generated closed-set enum changed,
 otherwise patch), prepends a CHANGELOG entry naming the ax25spec commit,
 commits as the GitHub App's bot identity, and pushes main and the new tag
@@ -36,7 +36,6 @@ from automation_common import (
 )
 
 BASE_COMMIT = "1e95324d7d6aeadad4b333400a51f7c9cfeafa3e"
-INITIAL_TAG = "dart-v0.1.0"
 CLOSED_SET_FILES = (
     "spec/dart/lib/src/ax25_action_verb.g.dart",
     "spec/dart/lib/src/ax25_guard.g.dart",
@@ -134,15 +133,13 @@ def rebase_onto_remote_main(repo, token, name, email):
                               + (result.stderr or result.stdout or "").strip())
 
 
-def publish_release(repo, token, name, email, new_version, initial_missing):
+def publish_release(repo, token, name, email, new_version):
     tag = f"dart-v{new_version}"
     tag_ref = f"refs/tags/{tag}"
     if remote_ref_sha(repo, tag_ref, token):
         raise AutomationError(f"{tag} already exists on the remote; refusing to release over it")
     git(repo, "tag", tag, "HEAD")
     refspecs = ["HEAD:refs/heads/main", f"{tag_ref}:{tag_ref}"]
-    if initial_missing:
-        refspecs.append(f"refs/tags/{INITIAL_TAG}:refs/tags/{INITIAL_TAG}")
     try:
         push_with_token(repo, refspecs, token, atomic=True)
         return
@@ -171,11 +168,10 @@ def main():
             return 0
 
     tags = dart_tags(repo)
-    initial_missing = INITIAL_TAG not in tags
-    if initial_missing:
+    if not tags:
         if git(repo, "cat-file", "-e", f"{BASE_COMMIT}^{{commit}}", check=False).returncode != 0:
             raise AutomationError(
-                f"base commit {BASE_COMMIT} for {INITIAL_TAG} is not in this repository")
+                f"base commit {BASE_COMMIT} (the 0.1.0 publish commit) is not in this repository")
 
     if tags:
         base_tag = tags[0]
@@ -199,17 +195,6 @@ def main():
 
     if diff.returncode == 0:
         print(f"spec/dart/lib is unchanged since {base_label}; {version} is current, nothing to release")
-        if initial_missing:
-            if dry_run:
-                print(f"dry-run: would tag {INITIAL_TAG} on {BASE_COMMIT[:7]} (0.1.0 publish commit)")
-            else:
-                try:
-                    git(repo, "tag", INITIAL_TAG, BASE_COMMIT)
-                    push_with_token(repo, f"refs/tags/{INITIAL_TAG}:refs/tags/{INITIAL_TAG}", token)
-                except AutomationError as exc:
-                    release_failure_issue(repo, token, "0.1.0", str(exc))
-                    raise
-                print(f"tagged {INITIAL_TAG} on {BASE_COMMIT[:7]} (0.1.0 publish commit)")
         if dry_run:
             print("dry-run: no commit, tag or push")
         return 0
@@ -242,8 +227,6 @@ def main():
         raise AutomationError(f"could not update the version line in {PUBSPEC}")
 
     if dry_run:
-        if initial_missing:
-            print(f"dry-run: would tag {INITIAL_TAG} on {BASE_COMMIT[:7]} (0.1.0 publish commit)")
         print(f"dry-run: would set {PUBSPEC} version to {new_version}")
         print("dry-run: would prepend to CHANGELOG.md:")
         for line in new_changelog[: len(new_changelog) - len(changelog)].splitlines():
@@ -255,8 +238,6 @@ def main():
     try:
         api = GitHubAPI(token)
         name, email = app_bot_identity(api, os.environ.get("APP_SLUG"))
-        if initial_missing:
-            git(repo, "tag", INITIAL_TAG, BASE_COMMIT)
         write_file(os.path.join(repo, PUBSPEC), new_pubspec)
         write_file(os.path.join(repo, CHANGELOG), new_changelog)
         git(repo, "add", PUBSPEC, CHANGELOG)
@@ -266,12 +247,10 @@ def main():
         )
         git(repo, "-c", f"user.name={name}", "-c", f"user.email={email}",
             "-c", "commit.gpgsign=false", "commit", "-q", "-m", commit_message)
-        publish_release(repo, token, name, email, new_version, initial_missing)
+        publish_release(repo, token, name, email, new_version)
     except AutomationError as exc:
         release_failure_issue(repo, token, new_version, str(exc))
         raise
-    if initial_missing:
-        print(f"tagged {INITIAL_TAG} on {BASE_COMMIT[:7]} (0.1.0 publish commit)")
     print(f"committed {git_out(repo, 'rev-parse', 'HEAD')[:7]} on main as {name} <{email}>")
     print(f"pushed main and tag dart-v{new_version}")
     return 0

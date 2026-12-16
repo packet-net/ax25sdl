@@ -414,6 +414,72 @@ class SpecWatchTests(unittest.TestCase):
         self.assertEqual(git(origin, "branch", "--list", "spec-bump/*"), "")
         self.assertFalse([r for r in requests if r["method"] != "GET"])
 
+    def test_dry_run_with_a_token_reads_the_open_prs_and_pushes_nothing(self):
+        origin = self.with_origin()
+
+        def handler(method, route, body, _raw):
+            if method == "GET" and route == "/repos/o/r/pulls":
+                return 200, []
+            return 404, {"message": "not found"}
+
+        proc, requests = self.run_watch(handler, "--dry-run")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(f"would create branch spec-bump/{self.upstream[:7]}", proc.stdout)
+        self.assertTrue([r for r in requests if r["route"] == "/repos/o/r/pulls"])
+        self.assertFalse([r for r in requests if r["method"] != "GET"])
+        self.assertEqual(git(origin, "branch", "--list", "spec-bump/*"), "")
+
+    def existing_pr_handler(self, old_sha, old_tree, patches):
+        def handler(method, route, body, _raw):
+            if method == "GET" and route == "/repos/o/r/pulls":
+                return 200, [self.spec_pr("spec-bump/oldbranch", "release-bot[bot]", sha=old_sha)]
+            if method == "GET" and route == f"/repos/o/r/git/commits/{old_sha}":
+                return 200, {"tree": {"sha": old_tree}}
+            if method == "PATCH" and route == "/repos/o/r/pulls/5":
+                patches.append(body)
+                return 200, {}
+            return 404, {"message": "not found"}
+        return handler
+
+    def stale_bump_branch(self, origin, extra_name):
+        """Push spec-bump/oldbranch with a commit that is not an ancestor of the new bump."""
+        git(self.repo, "checkout", "-q", "-b", "spec-bump/oldbranch")
+        (self.repo / extra_name).write_text("stale\n", encoding="utf-8")
+        sha = commit_all(self.repo, "old bump")
+        git(self.repo, "push", "-q", "origin", "spec-bump/oldbranch")
+        tree = git(self.repo, "rev-parse", "HEAD^{tree}")
+        git(self.repo, "checkout", "-q", "main")
+        git(self.repo, "branch", "-D", "spec-bump/oldbranch")
+        return sha, tree
+
+    def test_existing_pr_branch_is_replaced_under_a_lease_even_when_not_a_fast_forward(self):
+        origin = self.with_origin()
+        old_sha, old_tree = self.stale_bump_branch(origin, "stale.txt")
+        patches = []
+        proc, _ = self.run_watch(self.existing_pr_handler(old_sha, old_tree, patches))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        new_sha = git(origin, "rev-parse", "refs/heads/spec-bump/oldbranch")
+        self.assertNotEqual(new_sha, old_sha)
+        self.assertEqual(git(origin, "ls-tree", new_sha, "ax25spec").split()[2], self.upstream)
+        self.assertEqual(len(patches), 1)
+
+    def test_existing_pr_branch_that_moved_since_the_pr_was_read_is_not_overwritten(self):
+        origin = self.with_origin()
+        old_sha, old_tree = self.stale_bump_branch(origin, "stale.txt")
+        other = self.root / "other"
+        run(["git", "clone", "-q", str(origin), str(other)])
+        git(other, "config", "user.name", "Other")
+        git(other, "config", "user.email", "o@example.com")
+        git(other, "checkout", "-q", "spec-bump/oldbranch")
+        (other / "extra.txt").write_text("someone else\n", encoding="utf-8")
+        moved = commit_all(other, "someone pushes to the bump branch")
+        git(other, "push", "-q", "origin", "spec-bump/oldbranch")
+        patches = []
+        proc, _ = self.run_watch(self.existing_pr_handler(old_sha, old_tree, patches))
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(git(origin, "rev-parse", "refs/heads/spec-bump/oldbranch"), moved)
+        self.assertEqual(patches, [])
+
     def test_leftover_branch_without_a_pr_is_replaced_under_a_lease(self):
         origin = self.with_origin()
         branch = f"spec-bump/{self.upstream[:7]}"
@@ -436,6 +502,104 @@ class SpecWatchTests(unittest.TestCase):
         sha = git(origin, "rev-parse", f"refs/heads/{branch}")
         self.assertEqual(git(origin, "ls-tree", sha, "ax25spec").split()[2], self.upstream)
 
+
+class TokenGitHardeningTests(unittest.TestCase):
+    """Git commands that carry the token ignore the runner's git config and the workspace hooks."""
+
+    def setUp(self):
+        self.common = load_script("automation_common_script", "automation_common.py")
+        self.tmp = tempfile.TemporaryDirectory(prefix="hardening-test-")
+        self.root = Path(self.tmp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.old_env = os.environ.copy()
+        os.environ["HOME"] = str(self.home)
+        os.environ.pop("XDG_CONFIG_HOME", None)
+        os.environ.pop("GIT_CONFIG_GLOBAL", None)
+        os.environ.pop("GIT_CONFIG_NOSYSTEM", None)
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self.old_env)
+        self.tmp.cleanup()
+
+    def hook(self, directory, name, marker):
+        directory.mkdir(parents=True, exist_ok=True)
+        write_executable(directory / name, f'#!/bin/sh\ntouch "{marker}"\nexit 0\n')
+
+    def helper_config(self, marker):
+        return f'[credential]\n\thelper = "!f() {{ touch {marker}; }}; f"\n'
+
+    def test_planted_hooks_are_not_run_by_a_token_push(self):
+        origin = init_repo(self.root / "origin.git", bare=True)
+        repo = init_repo(self.root / "repo")
+        (repo / "a.txt").write_text("a\n", encoding="utf-8")
+        commit_all(repo, "a")
+        git(repo, "remote", "add", "origin", str(origin))
+        local, global_ = self.root / "local-pre-push", self.root / "global-pre-push"
+        self.hook(repo / ".git" / "hooks", "pre-push", local)
+        self.hook(self.home / "hooks", "pre-push", global_)
+        (self.home / ".gitconfig").write_text(
+            f"[core]\n\thooksPath = {self.home / 'hooks'}\n", encoding="utf-8")
+        self.common.push_with_token(repo, "HEAD:refs/heads/main", "tok")
+        self.assertEqual(git(origin, "rev-parse", "refs/heads/main"), git(repo, "rev-parse", "HEAD"))
+        self.assertFalse(local.exists(), "the workspace pre-push hook ran")
+        self.assertFalse(global_.exists(), "the global pre-push hook ran")
+        # Control: the same hooks do run for an ordinary git push, so the test can fail.
+        git(repo, "push", "-q", "origin", "HEAD:refs/heads/other")
+        self.assertTrue(global_.exists())
+
+    def test_global_git_config_is_ignored_by_a_token_push(self):
+        origin = init_repo(self.root / "origin.git", bare=True)
+        repo = init_repo(self.root / "repo")
+        (repo / "a.txt").write_text("a\n", encoding="utf-8")
+        commit_all(repo, "a")
+        git(repo, "remote", "add", "origin", str(origin))
+        (self.home / ".gitconfig").write_text(
+            f'[url "{self.root / "nowhere.git"}"]\n\tinsteadOf = {origin}\n', encoding="utf-8")
+        self.common.push_with_token(repo, "HEAD:refs/heads/main", "tok")
+        self.assertEqual(git(origin, "rev-parse", "refs/heads/main"), git(repo, "rev-parse", "HEAD"))
+        # Control: the global rewrite does apply to an ordinary git push.
+        self.assertNotEqual(run(["git", "-C", str(repo), "push", "origin", "HEAD:refs/heads/x"],
+                                check=False).returncode, 0)
+
+    def test_credential_helpers_from_global_or_repo_config_are_not_invoked(self):
+        calls = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+
+            def do_GET(self):
+                calls.append(self.path)
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="x"')
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            repo = init_repo(self.root / "repo")
+            git(repo, "remote", "add", "origin", f"http://127.0.0.1:{httpd.server_address[1]}/o/r.git")
+            global_mark, local_mark = self.root / "global-helper", self.root / "local-helper"
+            (self.home / ".gitconfig").write_text(self.helper_config(global_mark), encoding="utf-8")
+            with open(repo / ".git" / "config", "a", encoding="utf-8") as fh:
+                fh.write(self.helper_config(local_mark))
+            with self.assertRaises(self.common.AutomationError):
+                self.common.remote_ref_sha(repo, "refs/tags/x", "tok")
+            self.assertTrue(calls, "the server was never asked")
+            self.assertFalse(global_mark.exists(), "the global credential helper ran")
+            self.assertFalse(local_mark.exists(), "the repository credential helper ran")
+            # Control: an ordinary git call does invoke the helpers.
+            run(["git", "-C", str(repo), "ls-remote", "origin"], check=False,
+                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+            self.assertTrue(global_mark.exists() and local_mark.exists())
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join(timeout=5)
 
 
 BOT = "release-bot[bot]"
@@ -488,7 +652,7 @@ class SpecBumpMergeTests(unittest.TestCase):
     def write_event(self):
         self.event_file.write_text(json.dumps(self.event), encoding="utf-8")
 
-    def run_script(self, handler, *args):
+    def run_script(self, handler, *args, env=None):
         old_argv = sys.argv
         old_env = os.environ.copy()
         try:
@@ -497,7 +661,10 @@ class SpecBumpMergeTests(unittest.TestCase):
                 os.environ["GITHUB_REPOSITORY"] = "o/r"
                 os.environ["GITHUB_API_URL"] = api.url
                 os.environ["GH_TOKEN"] = "test-token"
-                os.environ["BOT_NAME"] = BOT
+                for key in ("BOT_NAME", "GIT_AUTHOR_NAME", "APP_SLUG"):
+                    os.environ.pop(key, None)
+                os.environ["APP_SLUG"] = BOT[:-len("[bot]")]
+                os.environ.update(env or {})
                 sys.argv = ["spec-bump-merge.py", *args]
                 rc = self.module.main()
             return rc, out.getvalue(), api.requests
@@ -532,7 +699,10 @@ class SpecBumpMergeTests(unittest.TestCase):
 
         def handler(method, route, body, raw):
             if method == "GET" and route == "/repos/o/r/pulls":
-                return 200, [pr]
+                # The real list endpoint has no changed_files (checked live); only the single-PR one does.
+                return 200, [{k: v for k, v in pr.items() if k != "changed_files"}]
+            if method == "GET" and route == "/repos/o/r/pulls/7":
+                return 200, pr
             if method == "GET" and route == "/repos/o/r/actions/runs/123/jobs":
                 self.assertIn("filter=latest", raw)
                 query = dict(q.split("=") for q in urlsplit(raw).query.split("&"))
@@ -679,6 +849,60 @@ class SpecBumpMergeTests(unittest.TestCase):
         rc, output, requests = self.run_script(self.make_handler(pr=pr, files=listed))
         self.assert_not_merged(rc, output, requests, "ax25spec is removed, not modified")
 
+    def test_the_pr_is_read_from_the_single_pr_endpoint_for_its_file_count(self):
+        merges = []
+        rc, output, requests = self.run_script(self.make_handler(merges=merges))
+        self.assertEqual(len(merges), 1)
+        self.assertIn("/repos/o/r/pulls/7", [r["route"] for r in requests])
+
+    def test_pr_without_a_changed_files_count_is_never_merged(self):
+        pr = self.base_pr()
+        del pr["changed_files"]
+        rc, output, requests = self.run_script(self.make_handler(pr=pr))
+        self.assert_not_merged(rc, output, requests, "no changed_files count")
+
+    def test_pr_with_3000_changed_files_is_never_merged(self):
+        files = ("ax25spec",) + tuple(f"spec/c/f{n}.c" for n in range(2999))
+        pr = self.base_pr()
+        pr["changed_files"] = len(files)
+        rc, output, requests = self.run_script(self.make_handler(pr=pr, files=files))
+        self.assert_not_merged(rc, output, requests, "too many")
+
+    def test_head_that_moved_since_the_list_is_caught_by_the_fresh_read(self):
+        pr = self.base_pr()
+        stale = {k: v for k, v in pr.items() if k != "changed_files"}
+        fresh = self.base_pr()
+        fresh["head"]["sha"] = "9" * 40
+        handler = self.make_handler(pr=fresh)
+
+        def wrapped(method, route, body, raw):
+            if method == "GET" and route == "/repos/o/r/pulls":
+                return 200, [stale]
+            return handler(method, route, body, raw)
+
+        rc, output, requests = self.run_script(wrapped)
+        self.assert_not_merged(rc, output, requests, "differs from run head")
+
+    def test_bot_login_comes_only_from_app_slug(self):
+        pr = self.base_pr()
+        pr["user"] = {"login": "attacker[bot]", "type": "Bot"}
+        for env in ({"BOT_NAME": "attacker[bot]"}, {"GIT_AUTHOR_NAME": "attacker[bot]"}):
+            rc, output, requests = self.run_script(self.make_handler(pr=pr), env=env)
+            self.assert_not_merged(rc, output, requests, f"PR author is not {BOT}")
+
+    def test_missing_app_slug_is_an_error_even_with_a_bot_name(self):
+        def run_without_slug():
+            old_env = os.environ.copy()
+            try:
+                os.environ.pop("APP_SLUG", None)
+                os.environ["BOT_NAME"] = BOT
+                return self.module.app_bot_login(slug_only=True)
+            finally:
+                os.environ.clear()
+                os.environ.update(old_env)
+        with self.assertRaises(self.module.AutomationError):
+            run_without_slug()
+
     def test_truncated_file_list_blocks_the_merge(self):
         pr = self.base_pr()
         pr["changed_files"] = len(GOOD_FILES) + 5
@@ -810,10 +1034,10 @@ class DartAutoReleaseTests(unittest.TestCase):
             os.environ.clear()
             os.environ.update(old_env)
 
-    def test_unchanged_history_is_current_and_tags_initial_base(self):
+    def test_unchanged_history_is_current_and_creates_no_tag(self):
         output = self.run_dry()
         self.assertIn("0.1.0 is current, nothing to release", output)
-        self.assertIn("would tag dart-v0.1.0", output)
+        self.assertNotIn("dart-v0.1.0", output)
         self.assertEqual(git(self.repo, "status", "--porcelain", "--", "spec/dart"), "")
         self.assertEqual(git(self.repo, "tag", "--list", "dart-v*"), "")
 
@@ -871,7 +1095,8 @@ class DartAutoReleaseTests(unittest.TestCase):
         self.assertIn(f"ax25spec {self.ax25spec_sha}", changelog)
         self.assertIn("closed-set enums changed", changelog)
         self.assertEqual(git(self.origin, "rev-parse", "refs/tags/dart-v0.2.0"), remote_main)
-        self.assertEqual(git(self.origin, "rev-parse", "refs/tags/dart-v0.1.0"), self.base)
+        self.assertEqual(git(self.origin, "tag", "--list", "dart-v*"), "dart-v0.2.0")
+        self.assertEqual(git(self.repo, "tag", "--list", "dart-v*"), "dart-v0.2.0")
         author = git(self.origin, "show", "-s", "--format=%an <%ae>", remote_main)
         self.assertEqual(author, "release-bot[bot] <123+release-bot[bot]@users.noreply.github.com>")
 
@@ -944,6 +1169,40 @@ class DartAutoReleaseTests(unittest.TestCase):
         self.assertIn("dart-v0.1.1 already exists on the remote", err)
         self.assertEqual([p["title"] for p in posts], ["Automatic Dart release failed: dart-v0.1.1"])
         self.assertEqual(git(self.origin, "rev-parse", "refs/heads/main"), self.base)
+
+    def test_existing_remote_tag_is_caught_before_any_push(self):
+        self.change_table()
+        other = self.root / "other"
+        run(["git", "clone", "-q", str(self.origin), str(other)])
+        git(other, "tag", "dart-v0.1.1", self.base)
+        git(other, "push", "-q", "origin", "dart-v0.1.1")
+        pushes = self.root / "pushes"
+        hook = self.origin / "hooks" / "pre-receive"
+        hook.write_text(f'#!/bin/sh\necho push >> "{pushes}"\ncat >/dev/null\nexit 0\n')
+        hook.chmod(0o755)
+        rc, out, err = self.real_run()
+        self.assertEqual(rc, 1)
+        self.assertIn("dart-v0.1.1 already exists on the remote", err)
+        self.assertNotIn("push failed", out)
+        self.assertFalse(pushes.exists())
+
+    def test_tag_created_remotely_during_the_failed_push_is_caught_before_the_retry(self):
+        self.change_table()
+        marker = self.root / "first-push-seen"
+        hook = self.origin / "hooks" / "pre-receive"
+        hook.write_text(
+            f'#!/bin/sh\ncat >/dev/null\n'
+            f'if [ ! -e "{marker}" ]; then touch "{marker}"; '
+            f'mkdir -p refs/tags; echo {self.base} > "$GIT_DIR/refs/tags/dart-v0.1.1"; exit 1; fi\nexit 0\n')
+        hook.chmod(0o755)
+        pushes = []
+        with self.issue_api(pushes) as api:
+            rc, out, err = self.real_run(api)
+        self.assertEqual(rc, 1)
+        self.assertIn("push failed", out)
+        self.assertIn("dart-v0.1.1 already exists on the remote", err)
+        self.assertEqual(git(self.origin, "rev-parse", "refs/heads/main"), self.base)
+        self.assertEqual(git(self.origin, "rev-parse", "refs/tags/dart-v0.1.1"), self.base)
 
     def test_main_and_tag_are_pushed_atomically(self):
         self.change_table()

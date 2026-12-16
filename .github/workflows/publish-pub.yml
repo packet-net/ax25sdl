@@ -45,8 +45,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # dart-auto-release also tags dart-v0.1.0 on the commit that was published by
-      # hand. When that exact version is already on pub.dev there is nothing to do.
+      # When the tagged version is already on pub.dev (for example a tag pushed for
+      # a version that was published by hand) there is nothing to do.
       - name: Skip when this version is already on pub.dev
         id: pubcheck
         if: github.event_name == 'push'

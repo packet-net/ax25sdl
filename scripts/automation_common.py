@@ -150,14 +150,19 @@ class GitHubAPI:
             page += 1
 
 
-def app_bot_login(app_slug=None):
-    """Login of the App's bot account, as it appears as the author of PRs the App opens."""
-    name = os.environ.get("BOT_NAME") or os.environ.get("GIT_AUTHOR_NAME")
-    if name:
-        return name
+def app_bot_login(app_slug=None, slug_only=False):
+    """Login of the App's bot account, as it appears as the author of PRs the App opens.
+
+    With slug_only the login comes from the App slug alone, never from BOT_NAME or GIT_AUTHOR_NAME.
+    """
+    if not slug_only:
+        name = os.environ.get("BOT_NAME") or os.environ.get("GIT_AUTHOR_NAME")
+        if name:
+            return name
     slug = app_slug or os.environ.get("APP_SLUG")
     if not slug:
-        raise AutomationError("APP_SLUG (or BOT_NAME) must be set to know the App bot login")
+        raise AutomationError("APP_SLUG must be set to know the App bot login" if slug_only
+                              else "APP_SLUG (or BOT_NAME) must be set to know the App bot login")
     return slug + "[bot]"
 
 
@@ -211,9 +216,13 @@ def authed_remote(repo, token):
 
     The token is only in the environment of the git command that is handed this env.
     """
-    origin = git_out(repo, "remote", "get-url", "origin")
-    url = origin
     env = scrubbed_env()
+    # The shared runner's global and system git config must not influence a command that carries the
+    # token, nor decide where it is sent (url.*.insteadOf rewrites apply to the origin lookup too).
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    origin = git_out(repo, "remote", "get-url", "origin", env=env)
+    url = origin
     askpass = None
     if origin.startswith("https://") or origin.startswith("http://"):
         if not token:
@@ -240,10 +249,19 @@ def authed_remote(repo, token):
                 pass
 
 
+# Per-command settings for git calls that carry the token: no credential helpers (the askpass
+# helper from authed_remote is the only credential source) and no workspace hooks.
+TOKEN_GIT_FLAGS = ("-c", "credential.helper=", "-c", "core.hooksPath=" + os.devnull)
+
+
+def token_git(repo, *args, env):
+    return git_out(repo, *TOKEN_GIT_FLAGS, *args, env=env)
+
+
 def remote_ref_sha(repo, ref, token):
     """The sha origin has for a full ref name, or None when it does not exist."""
     with authed_remote(repo, token) as (url, env):
-        out = git_out(repo, "ls-remote", url, ref, env=env)
+        out = token_git(repo, "ls-remote", url, ref, env=env)
     for line in out.splitlines():
         sha, _, name = line.partition("\t")
         if name == ref:
@@ -253,7 +271,7 @@ def remote_ref_sha(repo, ref, token):
 
 def fetch_with_token(repo, refspec, token):
     with authed_remote(repo, token) as (url, env):
-        git(repo, "fetch", "--quiet", url, refspec, env=env)
+        token_git(repo, "fetch", "--quiet", url, refspec, env=env)
 
 
 def push_with_token(repo, refspecs, token, force_with_lease=None, atomic=False):
@@ -268,4 +286,4 @@ def push_with_token(repo, refspecs, token, force_with_lease=None, atomic=False):
             args.append("--force-with-lease=" + force_with_lease)
         args.append(url)
         args.extend(refspecs)
-        git(repo, *args, env=env)
+        token_git(repo, *args, env=env)

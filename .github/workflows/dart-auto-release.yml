@@ -2,8 +2,8 @@ name: dart-auto-release
 
 # Releases the Dart package when spec/dart/lib/ changes on main, once main's
 # full ci run has passed (workflow_run of ci on a push to main, conclusion
-# success). Compares with the last dart-v* tag (or the 0.1.0 publish commit if
-# no tag exists yet), bumps pubspec.yaml from the higher of its version and the
+# success). Compares with the last dart-v* tag (or the 0.1.0 publish commit, as a
+# diff base only and never tagged, if no tag exists yet), bumps pubspec.yaml from the higher of its version and the
 # newest tag (minor if a closed-set enum changed, else patch), adds a CHANGELOG
 # entry naming the ax25spec commit, commits as the App's bot identity, then
 # pushes main and the dart-v<version> tag in one atomic push to trigger

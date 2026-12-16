@@ -30,6 +30,8 @@ from automation_common import (
 
 CI_WORKFLOW_PATH = ".github/workflows/ci.yml"
 SPEC_BUMP_PIN = "ax25spec"
+# The files endpoint lists at most 3000 files.
+MAX_LISTABLE_FILES = 3000
 # Codegen writes only under these (see DefaultCsharpOut etc. in the codegen Program.cs).
 SPEC_BUMP_PATH_PREFIXES = (
     "spec/c/",
@@ -124,8 +126,12 @@ def file_problems(pr, files):
     if not files:
         return ["PR changes no files"]
     changed = pr.get("changed_files")
-    if isinstance(changed, int) and changed != len(files):
+    if not isinstance(changed, int):
+        problems.append("PR reports no changed_files count")
+    elif changed != len(files):
         problems.append(f"PR reports {changed} changed files but {len(files)} were listed")
+    elif changed >= MAX_LISTABLE_FILES:
+        problems.append(f"PR changes {changed} files, too many for the file list to be complete")
     pinned = False
     for entry in files:
         for name in (entry.get("filename"), entry.get("previous_filename")):
@@ -203,12 +209,16 @@ def main():
         raise AutomationError("GH_TOKEN is required unless --dry-run is given")
     slug = repo_slug(event)
     api = GitHubAPI(token)
-    bot_login = app_bot_login()
+    bot_login = app_bot_login(slug_only=True)
 
-    pr = find_pr(api, slug, branch)
-    if not pr:
+    listed_pr = find_pr(api, slug, branch)
+    if not listed_pr:
         print(f"no open pull request for {branch} from this repository; nothing to do")
         return 0
+    # The list endpoint has neither changed_files nor a reliably fresh head; the single-PR one has both.
+    pr = api.request("GET", f"/repos/{slug}/pulls/{listed_pr.get('number')}")
+    if not isinstance(pr, dict):
+        raise AutomationError(f"GitHub API returned no pull request #{listed_pr.get('number')}")
     problems = identity_problems(run, pr, slug, bot_login)
     if problems:
         print(f"refusing to act on run {run.get('id')} and PR #{pr.get('number')}: " + "; ".join(problems))

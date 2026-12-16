@@ -24,6 +24,7 @@ from automation_common import (
     AutomationError,
     GitHubAPI,
     app_bot_identity,
+    app_bot_login,
     git,
     git_out,
     push_with_token,
