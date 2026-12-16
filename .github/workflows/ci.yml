@@ -21,6 +21,16 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  scripts-tests:
+    name: automation scripts tests
+    runs-on: [self-hosted, Linux, X64]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the tools this job needs
+        run: scripts/ci-require-tools.sh git:git python3:python3
+      - name: run automation script tests
+        run: python3 -m unittest discover -s scripts/tests -v
+
   # ─── Build + test the C# codegen + Sdl package ─────────────────────
   csharp:
     name: C# build + test

@@ -45,13 +45,36 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # When the tagged version is already on pub.dev (for example a tag pushed for
+      # a version that was published by hand) there is nothing to do.
+      - name: Skip when this version is already on pub.dev
+        id: pubcheck
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF#refs/tags/dart-v}"
+          code="$(curl -sS -o /dev/null -w '%{http_code}' "https://pub.dev/api/packages/ax25sdl/versions/${version}")"
+          case "$code" in
+            200)
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "::notice::ax25sdl ${version} is already on pub.dev; nothing to publish."
+              ;;
+            404) echo "skip=false" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::error::pub.dev answered ${code} for ax25sdl ${version}."
+              exit 1
+              ;;
+          esac
+
       - name: Check the tools this job needs
+        if: steps.pubcheck.outputs.skip != 'true'
         run: scripts/ci-require-tools.sh git:git unzip:unzip curl:curl
 
       # This repo only lets GitHub-owned actions run, so Dart is installed by hand when the
       # runner has none (or a different version, or a broken install): pinned to 3.13.7, into
       # the runner account's home, never the system, no root needed.
       - name: Ensure Dart 3.13.7
+        if: steps.pubcheck.outputs.skip != 'true'
         run: |
           set -euo pipefail
           DART_VERSION=3.13.7
@@ -82,7 +105,7 @@ jobs:
           }
 
       - name: resolve version from tag
-        if: github.event_name == 'push'
+        if: steps.pubcheck.outputs.skip != 'true' && (github.event_name == 'push')
         id: parse
         run: |
           set -euo pipefail
@@ -96,7 +119,7 @@ jobs:
           echo "Publishing ax25sdl version: ${version}"
 
       - name: assert pubspec.yaml version matches the tag
-        if: github.event_name == 'push'
+        if: steps.pubcheck.outputs.skip != 'true' && (github.event_name == 'push')
         working-directory: spec/dart
         env:
           VERSION: ${{ steps.parse.outputs.version }}
@@ -110,10 +133,12 @@ jobs:
           fi
 
       - name: spec/dart - pub get
+        if: steps.pubcheck.outputs.skip != 'true'
         working-directory: spec/dart
         run: dart pub get
 
       - name: spec/dart - publish dry run
+        if: steps.pubcheck.outputs.skip != 'true'
         working-directory: spec/dart
         run: dart pub publish --dry-run
 
@@ -121,7 +146,7 @@ jobs:
       # https://pub.dev, register it as the pub.dev token from PUB_TOKEN (the
       # token value is never written to the token file), then publish.
       - name: publish ax25sdl to pub.dev
-        if: github.event_name == 'push'
+        if: steps.pubcheck.outputs.skip != 'true' && (github.event_name == 'push')
         working-directory: spec/dart
         env:
           XDG_CONFIG_HOME: ${{ runner.temp }}/dart-config

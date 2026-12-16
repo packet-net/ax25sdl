@@ -1,0 +1,58 @@
+name: spec-bump-merge
+
+# Completes a spec-bump PR when its ci.yml pull_request run is green. This is a
+# privileged workflow_run context, so scripts/spec-bump-merge.py re-checks
+# everything before it acts: the run is ci.yml's pull_request run from this
+# repository, the PR comes from a branch of this repository and is authored by
+# the release App's bot, every job succeeded or was skipped, the PR head still
+# equals the run's head SHA, and the PR changes only the ax25spec pin and
+# generated paths under spec/. Then it squash-merges with the App token and
+# closes that bump's failing-CI issue. A failed run leaves the PR open and
+# creates or updates one "Spec bump <sha> failing CI" issue with the failing
+# jobs and run link. Never merges anything else. The App needs Contents, Issues
+# and Pull requests read/write.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+concurrency:
+  group: spec-bump-merge
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  spec-bump-merge:
+    name: merge green spec bumps or record failing CI
+    runs-on: [self-hosted, Linux, X64]
+    if: >-
+      github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.path == '.github/workflows/ci.yml'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && startsWith(github.event.workflow_run.head_branch, 'spec-bump/')
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Check the tools this job needs
+        run: scripts/ci-require-tools.sh git:git python3:python3
+
+      - name: Mint release app token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: merge green spec bump or record failing CI
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: python3 scripts/spec-bump-merge.py
