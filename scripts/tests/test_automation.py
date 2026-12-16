@@ -148,6 +148,7 @@ class SpecWatchTests(unittest.TestCase):
             self.fake_bin / "dotnet",
             "#!/bin/sh\n"
             f"touch '{self.dotnet_marker}'\n"
+            f"printf '%s' \"${{GH_TOKEN-unset}}\" > '{self.root / 'dotnet-token'}'\n"
             "printf 'new\\n' > spec/dart/lib/gen.g.dart\n",
         )
 
@@ -242,6 +243,7 @@ class SpecWatchTests(unittest.TestCase):
                     "number": 5,
                     "title": "Advance ax25spec to old",
                     "html_url": "https://github.com/o/r/pull/5",
+                    "user": {"login": "release-bot[bot]"},
                     "head": {"ref": "spec-bump/oldbranch", "sha": old_sha,
                              "repo": {"full_name": "o/r"}},
                 }]
@@ -271,6 +273,189 @@ class SpecWatchTests(unittest.TestCase):
             self.assertFalse([r for r in api.requests
                               if r["method"] == "POST" and r["route"] == "/repos/o/r/pulls"])
 
+    def bot_env(self, api):
+        return self.script_env(
+            base_url=api.url,
+            GH_TOKEN="test-token",
+            GITHUB_REPOSITORY="o/r",
+            BOT_NAME="release-bot[bot]",
+            BOT_EMAIL="123+release-bot[bot]@users.noreply.github.com",
+        )
+
+    def with_origin(self):
+        origin = init_repo(self.root / "super-origin.git", bare=True)
+        git(self.repo, "remote", "add", "origin", str(origin))
+        git(self.repo, "push", "-q", "-u", "origin", "main")
+        return origin
+
+    def spec_pr(self, ref, user, repo="o/r", number=5, sha=None):
+        return {
+            "number": number,
+            "title": "Advance ax25spec to old",
+            "html_url": f"https://github.com/o/r/pull/{number}",
+            "user": {"login": user},
+            "head": {"ref": ref, "sha": sha or git(self.repo, "rev-parse", "main"),
+                     "repo": {"full_name": repo} if repo else None},
+        }
+
+    def run_watch(self, handler, *args):
+        with FakeGitHub(handler) as api:
+            proc = run([sys.executable, str(SCRIPTS / "spec-watch.py"), "--repo", str(self.repo), *args],
+                       env=self.bot_env(api), check=False)
+            return proc, api.requests
+
+    def test_prepare_phase_runs_codegen_without_a_token_and_publish_pushes(self):
+        origin = self.with_origin()
+        created = []
+
+        def handler(method, route, body, _raw):
+            if method == "GET" and route == "/repos/o/r/pulls":
+                return 200, []
+            if method == "POST" and route == "/repos/o/r/pulls":
+                created.append(body)
+                return 201, {"number": 42, "html_url": "https://github.com/o/r/pull/42"}
+            return 404, {"message": "not found"}
+
+        env = self.script_env()
+        env.pop("GH_TOKEN", None)
+        run([sys.executable, str(SCRIPTS / "spec-watch.py"), "--repo", str(self.repo),
+             "--phase", "prepare"], env=env)
+        self.assertEqual(git(origin, "branch", "--list", "spec-bump/*"), "")
+        self.assertEqual(created, [])
+        self.assertEqual((self.root / "dotnet-token").read_text(), "unset")
+        with FakeGitHub(handler) as api:
+            run([sys.executable, str(SCRIPTS / "spec-watch.py"), "--repo", str(self.repo),
+                 "--phase", "publish"], env=self.bot_env(api))
+        self.assertEqual(len(created), 1)
+        self.assertTrue(git(origin, "rev-parse", f"refs/heads/spec-bump/{self.upstream[:7]}"))
+
+    def test_prepare_phase_refuses_a_token(self):
+        proc, _ = self.run_watch(lambda *a: (404, {}), "--phase", "prepare")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("GH_TOKEN must not be set", proc.stderr)
+        self.assertFalse(self.dotnet_marker.exists())
+
+    def test_codegen_never_sees_the_token_in_a_single_run(self):
+        self.with_origin()
+
+        def handler(method, route, body, _raw):
+            if route == "/repos/o/r/pulls" and method == "GET":
+                return 200, []
+            return 201, {"number": 1, "html_url": "x"}
+
+        proc, _ = self.run_watch(handler)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual((self.root / "dotnet-token").read_text(), "unset")
+
+    def test_non_bot_spec_bump_pr_is_not_updated(self):
+        self.with_origin()
+        git(self.repo, "branch", "spec-bump/oldbranch", "main")
+        pushed = []
+
+        def handler(method, route, body, _raw):
+            if method == "GET" and route == "/repos/o/r/pulls":
+                return 200, [self.spec_pr("spec-bump/oldbranch", "somebody")]
+            if method in ("POST", "PATCH", "PUT"):
+                pushed.append((method, route))
+                return 201, {"number": 42, "html_url": "u"}
+            return 404, {"message": "not found"}
+
+        proc, _ = self.run_watch(handler)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(pushed, [("POST", "/repos/o/r/pulls")])
+
+    def test_fork_and_null_repo_spec_bump_prs_are_ignored(self):
+        self.with_origin()
+        pushed = []
+
+        def handler(method, route, body, _raw):
+            if method == "GET" and route == "/repos/o/r/pulls":
+                return 200, [self.spec_pr("spec-bump/x", "release-bot[bot]", repo="evil/r", number=5),
+                             self.spec_pr("spec-bump/y", "release-bot[bot]", repo=None, number=6)]
+            if method in ("POST", "PATCH", "PUT"):
+                pushed.append((method, route))
+                return 201, {"number": 42, "html_url": "u"}
+            return 404, {"message": "not found"}
+
+        proc, _ = self.run_watch(handler)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(pushed, [("POST", "/repos/o/r/pulls")])
+
+    def test_non_bot_pr_on_the_target_branch_stops_the_run(self):
+        origin = self.with_origin()
+        branch = f"spec-bump/{self.upstream[:7]}"
+
+        def handler(method, route, body, _raw):
+            if method == "GET" and route == "/repos/o/r/pulls":
+                return 200, [self.spec_pr(branch, "somebody")]
+            return 404, {"message": "not found"}
+
+        proc, requests = self.run_watch(handler)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("not authored by", proc.stderr)
+        self.assertEqual(git(origin, "branch", "--list", "spec-bump/*"), "")
+
+    def test_closed_unmerged_bump_is_not_reopened(self):
+        origin = self.with_origin()
+        branch = f"spec-bump/{self.upstream[:7]}"
+
+        def handler(method, route, body, raw):
+            if method == "GET" and route == "/repos/o/r/pulls":
+                if "state=closed" in raw:
+                    pr = self.spec_pr(branch, "release-bot[bot]")
+                    pr["merged_at"] = None
+                    return 200, [pr]
+                return 200, []
+            return 404, {"message": "not found"}
+
+        proc, requests = self.run_watch(handler)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("closed without merging", proc.stdout)
+        self.assertEqual(git(origin, "branch", "--list", "spec-bump/*"), "")
+        self.assertFalse([r for r in requests if r["method"] != "GET"])
+
+    def test_leftover_branch_without_a_pr_is_replaced_under_a_lease(self):
+        origin = self.with_origin()
+        branch = f"spec-bump/{self.upstream[:7]}"
+        git(self.repo, "checkout", "-q", "-b", branch)
+        (self.repo / "stale.txt").write_text("stale\n", encoding="utf-8")
+        commit_all(self.repo, "stale leftover bump")
+        git(self.repo, "push", "-q", "origin", branch)
+        git(self.repo, "checkout", "-q", "main")
+        git(self.repo, "branch", "-D", branch)
+
+        def handler(method, route, body, _raw):
+            if method == "GET" and route == "/repos/o/r/pulls":
+                return 200, []
+            if method == "POST" and route == "/repos/o/r/pulls":
+                return 201, {"number": 42, "html_url": "u"}
+            return 404, {"message": "not found"}
+
+        proc, _ = self.run_watch(handler)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        sha = git(origin, "rev-parse", f"refs/heads/{branch}")
+        self.assertEqual(git(origin, "ls-tree", sha, "ax25spec").split()[2], self.upstream)
+
+
+
+BOT = "release-bot[bot]"
+BOT_EMAIL = "123+release-bot[bot]@users.noreply.github.com"
+
+
+def jobs_response(jobs):
+    """The real shape of GET /actions/runs/{id}/jobs: an object, not a list."""
+    return {"total_count": len(jobs), "jobs": jobs}
+
+
+def pr_files(*names, status="modified"):
+    """The real shape of GET /pulls/{n}/files (previous_filename only appears on renames)."""
+    return [{"filename": n, "status": status, "additions": 1, "deletions": 1, "changes": 2,
+             "sha": "f" * 40} for n in names]
+
+
+GOOD_FILES = ("ax25spec", "spec/dart/lib/src/ax25_guard.g.dart", "spec/ts/src/ax25sdl/a.ts",
+              "spec/json/x.json")
+
 
 class SpecBumpMergeTests(unittest.TestCase):
     def setUp(self):
@@ -283,10 +468,13 @@ class SpecBumpMergeTests(unittest.TestCase):
             "workflow_run": {
                 "id": 123,
                 "name": "ci",
+                "event": "pull_request",
+                "path": ".github/workflows/ci.yml",
                 "status": "completed",
                 "conclusion": "success",
                 "head_branch": "spec-bump/aaaaaaa",
                 "head_sha": self.head_sha,
+                "head_repository": {"full_name": "o/r"},
                 "html_url": "https://github.com/o/r/actions/runs/123",
             },
             "repository": {"full_name": "o/r"},
@@ -309,6 +497,7 @@ class SpecBumpMergeTests(unittest.TestCase):
                 os.environ["GITHUB_REPOSITORY"] = "o/r"
                 os.environ["GITHUB_API_URL"] = api.url
                 os.environ["GH_TOKEN"] = "test-token"
+                os.environ["BOT_NAME"] = BOT
                 sys.argv = ["spec-bump-merge.py", *args]
                 rc = self.module.main()
             return rc, out.getvalue(), api.requests
@@ -322,81 +511,213 @@ class SpecBumpMergeTests(unittest.TestCase):
             "number": 7,
             "title": f"Advance ax25spec to {self.spec_sha}",
             "html_url": "https://github.com/o/r/pull/7",
+            "state": "open",
+            "user": {"login": BOT, "type": "Bot"},
+            "changed_files": len(GOOD_FILES),
+            "base": {"ref": "main", "repo": {"full_name": "o/r"}},
             "head": {"ref": "spec-bump/aaaaaaa", "sha": self.head_sha,
                      "repo": {"full_name": "o/r"}},
         }
 
-    def test_green_run_with_matching_head_squash_merges(self):
-        merges = []
+    def make_handler(self, pr=None, jobs=None, files=GOOD_FILES, merges=None, issues=None,
+                     issue_calls=None):
+        pr = pr if pr is not None else self.base_pr()
+        jobs = jobs if jobs is not None else [
+            {"name": "build", "conclusion": "success", "html_url": "u1"},
+            {"name": "main-only", "conclusion": "skipped", "html_url": "u2"},
+        ]
+        merges = merges if merges is not None else []
+        issues = issues if issues is not None else []
+        issue_calls = issue_calls if issue_calls is not None else []
 
-        def handler(method, route, body, _raw):
+        def handler(method, route, body, raw):
             if method == "GET" and route == "/repos/o/r/pulls":
-                return 200, [self.base_pr()]
+                return 200, [pr]
             if method == "GET" and route == "/repos/o/r/actions/runs/123/jobs":
-                return 200, [
-                    {"name": "build", "conclusion": "success", "html_url": "u1"},
-                    {"name": "main-only", "conclusion": "skipped", "html_url": "u2"},
-                ]
+                self.assertIn("filter=latest", raw)
+                query = dict(q.split("=") for q in urlsplit(raw).query.split("&"))
+                page = int(query["page"])
+                size = int(query["per_page"])
+                return 200, {"total_count": len(jobs), "jobs": jobs[(page - 1) * size:page * size]}
+            if method == "GET" and route == "/repos/o/r/pulls/7/files":
+                query = dict(q.split("=") for q in urlsplit(raw).query.split("&"))
+                page = int(query["page"])
+                size = int(query["per_page"])
+                listed = pr_files(*files) if files and isinstance(files[0], str) else list(files)
+                return 200, listed[(page - 1) * size:page * size]
             if method == "PUT" and route == "/repos/o/r/pulls/7/merge":
                 merges.append(body)
-                return 200, {"merged": True, "sha": "2" * 40}
+                return 200, {"merged": True, "sha": "2" * 40, "message": "Pull Request successfully merged"}
+            if method == "GET" and route == "/repos/o/r/issues":
+                return 200, issues
+            if route.startswith("/repos/o/r/issues"):
+                issue_calls.append((method, route, body))
+                if method == "POST" and route == "/repos/o/r/issues":
+                    return 201, {"number": 11, "html_url": "https://github.com/o/r/issues/11"}
+                return 200, {}
             return 404, {"message": "not found"}
 
-        rc, output, requests = self.run_script(handler)
+        return handler
+
+    def assert_not_merged(self, rc, output, requests, expect_text):
+        self.assertEqual(rc, 0)
+        self.assertIn(expect_text, output)
+        self.assertFalse([r for r in requests if r["method"] in ("PUT", "POST", "PATCH")])
+
+    def test_green_run_with_matching_head_squash_merges(self):
+        merges = []
+        rc, output, requests = self.run_script(self.make_handler(merges=merges))
         self.assertEqual(rc, 0)
         self.assertEqual(len(merges), 1)
         self.assertEqual(merges[0]["merge_method"], "squash")
         self.assertEqual(merges[0]["sha"], self.head_sha)
         self.assertIn("merged PR #7", output)
-        self.assertFalse([r for r in requests if r["method"] in ("POST", "PATCH")])
         self.assertEqual(requests[0]["auth"], "Bearer test-token")
 
-    def test_green_run_does_not_merge_when_pr_head_moved(self):
+    def test_jobs_are_read_from_every_page_and_a_late_failure_blocks_the_merge(self):
+        jobs = [{"name": f"job{n}", "conclusion": "success"} for n in range(130)]
+        jobs[125] = {"name": "late", "conclusion": "failure", "html_url": "u"}
         merges = []
+        rc, output, requests = self.run_script(self.make_handler(jobs=jobs, merges=merges))
+        self.assertEqual(merges, [])
+        pages = [r["query"] for r in requests if r["route"].endswith("/jobs")]
+        self.assertEqual(len(pages), 2)
 
-        def handler(method, route, body, _raw):
-            if method == "GET" and route == "/repos/o/r/pulls":
-                pr = self.base_pr()
-                pr["head"]["sha"] = "9" * 40
-                return 200, [pr]
-            if method == "GET" and route == "/repos/o/r/actions/runs/123/jobs":
-                return 200, [{"name": "build", "conclusion": "success"}]
-            if method == "PUT":
-                merges.append(body)
-                return 200, {"merged": True}
-            return 404, {"message": "not found"}
-
-        rc, output, _ = self.run_script(handler)
+    def test_green_run_does_not_merge_when_pr_head_moved(self):
+        pr = self.base_pr()
+        pr["head"]["sha"] = "9" * 40
+        merges = []
+        rc, output, _ = self.run_script(self.make_handler(pr=pr, merges=merges))
         self.assertEqual(rc, 0)
         self.assertIn("differs from run head", output)
         self.assertEqual(merges, [])
 
+    def test_fork_pr_is_never_merged(self):
+        pr = self.base_pr()
+        pr["head"]["repo"] = {"full_name": "evil/r"}
+        rc, output, requests = self.run_script(self.make_handler(pr=pr))
+        self.assert_not_merged(rc, output, requests, "nothing to do")
+
+    def test_deleted_fork_with_null_head_repo_is_never_merged(self):
+        pr = self.base_pr()
+        pr["head"]["repo"] = None
+        rc, output, requests = self.run_script(self.make_handler(pr=pr))
+        self.assert_not_merged(rc, output, requests, "nothing to do")
+
+    def test_run_from_a_fork_is_never_merged(self):
+        self.event["workflow_run"]["head_repository"] = {"full_name": "evil/r"}
+        self.write_event()
+        rc, output, requests = self.run_script(self.make_handler())
+        self.assert_not_merged(rc, output, requests, "run head repository is not this repository")
+
+    def test_run_with_null_head_repository_is_never_merged(self):
+        self.event["workflow_run"]["head_repository"] = None
+        self.write_event()
+        rc, output, requests = self.run_script(self.make_handler())
+        self.assert_not_merged(rc, output, requests, "run head repository is not this repository")
+
+    def test_pr_by_a_non_bot_author_is_never_merged(self):
+        pr = self.base_pr()
+        pr["user"] = {"login": "somebody", "type": "User"}
+        rc, output, requests = self.run_script(self.make_handler(pr=pr))
+        self.assert_not_merged(rc, output, requests, f"PR author is not {BOT}")
+
+    def test_run_of_another_workflow_is_never_merged(self):
+        self.event["workflow_run"]["path"] = ".github/workflows/other.yml"
+        self.write_event()
+        rc, output, requests = self.run_script(self.make_handler())
+        self.assert_not_merged(rc, output, requests, "not .github/workflows/ci.yml")
+
+    def test_push_event_run_is_never_merged(self):
+        self.event["workflow_run"]["event"] = "push"
+        self.write_event()
+        rc, output, requests = self.run_script(self.make_handler())
+        self.assert_not_merged(rc, output, requests, "not pull_request")
+
+    def test_pr_not_targeting_main_is_never_merged(self):
+        pr = self.base_pr()
+        pr["base"]["ref"] = "release"
+        rc, output, requests = self.run_script(self.make_handler(pr=pr))
+        self.assert_not_merged(rc, output, requests, "does not target main")
+
+    def test_extra_file_touched_blocks_the_merge(self):
+        files = GOOD_FILES + (".github/workflows/ci.yml",)
+        pr = self.base_pr()
+        pr["changed_files"] = len(files)
+        rc, output, requests = self.run_script(self.make_handler(pr=pr, files=files))
+        self.assert_not_merged(rc, output, requests, "unexpected path .github/workflows/ci.yml")
+
+    def test_script_and_codegen_paths_block_the_merge(self):
+        for extra in ("scripts/spec-bump-merge.py", "codegen/src/x.cs", ".gitmodules",
+                      "spectacular/x", "spec/README.md", "docs/a.md"):
+            files = GOOD_FILES + (extra,)
+            pr = self.base_pr()
+            pr["changed_files"] = len(files)
+            rc, output, requests = self.run_script(self.make_handler(pr=pr, files=files))
+            self.assert_not_merged(rc, output, requests, f"unexpected path {extra}")
+
+    def test_rename_out_of_an_allowed_path_blocks_the_merge(self):
+        listed = pr_files(*GOOD_FILES)
+        listed.append({"filename": "spec/c/x.c", "previous_filename": "scripts/evil.py",
+                       "status": "renamed"})
+        pr = self.base_pr()
+        pr["changed_files"] = len(listed)
+        rc, output, requests = self.run_script(self.make_handler(pr=pr, files=listed))
+        self.assert_not_merged(rc, output, requests, "unexpected path scripts/evil.py")
+
+    def test_pr_without_the_pin_change_is_never_merged(self):
+        files = ("spec/dart/lib/src/ax25_guard.g.dart",)
+        pr = self.base_pr()
+        pr["changed_files"] = 1
+        rc, output, requests = self.run_script(self.make_handler(pr=pr, files=files))
+        self.assert_not_merged(rc, output, requests, "the ax25spec pin is not changed")
+
+    def test_pin_removed_or_added_is_not_a_bump(self):
+        listed = pr_files("ax25spec", status="removed") + pr_files("spec/c/a.c")
+        pr = self.base_pr()
+        pr["changed_files"] = 2
+        rc, output, requests = self.run_script(self.make_handler(pr=pr, files=listed))
+        self.assert_not_merged(rc, output, requests, "ax25spec is removed, not modified")
+
+    def test_truncated_file_list_blocks_the_merge(self):
+        pr = self.base_pr()
+        pr["changed_files"] = len(GOOD_FILES) + 5
+        rc, output, requests = self.run_script(self.make_handler(pr=pr))
+        self.assert_not_merged(rc, output, requests, "reports")
+
+    def test_job_list_missing_jobs_blocks_the_merge(self):
+        def handler(method, route, body, raw):
+            if route.endswith("/jobs"):
+                page = int(dict(q.split("=") for q in urlsplit(raw).query.split("&"))["page"])
+                return 200, {"total_count": 3,
+                             "jobs": [{"name": "a", "conclusion": "success"}] if page == 1 else []}
+            return self.make_handler()(method, route, body, raw)
+        with self.assertRaises(self.module.AutomationError):
+            self.run_script(handler)
+
+    def test_successful_merge_closes_that_bumps_failing_issue(self):
+        issue_calls = []
+        issues = [{"number": 9, "title": f"Spec bump {self.spec_sha} failing CI", "body": "old"},
+                  {"number": 10, "title": "Spec bump bbbb failing CI", "body": "other"}]
+        rc, output, _ = self.run_script(self.make_handler(issues=issues, issue_calls=issue_calls))
+        self.assertIn("closed issue #9", output)
+        self.assertIn(("PATCH", "/repos/o/r/issues/9", {"state": "closed"}), issue_calls)
+        self.assertFalse([c for c in issue_calls if "/10" in c[1]])
+
     def test_failed_run_opens_issue_with_failing_jobs_and_run_link(self):
         self.event["workflow_run"]["conclusion"] = "failure"
         self.write_event()
-        posts = []
-
-        def handler(method, route, body, _raw):
-            if method == "GET" and route == "/repos/o/r/pulls":
-                return 200, [self.base_pr()]
-            if method == "GET" and route == "/repos/o/r/actions/runs/123/jobs":
-                return 200, [
-                    {"name": "build", "conclusion": "success", "html_url": "u1"},
-                    {"name": "codegen drift", "conclusion": "failure",
-                     "html_url": "https://github.com/o/r/actions/runs/1230/job/2"},
-                    {"name": "tests", "conclusion": "cancelled", "html_url": "u3"},
-                ]
-            if method == "GET" and route == "/repos/o/r/issues":
-                return 200, []
-            if method == "POST" and route == "/repos/o/r/issues":
-                posts.append(body)
-                return 201, {"number": 11, "html_url": "https://github.com/o/r/issues/11"}
-            if method == "PUT":
-                raise AssertionError("must not merge a failed run")
-            return 404, {"message": "not found"}
-
-        rc, output, _ = self.run_script(handler)
-        self.assertEqual(rc, 0)
+        calls = []
+        jobs = [
+            {"name": "build", "conclusion": "success", "html_url": "u1"},
+            {"name": "codegen drift", "conclusion": "failure",
+             "html_url": "https://github.com/o/r/actions/runs/1230/job/2"},
+            {"name": "tests", "conclusion": "cancelled", "html_url": "u3"},
+        ]
+        merges = []
+        rc, output, _ = self.run_script(self.make_handler(jobs=jobs, issue_calls=calls, merges=merges))
+        posts = [c[2] for c in calls if c[0] == "POST"]
+        self.assertEqual(merges, [])
         self.assertEqual(len(posts), 1)
         self.assertEqual(posts[0]["title"], f"Spec bump {self.spec_sha} failing CI")
         self.assertIn("codegen drift (failure)", posts[0]["body"])
@@ -405,29 +726,21 @@ class SpecBumpMergeTests(unittest.TestCase):
         self.assertNotIn("build (success)", posts[0]["body"])
         self.assertIn("opened issue #11", output)
 
+    def test_failed_run_from_a_fork_creates_no_issue(self):
+        self.event["workflow_run"]["conclusion"] = "failure"
+        self.event["workflow_run"]["head_repository"] = {"full_name": "evil/r"}
+        self.write_event()
+        rc, output, requests = self.run_script(self.make_handler())
+        self.assert_not_merged(rc, output, requests, "refusing to act")
+
     def test_failed_run_updates_existing_issue(self):
         self.event["workflow_run"]["conclusion"] = "failure"
         self.write_event()
-        patches = []
-
-        def handler(method, route, body, _raw):
-            if method == "GET" and route == "/repos/o/r/pulls":
-                return 200, [self.base_pr()]
-            if method == "GET" and route == "/repos/o/r/actions/runs/123/jobs":
-                return 200, [{"name": "tests", "conclusion": "failure", "html_url": "j"}]
-            if method == "GET" and route == "/repos/o/r/issues":
-                return 200, [{
-                    "number": 9,
-                    "title": f"Spec bump {self.spec_sha} failing CI",
-                    "body": "old",
-                }]
-            if method == "PATCH" and route == "/repos/o/r/issues/9":
-                patches.append(body)
-                return 200, {}
-            return 404, {"message": "not found"}
-
-        rc, output, _ = self.run_script(handler)
-        self.assertEqual(rc, 0)
+        calls = []
+        issues = [{"number": 9, "title": f"Spec bump {self.spec_sha} failing CI", "body": "old"}]
+        jobs = [{"name": "tests", "conclusion": "failure", "html_url": "j"}]
+        rc, output, _ = self.run_script(self.make_handler(jobs=jobs, issues=issues, issue_calls=calls))
+        patches = [c[2] for c in calls if c[0] == "PATCH"]
         self.assertEqual(len(patches), 1)
         self.assertEqual(patches[0]["state"], "open")
         self.assertIn("tests (failure)", patches[0]["body"])
@@ -436,15 +749,8 @@ class SpecBumpMergeTests(unittest.TestCase):
     def test_cancelled_run_leaves_pr_alone_without_issue(self):
         self.event["workflow_run"]["conclusion"] = "cancelled"
         self.write_event()
-
-        def handler(method, route, body, _raw):
-            if method == "GET" and route == "/repos/o/r/pulls":
-                return 200, [self.base_pr()]
-            if method == "GET" and route == "/repos/o/r/actions/runs/123/jobs":
-                return 200, [{"name": "build", "conclusion": "cancelled", "html_url": "u"}]
-            return 404, {"message": "not found"}
-
-        rc, output, requests = self.run_script(handler)
+        jobs = [{"name": "build", "conclusion": "cancelled", "html_url": "u"}]
+        rc, output, requests = self.run_script(self.make_handler(jobs=jobs))
         self.assertEqual(rc, 0)
         self.assertIn("leaving PR #7 open", output)
         self.assertFalse([r for r in requests if r["method"] in ("POST", "PATCH", "PUT")])
@@ -549,7 +855,7 @@ class DartAutoReleaseTests(unittest.TestCase):
             sys.argv = ["dart-auto-release.py", "--repo", str(self.repo)]
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(self.module.main(), 0)
-            self.assertIn("pushed tag dart-v0.2.0", out.getvalue())
+            self.assertIn("pushed main and tag dart-v0.2.0", out.getvalue())
         finally:
             self.module.BASE_COMMIT = old_base
             sys.argv = old_argv
@@ -568,6 +874,140 @@ class DartAutoReleaseTests(unittest.TestCase):
         self.assertEqual(git(self.origin, "rev-parse", "refs/tags/dart-v0.1.0"), self.base)
         author = git(self.origin, "show", "-s", "--format=%an <%ae>", remote_main)
         self.assertEqual(author, "release-bot[bot] <123+release-bot[bot]@users.noreply.github.com>")
+
+    def real_run(self, api=None, extra_args=()):
+        old_argv = sys.argv
+        old_base = self.module.BASE_COMMIT
+        old_env = os.environ.copy()
+        try:
+            self.module.BASE_COMMIT = self.base
+            os.environ["GH_TOKEN"] = "test-token"
+            os.environ["BOT_NAME"] = "release-bot[bot]"
+            os.environ["BOT_EMAIL"] = "123+release-bot[bot]@users.noreply.github.com"
+            os.environ.pop("APP_SLUG", None)
+            if api is not None:
+                os.environ["GITHUB_API_URL"] = api.url
+                os.environ["GITHUB_REPOSITORY"] = "o/r"
+            sys.argv = ["dart-auto-release.py", "--repo", str(self.repo), *extra_args]
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                try:
+                    rc = self.module.main()
+                    err = None
+                except self.module.AutomationError as exc:
+                    rc, err = 1, str(exc)
+            return rc, out.getvalue(), err
+        finally:
+            self.module.BASE_COMMIT = old_base
+            sys.argv = old_argv
+            os.environ.clear()
+            os.environ.update(old_env)
+
+    def change_table(self, text="// state v2\n"):
+        (self.repo / "spec" / "dart" / "lib" / "src" / "state.g.dart").write_text(text, encoding="utf-8")
+        return self.commit_dart("regenerate tables")
+
+    def issue_api(self, posts):
+        def handler(method, route, body, _raw):
+            if method == "GET" and route == "/repos/o/r/issues":
+                return 200, []
+            if method == "POST" and route == "/repos/o/r/issues":
+                posts.append(body)
+                return 201, {"number": 3, "html_url": "https://github.com/o/r/issues/3"}
+            return 404, {"message": "not found"}
+        return FakeGitHub(handler)
+
+    def test_version_is_cut_from_the_newest_tag_when_pubspec_is_behind(self):
+        git(self.repo, "tag", "dart-v0.1.0", self.base)
+        git(self.repo, "tag", "dart-v0.3.0", self.base)
+        self.change_table()
+        output = self.run_dry()
+        self.assertIn("would cut 0.3.0 -> 0.3.1 (patch:", output)
+
+    def test_version_is_cut_from_pubspec_when_it_is_ahead_of_the_tags(self):
+        git(self.repo, "tag", "dart-v0.1.0", self.base)
+        pubspec = self.repo / "spec" / "dart" / "pubspec.yaml"
+        pubspec.write_text(pubspec.read_text().replace("0.1.0", "0.4.0"), encoding="utf-8")
+        self.commit_dart("pubspec ahead")
+        self.change_table()
+        self.assertIn("would cut 0.4.0 -> 0.4.1 (patch:", self.run_dry())
+
+    def test_existing_remote_tag_refuses_the_release_and_raises_an_issue(self):
+        self.change_table()
+        other = self.root / "other"
+        run(["git", "clone", "-q", str(self.origin), str(other)])
+        git(other, "tag", "dart-v0.1.1", self.base)
+        git(other, "push", "-q", "origin", "dart-v0.1.1")
+        posts = []
+        with self.issue_api(posts) as api:
+            rc, out, err = self.real_run(api)
+        self.assertEqual(rc, 1)
+        self.assertIn("dart-v0.1.1 already exists on the remote", err)
+        self.assertEqual([p["title"] for p in posts], ["Automatic Dart release failed: dart-v0.1.1"])
+        self.assertEqual(git(self.origin, "rev-parse", "refs/heads/main"), self.base)
+
+    def test_main_and_tag_are_pushed_atomically(self):
+        self.change_table()
+        hook = self.origin / "hooks" / "update"
+        hook.write_text('#!/bin/sh\ncase "$1" in refs/tags/dart-v0.1.1) exit 1;; esac\nexit 0\n')
+        hook.chmod(0o755)
+        posts = []
+        with self.issue_api(posts) as api:
+            rc, out, err = self.real_run(api)
+        self.assertEqual(rc, 1)
+        self.assertEqual(git(self.origin, "rev-parse", "refs/heads/main"), self.base)
+        self.assertEqual(len(posts), 1)
+
+    def test_rejected_push_is_rebased_and_retried_once(self):
+        self.change_table()
+        other = self.root / "other"
+        run(["git", "clone", "-q", str(self.origin), str(other)])
+        git(other, "config", "user.name", "Other")
+        git(other, "config", "user.email", "o@example.com")
+        (other / "README.md").write_text("hi\n", encoding="utf-8")
+        commit_all(other, "unrelated commit lands on main first")
+        git(other, "push", "-q", "origin", "main")
+        moved = git(other, "rev-parse", "HEAD")
+        rc, out, err = self.real_run()
+        self.assertEqual((rc, err), (0, None))
+        remote_main = git(self.origin, "rev-parse", "refs/heads/main")
+        self.assertEqual(git(self.origin, "rev-parse", f"{remote_main}^^"), moved)
+        self.assertEqual(git(self.origin, "rev-parse", "refs/tags/dart-v0.1.1"), remote_main)
+        self.assertEqual(git(self.origin, "show", f"{remote_main}:spec/dart/pubspec.yaml").splitlines()[1],
+                         "version: 0.1.1")
+
+    def test_rebase_conflict_raises_an_issue_and_leaves_main_alone(self):
+        self.change_table()
+        other = self.root / "other"
+        run(["git", "clone", "-q", str(self.origin), str(other)])
+        git(other, "config", "user.name", "Other")
+        git(other, "config", "user.email", "o@example.com")
+        pubspec = other / "spec" / "dart" / "pubspec.yaml"
+        pubspec.write_text(pubspec.read_text().replace("0.1.0", "0.1.5"), encoding="utf-8")
+        commit_all(other, "someone bumps the pubspec")
+        git(other, "push", "-q", "origin", "main")
+        moved = git(other, "rev-parse", "HEAD")
+        posts = []
+        with self.issue_api(posts) as api:
+            rc, out, err = self.real_run(api)
+        self.assertEqual(rc, 1)
+        self.assertEqual(git(self.origin, "rev-parse", "refs/heads/main"), moved)
+        self.assertEqual(git(self.origin, "tag", "--list", "dart-v0.1.1"), "")
+        self.assertEqual([p["title"] for p in posts], ["Automatic Dart release failed: dart-v0.1.1"])
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "")
+
+    def test_expect_head_mismatch_releases_nothing(self):
+        self.change_table()
+        rc, out, err = self.real_run(extra_args=("--expect-head", self.base))
+        self.assertEqual(rc, 0)
+        self.assertIn("the later ci run will release", out)
+        self.assertEqual(git(self.origin, "rev-parse", "refs/heads/main"), self.base)
+
+    def test_expect_head_match_releases(self):
+        head = self.change_table()
+        rc, out, err = self.real_run(extra_args=("--expect-head", head))
+        self.assertEqual((rc, err), (0, None))
+        self.assertEqual(git(self.origin, "tag", "--list", "dart-v0.1.1"), "dart-v0.1.1")
+
 
 
 if __name__ == "__main__":

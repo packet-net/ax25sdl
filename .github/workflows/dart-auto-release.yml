@@ -1,15 +1,19 @@
 name: dart-auto-release
 
-# Releases the Dart package when spec/dart/lib/ changes on main. Compares with
-# the last dart-v* tag (or the 0.1.0 publish commit if no tag exists yet),
-# bumps pubspec.yaml (minor if a closed-set enum changed, else patch), adds a
-# CHANGELOG entry naming the ax25spec commit, commits to main as the App's bot
-# identity, then tags dart-v<version> and pushes the tag to trigger
-# publish-pub.yml. The version-bump commit itself changes only pubspec.yaml
-# and CHANGELOG.md, so it cannot trigger another release.
+# Releases the Dart package when spec/dart/lib/ changes on main, once main's
+# full ci run has passed (workflow_run of ci on a push to main, conclusion
+# success). Compares with the last dart-v* tag (or the 0.1.0 publish commit if
+# no tag exists yet), bumps pubspec.yaml from the higher of its version and the
+# newest tag (minor if a closed-set enum changed, else patch), adds a CHANGELOG
+# entry naming the ax25spec commit, commits as the App's bot identity, then
+# pushes main and the dart-v<version> tag in one atomic push to trigger
+# publish-pub.yml. The version-bump commit changes only pubspec.yaml and
+# CHANGELOG.md, so it cannot trigger another release. The App needs Contents
+# and Issues read/write.
 on:
-  push:
-    branches: [main]
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
 
 concurrency:
   group: dart-auto-release
@@ -25,6 +29,11 @@ jobs:
   dart-auto-release:
     name: release spec/dart on change
     runs-on: [self-hosted, Linux, X64]
+    if: >-
+      github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,6 +45,8 @@ jobs:
       - name: Check the tools this job needs
         run: scripts/ci-require-tools.sh git:git python3:python3
 
+      # The token is minted last and only this step sees it; the script hands it
+      # to git only for the fetch, ls-remote and push commands.
       - name: Mint release app token
         id: app-token
         uses: actions/create-github-app-token@v2
@@ -47,4 +58,5 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-        run: python3 scripts/dart-auto-release.py
+          CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 scripts/dart-auto-release.py --expect-head "$CI_HEAD_SHA"

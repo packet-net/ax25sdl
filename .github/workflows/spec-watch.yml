@@ -5,6 +5,10 @@ name: spec-watch
 # spec-bump/<short-sha> PR with the App token, so ci.yml's pull_request jobs
 # gate it. A workflow_dispatch with dry_run runs detection and regeneration
 # without pushing a branch or opening/updating a pull request.
+#
+# The App token is minted only for the final publish step, after regeneration
+# and every tool run, so no build or codegen step ever sees it. The App needs
+# Contents, Issues and Pull requests read/write.
 on:
   schedule:
     - cron: '23 5 * * *'
@@ -116,22 +120,29 @@ jobs:
       - name: Check the tools this job needs
         run: scripts/ci-require-tools.sh gofmt:golang-go rustfmt:rustfmt clang-format:clang-format dart:dart dotnet:dotnet-sdk-10.0
 
-      - name: Mint release app token
-        id: app-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-
-      - name: check ax25spec and prepare the spec bump
+      # No token in this step: it runs the codegen and formatters.
+      - name: check ax25spec and regenerate every backend
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: |
           set -euo pipefail
           if [ "$DRY_RUN" = "true" ]; then
             python3 scripts/spec-watch.py --dry-run
           else
-            python3 scripts/spec-watch.py
+            python3 scripts/spec-watch.py --phase prepare
           fi
+
+      - name: Mint release app token
+        id: app-token
+        if: inputs.dry_run != true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: commit the spec bump and open or update its PR
+        if: inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: python3 scripts/spec-watch.py --phase publish

@@ -3,10 +3,15 @@
 
 Usage: python3 scripts/spec-bump-merge.py [--dry-run] [--event-file PATH]
 
-Reads a workflow_run event (GITHUB_EVENT_PATH by default). Only runs for
-branches starting with spec-bump/. A green run whose PR head still equals the
-run head SHA is squash-merged with the GitHub App token. A failed run leaves
-the PR open and creates or updates one issue naming the failing jobs and run.
+Reads a workflow_run event (GITHUB_EVENT_PATH by default). This runs in a
+privileged context, so it only ever acts on this repository's own spec-bump
+PRs: the run must be a pull_request run of .github/workflows/ci.yml from this
+repository, the PR must come from a branch of this repository, be authored by
+the release App's bot account, and (to merge) change only the ax25spec pin and
+generated paths under spec/. A green run (every job success or skipped, none
+missing) whose PR head still equals the run head SHA is squash-merged with the
+GitHub App token, and that bump's failing-CI issue is closed. A failed run
+leaves the PR open and creates or updates one issue naming the failing jobs.
 """
 import argparse
 import json
@@ -14,7 +19,29 @@ import os
 import re
 import sys
 
-from automation_common import AutomationError, GitHubAPI, repo_slug
+from automation_common import (
+    AutomationError,
+    GitHubAPI,
+    app_bot_login,
+    find_issue_by_title,
+    repo_slug,
+    upsert_issue,
+)
+
+CI_WORKFLOW_PATH = ".github/workflows/ci.yml"
+SPEC_BUMP_PIN = "ax25spec"
+# Codegen writes only under these (see DefaultCsharpOut etc. in the codegen Program.cs).
+SPEC_BUMP_PATH_PREFIXES = (
+    "spec/c/",
+    "spec/csharp/",
+    "spec/dart/",
+    "spec/go/",
+    "spec/json/",
+    "spec/python/",
+    "spec/rust/",
+    "spec/tla/",
+    "spec/ts/",
+)
 
 
 def parse_args():
@@ -55,18 +82,65 @@ def all_jobs_succeeded(run, jobs):
 
 
 def find_pr(api, slug, branch):
+    """The open PR whose head is this repository's branch, newest first. Forks never match."""
     pulls = api.get_list(f"/repos/{slug}/pulls?state=open")
     matches = []
     for pr in pulls:
         head = pr.get("head") or {}
         if head.get("ref") != branch:
             continue
-        head_repo = (head.get("repo") or {}).get("full_name")
-        if head_repo is not None and head_repo != slug:
+        if (head.get("repo") or {}).get("full_name") != slug:
             continue
         matches.append(pr)
     matches.sort(key=lambda pr: pr.get("number", 0))
     return matches[-1] if matches else None
+
+
+def identity_problems(run, pr, slug, bot_login):
+    """Reasons this run and PR must not be acted on at all (empty when they are this repo's own bot PR)."""
+    problems = []
+    if run.get("event") != "pull_request":
+        problems.append(f"run event is {run.get('event')!r}, not pull_request")
+    if run.get("path") != CI_WORKFLOW_PATH:
+        problems.append(f"run workflow path is {run.get('path')!r}, not {CI_WORKFLOW_PATH}")
+    if (run.get("head_repository") or {}).get("full_name") != slug:
+        problems.append("run head repository is not this repository")
+    head = pr.get("head") or {}
+    if (head.get("repo") or {}).get("full_name") != slug:
+        problems.append("PR head repository is not this repository")
+    if not (head.get("ref") or "").startswith("spec-bump/"):
+        problems.append("PR head branch is not spec-bump/*")
+    base = pr.get("base") or {}
+    if base.get("ref") != "main" or (base.get("repo") or {}).get("full_name") != slug:
+        problems.append("PR does not target main of this repository")
+    if (pr.get("user") or {}).get("login") != bot_login:
+        problems.append(f"PR author is not {bot_login}")
+    return problems
+
+
+def file_problems(pr, files):
+    """Reasons the PR's file list is not a plain spec bump (empty when it is)."""
+    problems = []
+    if not files:
+        return ["PR changes no files"]
+    changed = pr.get("changed_files")
+    if isinstance(changed, int) and changed != len(files):
+        problems.append(f"PR reports {changed} changed files but {len(files)} were listed")
+    pinned = False
+    for entry in files:
+        for name in (entry.get("filename"), entry.get("previous_filename")):
+            if name is None:
+                continue
+            if name == SPEC_BUMP_PIN:
+                if entry.get("status") != "modified":
+                    problems.append(f"{name} is {entry.get('status')}, not modified")
+                else:
+                    pinned = True
+            elif not name.startswith(SPEC_BUMP_PATH_PREFIXES):
+                problems.append(f"unexpected path {name}")
+    if not pinned:
+        problems.append("the ax25spec pin is not changed")
+    return problems
 
 
 def spec_sha_from_pr_or_branch(pr, branch):
@@ -98,32 +172,17 @@ def build_issue_body(run, pr, jobs):
     return "\n".join(lines)
 
 
-def find_issue_by_title(api, slug, title):
-    issues = api.get_list(f"/repos/{slug}/issues?state=all")
-    for issue in issues:
-        if issue.get("pull_request"):
-            continue
-        if issue.get("title") == title:
-            return issue
-    return None
-
-
-def upsert_issue(api, slug, title, body, dry_run):
-    existing = find_issue_by_title(api, slug, title)
-    if existing:
-        number = existing["number"]
-        if dry_run:
-            print(f"dry-run: would update issue #{number}: {title}")
-            return
-        api.request("PATCH", f"/repos/{slug}/issues/{number}",
-                    {"title": title, "body": body, "state": "open"})
-        print(f"updated issue #{number}: {title}")
-    else:
-        if dry_run:
-            print(f"dry-run: would open issue: {title}")
-            return
-        created = api.request("POST", f"/repos/{slug}/issues", {"title": title, "body": body})
-        print(f"opened issue #{created.get('number')}: {created.get('html_url', '')}")
+def close_failing_issue(api, slug, title, number, dry_run):
+    issue = find_issue_by_title(api, slug, title, state="open")
+    if not issue:
+        return
+    if dry_run:
+        print(f"dry-run: would close issue #{issue['number']}: {title}")
+        return
+    api.request("POST", f"/repos/{slug}/issues/{issue['number']}/comments",
+                {"body": f"Fixed: PR #{number} was merged after a green CI run."})
+    api.request("PATCH", f"/repos/{slug}/issues/{issue['number']}", {"state": "closed"})
+    print(f"closed issue #{issue['number']}: {title}")
 
 
 def main():
@@ -144,14 +203,19 @@ def main():
         raise AutomationError("GH_TOKEN is required unless --dry-run is given")
     slug = repo_slug(event)
     api = GitHubAPI(token)
+    bot_login = app_bot_login()
 
     pr = find_pr(api, slug, branch)
     if not pr:
-        print(f"no open pull request for {branch}; nothing to do")
+        print(f"no open pull request for {branch} from this repository; nothing to do")
+        return 0
+    problems = identity_problems(run, pr, slug, bot_login)
+    if problems:
+        print(f"refusing to act on run {run.get('id')} and PR #{pr.get('number')}: " + "; ".join(problems))
         return 0
 
     run_id = run.get("id")
-    jobs = api.get_list(f"/repos/{slug}/actions/runs/{run_id}/jobs")
+    jobs = api.get_paged_key(f"/repos/{slug}/actions/runs/{run_id}/jobs?filter=latest", "jobs")
     run_head = run.get("head_sha") or ""
     pr_head = (pr.get("head") or {}).get("sha") or ""
     number = pr.get("number")
@@ -162,6 +226,11 @@ def main():
 
     conclusion = (run.get("conclusion") or "").lower()
     if conclusion == "success" and all_jobs_succeeded(run, jobs):
+        files = api.get_list(f"/repos/{slug}/pulls/{number}/files")
+        problems = file_problems(pr, files)
+        if problems:
+            print(f"refusing to merge PR #{number}: " + "; ".join(problems))
+            return 0
         if dry_run:
             print(f"dry-run: would squash-merge PR #{number} at {short(run_head)}: {pr.get('html_url', '')}")
             return 0
@@ -173,6 +242,8 @@ def main():
             message = (result or {}).get("message", "no message") if isinstance(result, dict) else "no response"
             raise AutomationError(f"merge of PR #{number} failed: {message}")
         print(f"merged PR #{number} as {short(result.get('sha'))}: {pr.get('html_url', '')}")
+        close_failing_issue(api, slug, f"Spec bump {spec_sha_from_pr_or_branch(pr, branch)} failing CI",
+                            number, dry_run)
         return 0
 
     if conclusion in ("failure", "timed_out", "action_required", "startup_failure") or (
