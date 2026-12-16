@@ -141,12 +141,12 @@ def prepare_changes(ws, pinned, target, dry_run):
     if not dry_run:
         status = git_out(ws, "status", "--porcelain")
         if status:
-            raise AutomationError("working tree has local changes; refusing to prepare a spec bump")
+            raise AutomationError("working tree has local changes; refusing to prepare a spec bump: " + "; ".join(status.splitlines()[:10]))
     sub = os.path.join(ws, "ax25spec")
     if not dry_run:
         sub_status = git_out(sub, "status", "--porcelain")
         if sub_status:
-            raise AutomationError("ax25spec submodule has local changes; refusing to prepare a spec bump")
+            raise AutomationError("ax25spec submodule has local changes; refusing to prepare a spec bump: " + "; ".join(sub_status.splitlines()[:10]))
     git(sub, "checkout", "--quiet", "--detach", target)
     print(f"regenerating every backend from ax25spec {short(target)}")
     run(["dotnet", "run", "--project", "codegen/src/Packet.Sdl.CodeGen"], cwd=ws)

@@ -94,6 +94,14 @@ jobs:
         run: scripts/ci-require-tools.sh gofmt:golang-go rustfmt:rustfmt clang-format:clang-format dart:dart dotnet:dotnet-sdk-10.0
 
       # No token in this step: it runs the codegen and formatters.
+      # The self-hosted workspace is reused between jobs, and actions/checkout does not
+      # clean inside submodules, so earlier runs can leave untracked files in ax25spec.
+      - name: Clean the submodule left by earlier runs
+        run: |
+          git submodule foreach --recursive git clean -ffdx
+          git submodule update --init --recursive --force
+          git status --porcelain
+
       - name: check ax25spec and regenerate every backend
         env:
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
