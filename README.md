@@ -24,8 +24,8 @@ The SDL sources live in the [`packethacking/ax25spec`](https://github.com/packet
 | C# library | NuGet | [`Packet.Ax25.Sdl`](https://www.nuget.org/packages/Packet.Ax25.Sdl) | [`spec/csharp/`](spec/csharp/) |
 | TypeScript library | npm | [`ax25sdl`](https://www.npmjs.com/package/ax25sdl) | [`spec/ts/`](spec/ts/) |
 | Go module | git | `github.com/m0lte/ax25sdl/spec/go` | [`spec/go/`](spec/go/) |
-| Rust crate | crates.io (publishable; not yet published) | `ax25sdl` (`no_std`-capable) | [`spec/rust/`](spec/rust/) |
-| Dart library | pub.dev (publishable; not yet published) | `ax25sdl` (pure Dart, no Flutter dependency) | [`spec/dart/`](spec/dart/) |
+| Rust crate | crates.io | [`ax25sdl`](https://crates.io/crates/ax25sdl) (`no_std`-capable) | [`spec/rust/`](spec/rust/) |
+| Dart library | pub.dev | [`ax25sdl`](https://pub.dev/packages/ax25sdl) (pure Dart, no Flutter dependency) | [`spec/dart/`](spec/dart/) |
 | C / Python / JSON | _not externally packaged_ | codegen output for in-tree consumers | per-backend dirs |
 
 ### Saves
